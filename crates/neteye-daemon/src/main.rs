@@ -1,32 +1,41 @@
 use std::process::ExitCode;
 
-use neteye_daemon::{DaemonConfig, collect_snapshot};
+use neteye_daemon::{
+    DaemonConfig, collect_deep_inventory, collect_live_traffic, collect_snapshot,
+};
+
+fn print_json<T: serde::Serialize>(label: &str, value: &T) -> ExitCode {
+    match serde_json::to_string_pretty(value) {
+        Ok(json) => {
+            println!("{json}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("neteye-daemon: failed to serialize {label}: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
 
     match args.next().as_deref() {
-        Some("--once-json") => {
-            let snapshot = collect_snapshot();
-            match serde_json::to_string_pretty(&snapshot) {
-                Ok(json) => {
-                    println!("{json}");
-                    ExitCode::SUCCESS
-                }
-                Err(error) => {
-                    eprintln!("neteye-daemon: failed to serialize snapshot: {error}");
-                    ExitCode::FAILURE
-                }
-            }
-        }
+        Some("--once-json") => print_json("snapshot", &collect_snapshot()),
+        Some("--inventory-json") => print_json("deep inventory", &collect_deep_inventory()),
+        Some("--traffic-json") => print_json("live traffic", &collect_live_traffic()),
         Some("--help" | "-h") => {
             println!("neteye-daemon {}", env!("CARGO_PKG_VERSION"));
-            println!("Usage: neteye-daemon [--once-json | --help]");
+            println!(
+                "Usage: neteye-daemon [--once-json | --inventory-json | --traffic-json | --help]"
+            );
             ExitCode::SUCCESS
         }
         Some(flag) => {
             eprintln!("neteye-daemon: unknown argument '{flag}'");
-            eprintln!("Usage: neteye-daemon [--once-json | --help]");
+            eprintln!(
+                "Usage: neteye-daemon [--once-json | --inventory-json | --traffic-json | --help]"
+            );
             ExitCode::FAILURE
         }
         None => {
@@ -34,9 +43,12 @@ fn main() -> ExitCode {
             let snapshot = collect_snapshot();
             let overview = &snapshot.overview;
 
-            println!("neteye-daemon v{} (Phase 0 standalone snapshot)", snapshot.version);
+            println!("neteye-daemon v{} (standalone snapshot)", snapshot.version);
             println!("  socket (planned): {}", config.socket_path);
-            println!("  host:             {} ({} {})", overview.hostname, overview.os_name, overview.os_arch);
+            println!(
+                "  host:             {} ({} {})",
+                overview.hostname, overview.os_name, overview.os_arch
+            );
             println!("  online:           {}", overview.online);
             println!(
                 "  primary iface:    {}",

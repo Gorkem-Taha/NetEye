@@ -7,4 +7,5 @@ authors.workspace = true
 
 [dependencies]
 neteye-core.workspace = true
+sha2.workspace = true
 sysinfo.workspace = true

@@ -2,10 +2,17 @@
   "app": {
     "name": "NetEye",
     "subtitle": "Ağ İstihbaratı ve Güvenliği",
-    "phaseBadge": "Faz 0 · Ağ Özeti",
+    "phaseBadge": "Faz 1 · Trafik ve Envanter",
     "previewMode": "Tarayıcı Önizlemesi",
     "offlineFirstNote": "Çevrimdışı-öncelikli telemetri · Tüm tanılama verileri yalnızca cihazınızda kalır",
     "lastUpdated": "Son güncelleme: {{time}}"
+  },
+  "tabs": {
+    "label": "NetEye Görünümleri",
+    "overview": "Genel Bakış",
+    "traffic": "Canlı Trafik",
+    "ports": "Açık Portlar",
+    "inventory": "Derin Ağ"
   },
   "actions": {
     "refresh": "Yenile",
@@ -13,7 +20,14 @@
     "retry": "Tekrar Dene",
     "switchLanguage": "Dil değiştir",
     "showVirtual": "Loopback ve sanalları göster ({{count}})",
-    "hideVirtual": "Loopback ve sanalları gizle ({{count}})"
+    "hideVirtual": "Loopback ve sanalları gizle ({{count}})",
+    "openLiveTraffic": "Canlı Trafiği İncele",
+    "openDeepInventory": "Derin Ağ Envanterini Aç",
+    "autoRefreshOn": "Oto-yenileme: AÇIK (2sn)",
+    "autoRefreshOff": "Oto-yenileme: Duraklatıldı",
+    "clearFilters": "Filtreleri temizle",
+    "showDetails": "Detaylar",
+    "hideDetails": "Detayları gizle"
   },
   "status": {
     "online": "Çevrimiçi",
@@ -49,7 +63,18 @@
       "offline": "Aktif bir dış ağ bağlantısı tespit edilmedi; cihaz çevrimdışı görünüyor.",
       "no_dns": "Yapılandırılmış DNS sunucusu bulunamadı; alan adı çözümlemesi başarısız olabilir.",
       "plain_dns": "Şifresiz standart DNS sunucuları tespit edildi — DNS sorguları yerel ağda izlenebilir (DoH/DoT kalkanı Faz 3'te eklenecek).",
-      "multiple_active_uplinks": "Aynı anda birden fazla aktif dış ağ arayüzü tespit edildi; beklenmeyen trafik yollarını önlemek için yönlendirmeyi kontrol edin."
+      "multiple_active_uplinks": "Aynı anda birden fazla aktif dış ağ arayüzü tespit edildi; beklenmeyen trafik yollarını önlemek için yönlendirmeyi kontrol edin.",
+      "blocklisted_ip": "Uzak IP adresi yerel çevrimdışı tehdit istihbaratı kara listesiyle eşleşiyor.",
+      "blocklisted_domain": "Uzak alan adı bilinen zararlı veya komuta-kontrol (C2) alan adıyla eşleşiyor.",
+      "suspicious_port": "Bağlantı yüksek riskli veya sıkça istismar edilen bir portu kullanıyor.",
+      "inbound_unknown": "Doğrulanmamış bir uzak uçtan beklenmeyen gelen bağlantı tespit edildi.",
+      "cleartext_protocol": "Şifresiz açık metin protokolü kullanılıyor — trafik ağda izlenebilir.",
+      "unverified_process": "Bağlantıyı açan sürecin dosya yolu veya kimliği doğrulanamadı.",
+      "unknown_destination": "Giden trafik tanınmayan bir harici hedefe yöneliyor.",
+      "exposed_listening_port": "Port tüm arayüzlere (0.0.0.0 / ::) bağlı ve ağdan erişilebilir durumda.",
+      "local_only_port": "Port yalnızca yerel makineye (localhost) kapalı şekilde dinliyor.",
+      "encrypted_known_service": "Tanınan standart bir servis portuna şifreli bağlantı.",
+      "local_network_peer": "Karşı uç yerel özel ağ üzerinde bulunuyor."
     },
     "unknownReason": "Tanılama uyarısı: {{code}}"
   },
@@ -75,7 +100,7 @@
       "daemon": {
         "standalone": {
           "label": "Bağımsız Mod",
-          "description": "Salt-okunur yerel izleme aktif (Faz 0'da yetkili servis gerekmez)."
+          "description": "Yerel canlı trafik ve derin ağ izleme aktif (engelleme servisi Faz 2'de eklenecek)."
         },
         "connected": {
           "label": "Daemon Bağlı",
@@ -87,6 +112,159 @@
         }
       }
     }
+  },
+  "trafficStrip": {
+    "title": "Canlı Trafik Risk Özeti",
+    "subtitle": "Yeşil / Sarı / Kırmızı bantlarında gerçek zamanlı bağlantı puanlaması",
+    "safe": "Güvenli",
+    "suspicious": "Şüpheli",
+    "danger": "Tehlikeli",
+    "outbound": "Giden",
+    "inbound": "Gelen",
+    "listening": "Dinleyen",
+    "threatDb": "Çevrimdışı Tehdit DB: {{count}} imza",
+    "unavailable": "Canlı trafik telemetrisi henüz alınamadı."
+  },
+  "wifi": {
+    "title": "Wi-Fi Radyo ve Güvenlik",
+    "subtitle": "Aktif kablosuz bağlantı ve sinyal sağlığı",
+    "ssid": "Ağ Adı (SSID)",
+    "bssid": "Erişim Noktası (BSSID)",
+    "channelFreq": "Kanal ve Frekans",
+    "signal": "Sinyal Gücü",
+    "linkQuality": "Bağlantı Kalitesi",
+    "security": "Güvenlik Modu",
+    "interface": "Arayüz",
+    "hiddenSsid": "Gizli SSID",
+    "noWifi": "Bu cihazda aktif bir Wi-Fi bağlantısı tespit edilmedi.",
+    "channelValue": "Kanal {{channel}} · {{freq}} MHz",
+    "freqOnly": "{{freq}} MHz",
+    "channelOnly": "Kanal {{channel}}"
+  },
+  "diagnostics": {
+    "title": "İsteğe Bağlı Ağ Teşhisi",
+    "subtitle": "Yalnızca siz başlattığınızda çalışır — arka planda otomatik sorgu yapmaz",
+    "offlineBadge": "Çevrimdışı-Öncelikli",
+    "includeExternalIp": "Dış IP Sorgusunu Dahil Et",
+    "includeExternalIpHint": "İsteğe bağlı: Yalnızca işaretlendiğinde harici IP sorgusu gönderir.",
+    "runButton": "Ağ Teşhisini Çalıştır",
+    "runningButton": "Teşhis Çalıştırılıyor…",
+    "idlePrompt": "Ağ geçidi/DNS gecikmesi, jitter, paket kaybı ve isteğe bağlı genel IP kontrolü için \"Ağ Teşhisini Çalıştır\" düğmesine tıklayın.",
+    "errorTitle": "Ağ teşhisi başarısız oldu",
+    "reachable": "Erişilebilir",
+    "unreachable": "Erişilemiyor",
+    "latency": "Gecikme",
+    "jitter": "Jitter",
+    "loss": "Kayıp",
+    "samples": "{{count}} örnek",
+    "externalIpTitle": "Genel Dış IP Adresi",
+    "externalIpSkipped": "Atlandı (çevrimdışı varsayılan — sorgulamak için kutuyu işaretleyin)",
+    "externalIpError": "Dış IP sorgusu başarısız: {{message}}",
+    "provider": "{{provider}} üzerinden",
+    "dnsObserved": "Gözlemlenen DNS",
+    "ranAt": "Çalıştırıldı: {{time}}"
+  },
+  "traffic": {
+    "title": "Canlı Trafik Haritası",
+    "subtitle": "Yerel tehdit motoruyla puanlanan süreç bazlı aktif TCP/UDP bağlantıları",
+    "threatDbBadge": "Tehdit DB: {{count}}",
+    "searchPlaceholder": "Süreç, PID, IP, port veya alan adı ara…",
+    "searchLabel": "Canlı bağlantıları filtrele",
+    "showingCount": "{{total}} aktif bağlantıdan {{visible}} tanesi gösteriliyor",
+    "filters": {
+      "all": "Tümü",
+      "danger": "Tehlikeli (Kırmızı)",
+      "suspicious": "Şüpheli (Sarı)",
+      "safe": "Güvenli (Yeşil)",
+      "allDirections": "Tüm Yönler",
+      "outbound": "Giden",
+      "inbound": "Gelen"
+    },
+    "directions": {
+      "outbound": "Giden",
+      "inbound": "Gelen",
+      "listening": "Dinleyen"
+    },
+    "columns": {
+      "risk": "Risk",
+      "direction": "Yön",
+      "process": "Süreç ve Kimlik",
+      "protocolState": "Protokol / Durum",
+      "endpoints": "Yerel → Uzak Uç Nokta",
+      "reasons": "Risk Nedenleri ve Sinyaller"
+    },
+    "promptTrigger": "Onay Tetikleyici",
+    "encrypted": "Şifreli port",
+    "cleartext": "Şifresiz port",
+    "unknownProcess": "Bilinmeyen süreç",
+    "pidLabel": "PID {{pid}}",
+    "noPid": "PID —",
+    "pathLabel": "Yol",
+    "sha256Label": "SHA-256",
+    "threatCategoryLabel": "Kategori",
+    "empty": "Mevcut filtrelere uyan aktif bağlantı bulunamadı.",
+    "noConnections": "Bu anlık görüntüde aktif bağlantı yakalanmadı."
+  },
+  "ports": {
+    "title": "Açık Portlar (Dinleyen Soketler)",
+    "subtitle": "Bu cihazda gelen bağlantıları bekleyen açık TCP/UDP soketleri",
+    "summary": {
+      "total": "Toplam Dinleyen",
+      "exposed": "Ağa Açık (0.0.0.0 / ::)",
+      "localOnly": "Yalnızca Yerel (Localhost)"
+    },
+    "badges": {
+      "exposed": "Ağa Açık",
+      "localOnly": "Yalnızca Yerel"
+    },
+    "columns": {
+      "protocol": "Protokol",
+      "bindAddress": "Bağlı Adres",
+      "portService": "Port ve Servis",
+      "exposure": "Erişilebilirlik",
+      "process": "Süreç",
+      "risk": "Risk ve Nedenler"
+    },
+    "empty": "Dinleyen TCP veya UDP soketi tespit edilmedi."
+  },
+  "inventory": {
+    "title": "Derin Ağ Envanteri",
+    "arpSpoofTitle": "Olası ARP Sahteciliği (ARP Spoofing) Tespit Edildi",
+    "arpSpoofDescription": "Komşu tablosundaki birden fazla IP adresi aynı MAC adresini paylaşıyor. Ağ geçidinizi ve yerel ağ cihazlarını hemen doğrulayın.",
+    "interfacesTitle": "Gelişmiş Arayüz Telemetrisi",
+    "interfacesSubtitle": "Bağdaştırıcı bazlı hat hızı, MTU, paket sayaçları ve hata/kayıp istatistikleri",
+    "routesTitle": "Yönlendirme Tablosu (Routing Table)",
+    "routesSubtitle": "Çekirdek IPv4/IPv6 yönlendirme yolları ve rota metrikleri",
+    "arpTitle": "ARP Komşu Tablosu",
+    "arpSubtitle": "Çözümlenmiş Katman-2 komşuları ve ağ geçidi MAC bütünlüğü",
+    "columns": {
+      "interface": "Arayüz",
+      "type": "Tür",
+      "status": "Durum",
+      "linkSpeed": "Hat Hızı",
+      "mtu": "MTU",
+      "bytes": "RX / TX Bayt",
+      "packets": "RX / TX Paket",
+      "errorsDropped": "Hata / Düşen",
+      "destination": "Hedef",
+      "gateway": "Ağ Geçidi",
+      "netmask": "Ağ Maskesi",
+      "metric": "Metrik",
+      "ipAddress": "IP Adresi",
+      "macAddress": "MAC Adresi",
+      "state": "Durum",
+      "flags": "Etiketler"
+    },
+    "speedUnit": "{{speed}} Mbps",
+    "errorsLabel": "Hata",
+    "droppedLabel": "Düşen",
+    "defaultRouteBadge": "Varsayılan",
+    "gatewayBadge": "Ağ Geçidi",
+    "duplicateMacBadge": "Çift MAC",
+    "normalPeer": "Yerel Cihaz",
+    "emptyInterfaces": "Ayrıntılı arayüz istatistiği bulunamadı.",
+    "emptyRoutes": "Yönlendirme tablosu kaydı bildirilmedi.",
+    "emptyArp": "Önbellekte ARP komşusu bulunmuyor."
   },
   "interfaces": {
     "title": "Ağ Arayüzleri",
@@ -114,15 +292,10 @@
     }
   },
   "shields": {
-    "title": "Gelecek NetEye Kalkanları",
+    "title": "Gelecek NetEye Kalkanları (Faz 2–5)",
     "subtitle": "Aynı Rust çekirdeği ve Yeşil / Sarı / Kırmızı risk motoruyla güçlenen yol haritası modülleri",
     "statusPlanned": "Planlandı",
     "items": {
-      "traffic": {
-        "phase": "Faz 1",
-        "title": "Canlı Trafik Haritası",
-        "description": "Süreç bazlı gelen/giden bağlantılar, dinleyen portlar, SHA-256 ikili dosya doğrulaması ve anlık hız takibi."
-      },
       "firewall": {
         "phase": "Faz 2",
         "title": "İnteraktif Güvenlik Duvarı & Veri Sızdırma Kalkanı",
@@ -137,6 +310,11 @@
         "phase": "Faz 4",
         "title": "Android APK Kalkanı",
         "description": "Root gerektirmeyen VpnService güvenlik duvarı, uygulama bazlı internet kesme, şifreli DNS ve mobil risk renklendirmesi."
+      },
+      "intelligence": {
+        "phase": "Faz 5",
+        "title": "Adli Zaman Çizelgesi ve Yerel SIEM Dışa Aktarımı",
+        "description": "Geçmiş trafik tekrar oynatma, imzalı çevrimdışı tehdit beslemeleri, olay anlık görüntüleri ve gizlilik dostu JSON/CSV denetim raporları."
       }
     }
   },

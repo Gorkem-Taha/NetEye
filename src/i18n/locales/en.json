@@ -2,10 +2,17 @@
   "app": {
     "name": "NetEye",
     "subtitle": "Network Intelligence & Security",
-    "phaseBadge": "Phase 0 · Network Overview",
+    "phaseBadge": "Phase 1 · Traffic & Inventory",
     "previewMode": "Browser Preview",
     "offlineFirstNote": "Offline-first telemetry · All diagnostics stay strictly on your device",
     "lastUpdated": "Last updated: {{time}}"
+  },
+  "tabs": {
+    "label": "NetEye Views",
+    "overview": "Overview",
+    "traffic": "Live Traffic",
+    "ports": "Listening Ports",
+    "inventory": "Deep Inventory"
   },
   "actions": {
     "refresh": "Refresh",
@@ -13,7 +20,14 @@
     "retry": "Try Again",
     "switchLanguage": "Switch language",
     "showVirtual": "Show loopback & virtual ({{count}})",
-    "hideVirtual": "Hide loopback & virtual ({{count}})"
+    "hideVirtual": "Hide loopback & virtual ({{count}})",
+    "openLiveTraffic": "Inspect Live Traffic",
+    "openDeepInventory": "Open Deep Inventory",
+    "autoRefreshOn": "Auto-refresh: ON (2s)",
+    "autoRefreshOff": "Auto-refresh: Paused",
+    "clearFilters": "Clear filters",
+    "showDetails": "Details",
+    "hideDetails": "Hide details"
   },
   "status": {
     "online": "Online",
@@ -49,7 +63,18 @@
       "offline": "No active external network uplink detected; device appears offline.",
       "no_dns": "No DNS resolvers are configured; domain resolution may fail or leak.",
       "plain_dns": "Standard unencrypted DNS servers detected — queries can be observed on the local network (DoH/DoT shield coming in Phase 3).",
-      "multiple_active_uplinks": "Multiple active external network interfaces detected simultaneously; review routing to avoid unexpected traffic paths."
+      "multiple_active_uplinks": "Multiple active external network interfaces detected simultaneously; review routing to avoid unexpected traffic paths.",
+      "blocklisted_ip": "Remote IP matches the local offline threat intelligence blocklist.",
+      "blocklisted_domain": "Remote hostname matches a known malicious or command-and-control domain.",
+      "suspicious_port": "Connection uses a high-risk or commonly abused port.",
+      "inbound_unknown": "Unexpected inbound connection from an unverified remote peer.",
+      "cleartext_protocol": "Unencrypted cleartext protocol in use — traffic may be intercepted.",
+      "unverified_process": "Owning process binary path or identity could not be verified.",
+      "unknown_destination": "Outbound traffic targets an unrecognized external endpoint.",
+      "exposed_listening_port": "Port is bound to all interfaces (0.0.0.0 / ::) and reachable from the network.",
+      "local_only_port": "Port is restricted to localhost loopback only.",
+      "encrypted_known_service": "Encrypted connection to a recognized standard service port.",
+      "local_network_peer": "Peer resides on the local private network."
     },
     "unknownReason": "Diagnostic flag: {{code}}"
   },
@@ -75,7 +100,7 @@
       "daemon": {
         "standalone": {
           "label": "Standalone",
-          "description": "Read-only local telemetry active (privileged daemon not required in Phase 0)."
+          "description": "Local live traffic & inventory telemetry active (enforcement daemon arrives in Phase 2)."
         },
         "connected": {
           "label": "Daemon Connected",
@@ -87,6 +112,159 @@
         }
       }
     }
+  },
+  "trafficStrip": {
+    "title": "Live Traffic Risk Summary",
+    "subtitle": "Real-time connection scoring across Green / Yellow / Red bands",
+    "safe": "Safe",
+    "suspicious": "Suspicious",
+    "danger": "Danger",
+    "outbound": "Outbound",
+    "inbound": "Inbound",
+    "listening": "Listening",
+    "threatDb": "Offline Threat DB: {{count}} signatures",
+    "unavailable": "Live traffic telemetry is not available yet."
+  },
+  "wifi": {
+    "title": "Wi-Fi Radio & Security",
+    "subtitle": "Active wireless association and link health",
+    "ssid": "Network (SSID)",
+    "bssid": "Access Point (BSSID)",
+    "channelFreq": "Channel & Frequency",
+    "signal": "Signal Strength",
+    "linkQuality": "Link Quality",
+    "security": "Security Mode",
+    "interface": "Interface",
+    "hiddenSsid": "Hidden SSID",
+    "noWifi": "No active Wi-Fi association detected on this host.",
+    "channelValue": "Ch {{channel}} · {{freq}} MHz",
+    "freqOnly": "{{freq}} MHz",
+    "channelOnly": "Ch {{channel}}"
+  },
+  "diagnostics": {
+    "title": "On-Demand Network Diagnostics",
+    "subtitle": "Runs strictly when you trigger it — zero automatic background probes",
+    "offlineBadge": "Offline-First",
+    "includeExternalIp": "Include External IP Check",
+    "includeExternalIpHint": "Opt-in: queries a public IP lookup endpoint only when checked.",
+    "runButton": "Run Diagnostics",
+    "runningButton": "Running Diagnostics…",
+    "idlePrompt": "Click \"Run Diagnostics\" to measure gateway/DNS latency, jitter, packet loss, and optional public IP.",
+    "errorTitle": "Diagnostics failed",
+    "reachable": "Reachable",
+    "unreachable": "Unreachable",
+    "latency": "Latency",
+    "jitter": "Jitter",
+    "loss": "Loss",
+    "samples": "{{count}} samples",
+    "externalIpTitle": "Public External IP",
+    "externalIpSkipped": "Skipped (offline-first default — enable checkbox to query)",
+    "externalIpError": "External IP check failed: {{message}}",
+    "provider": "via {{provider}}",
+    "dnsObserved": "Observed DNS",
+    "ranAt": "Ran at {{time}}"
+  },
+  "traffic": {
+    "title": "Live Traffic Map",
+    "subtitle": "Per-process active TCP/UDP connections scored against the local threat engine",
+    "threatDbBadge": "Threat DB: {{count}}",
+    "searchPlaceholder": "Search process, PID, IP, port, or hostname…",
+    "searchLabel": "Filter live connections",
+    "showingCount": "Showing {{visible}} of {{total}} active connections",
+    "filters": {
+      "all": "All",
+      "danger": "Danger (Red)",
+      "suspicious": "Suspicious (Yellow)",
+      "safe": "Safe (Green)",
+      "allDirections": "All Directions",
+      "outbound": "Outbound",
+      "inbound": "Inbound"
+    },
+    "directions": {
+      "outbound": "Outbound",
+      "inbound": "Inbound",
+      "listening": "Listening"
+    },
+    "columns": {
+      "risk": "Risk",
+      "direction": "Direction",
+      "process": "Process & Identity",
+      "protocolState": "Protocol / State",
+      "endpoints": "Local → Remote Endpoint",
+      "reasons": "Risk Reasons & Signals"
+    },
+    "promptTrigger": "Prompt Trigger",
+    "encrypted": "Encrypted port",
+    "cleartext": "Cleartext port",
+    "unknownProcess": "Unknown process",
+    "pidLabel": "PID {{pid}}",
+    "noPid": "PID —",
+    "pathLabel": "Path",
+    "sha256Label": "SHA-256",
+    "threatCategoryLabel": "Category",
+    "empty": "No active connections match your current filters.",
+    "noConnections": "No active connections captured in this snapshot."
+  },
+  "ports": {
+    "title": "Listening Ports",
+    "subtitle": "Open TCP/UDP sockets waiting for incoming connections on this host",
+    "summary": {
+      "total": "Total Listening",
+      "exposed": "Network Exposed (0.0.0.0 / ::)",
+      "localOnly": "Localhost Only"
+    },
+    "badges": {
+      "exposed": "Exposed",
+      "localOnly": "Local-only"
+    },
+    "columns": {
+      "protocol": "Protocol",
+      "bindAddress": "Bind Address",
+      "portService": "Port & Service",
+      "exposure": "Exposure",
+      "process": "Process",
+      "risk": "Risk & Reasons"
+    },
+    "empty": "No listening TCP or UDP sockets detected."
+  },
+  "inventory": {
+    "title": "Deep Network Inventory",
+    "arpSpoofTitle": "Potential ARP Spoofing Detected",
+    "arpSpoofDescription": "Multiple IP addresses in the neighbor table share the same MAC address. Verify your gateway and local LAN devices immediately.",
+    "interfacesTitle": "Extended Interface Telemetry",
+    "interfacesSubtitle": "Link speed, MTU, packet counters, and error/drop diagnostics per adapter",
+    "routesTitle": "Routing Table",
+    "routesSubtitle": "Kernel IPv4/IPv6 forwarding paths and route metrics",
+    "arpTitle": "ARP Neighbor Table",
+    "arpSubtitle": "Resolved Layer-2 neighbors and gateway MAC integrity",
+    "columns": {
+      "interface": "Interface",
+      "type": "Type",
+      "status": "Status",
+      "linkSpeed": "Link Speed",
+      "mtu": "MTU",
+      "bytes": "RX / TX Bytes",
+      "packets": "RX / TX Packets",
+      "errorsDropped": "Errors / Dropped",
+      "destination": "Destination",
+      "gateway": "Gateway",
+      "netmask": "Netmask",
+      "metric": "Metric",
+      "ipAddress": "IP Address",
+      "macAddress": "MAC Address",
+      "state": "State",
+      "flags": "Flags"
+    },
+    "speedUnit": "{{speed}} Mbps",
+    "errorsLabel": "Err",
+    "droppedLabel": "Drop",
+    "defaultRouteBadge": "Default",
+    "gatewayBadge": "Gateway",
+    "duplicateMacBadge": "Duplicate MAC",
+    "normalPeer": "LAN Peer",
+    "emptyInterfaces": "No detailed interface statistics available.",
+    "emptyRoutes": "No routing table entries reported.",
+    "emptyArp": "No ARP neighbors currently cached."
   },
   "interfaces": {
     "title": "Network Interfaces",
@@ -114,15 +292,10 @@
     }
   },
   "shields": {
-    "title": "Upcoming NetEye Shields",
+    "title": "Upcoming NetEye Shields (Phases 2–5)",
     "subtitle": "Roadmap modules powered by the same Rust core and Green / Yellow / Red risk engine",
     "statusPlanned": "Planned",
     "items": {
-      "traffic": {
-        "phase": "Phase 1",
-        "title": "Live Traffic Map",
-        "description": "Per-process inbound/outbound connections, listening ports, SHA-256 binary verification, and real-time throughput."
-      },
       "firewall": {
         "phase": "Phase 2",
         "title": "Interactive Firewall & Exfiltration Shield",
@@ -137,6 +310,11 @@
         "phase": "Phase 4",
         "title": "Android APK Shield",
         "description": "Rootless VpnService firewall, per-app internet cut-off, encrypted DNS, and unified risk color scoring on mobile."
+      },
+      "intelligence": {
+        "phase": "Phase 5",
+        "title": "Forensic Timeline & Local SIEM Export",
+        "description": "Historical traffic replay, signed offline threat feeds, incident snapshots, and privacy-safe JSON/CSV audit exports."
       }
     }
   },
