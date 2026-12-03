@@ -1,0 +1,44 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Frontend build & deps
+node_modules
+dist
+dist-ssr
+coverage
+*.local
+
+# Rust / Tauri build outputs
+target/
+src-tauri/target/
+src-tauri/gen/
+
+# Local runtime & captured data files
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.pcap
+*.pcapng
+*.wg.conf
+
+# Editor & OS files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

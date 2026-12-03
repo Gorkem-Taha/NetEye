@@ -1,0 +1,148 @@
+{
+  "app": {
+    "name": "NetEye",
+    "subtitle": "Network Intelligence & Security",
+    "phaseBadge": "Phase 0 · Network Overview",
+    "previewMode": "Browser Preview",
+    "offlineFirstNote": "Offline-first telemetry · All diagnostics stay strictly on your device",
+    "lastUpdated": "Last updated: {{time}}"
+  },
+  "actions": {
+    "refresh": "Refresh",
+    "refreshing": "Refreshing…",
+    "retry": "Try Again",
+    "switchLanguage": "Switch language",
+    "showVirtual": "Show loopback & virtual ({{count}})",
+    "hideVirtual": "Hide loopback & virtual ({{count}})"
+  },
+  "status": {
+    "online": "Online",
+    "offline": "Offline",
+    "up": "UP",
+    "down": "DOWN",
+    "primary": "Primary",
+    "notAvailable": "Not available",
+    "none": "None"
+  },
+  "risk": {
+    "label": "Risk Level",
+    "bannerTitle": "Security & Risk Assessment",
+    "levels": {
+      "safe": {
+        "label": "Safe",
+        "color": "Green",
+        "summary": "Network posture looks healthy with no immediate anomalies detected."
+      },
+      "suspicious": {
+        "label": "Suspicious",
+        "color": "Yellow",
+        "summary": "Potential privacy or configuration weaknesses require attention."
+      },
+      "danger": {
+        "label": "Danger",
+        "color": "Red",
+        "summary": "Critical connectivity or security issues detected on this host."
+      }
+    },
+    "reasons": {
+      "clean": "Network configuration is clean — active uplink, gateway, and resolvers look consistent.",
+      "offline": "No active external network uplink detected; device appears offline.",
+      "no_dns": "No DNS resolvers are configured; domain resolution may fail or leak.",
+      "plain_dns": "Standard unencrypted DNS servers detected — queries can be observed on the local network (DoH/DoT shield coming in Phase 3).",
+      "multiple_active_uplinks": "Multiple active external network interfaces detected simultaneously; review routing to avoid unexpected traffic paths."
+    },
+    "unknownReason": "Diagnostic flag: {{code}}"
+  },
+  "kpi": {
+    "primaryInterface": {
+      "title": "Primary Interface",
+      "hostLabel": "Host",
+      "noPrimary": "No active uplink"
+    },
+    "gateway": {
+      "title": "Default Gateway",
+      "subtitle": "Next-hop router IP",
+      "noGateway": "No default route"
+    },
+    "dns": {
+      "title": "Active DNS Servers",
+      "count": "{{count}} resolver",
+      "count_other": "{{count}} resolvers",
+      "noDns": "No resolvers configured"
+    },
+    "protection": {
+      "title": "Protection Mode",
+      "daemon": {
+        "standalone": {
+          "label": "Standalone",
+          "description": "Read-only local telemetry active (privileged daemon not required in Phase 0)."
+        },
+        "connected": {
+          "label": "Daemon Connected",
+          "description": "Connected to privileged neteye-daemon enforcement engine."
+        },
+        "disconnected": {
+          "label": "Daemon Disconnected",
+          "description": "Enforcement daemon unreachable; running with degraded visibility."
+        }
+      }
+    }
+  },
+  "interfaces": {
+    "title": "Network Interfaces",
+    "subtitle": "Physical, VPN, virtual, and loopback adapters reported by the OS",
+    "showingCount": "Showing {{visible}} of {{total}} interfaces",
+    "empty": "No network interfaces match the current filter.",
+    "columns": {
+      "interface": "Interface",
+      "type": "Type",
+      "status": "Status",
+      "addresses": "IPv4 / IPv6 Addresses",
+      "mac": "MAC Address",
+      "mtu": "MTU",
+      "traffic": "RX / TX Traffic"
+    },
+    "rx": "RX",
+    "tx": "TX",
+    "kinds": {
+      "wifi": "Wi-Fi",
+      "ethernet": "Ethernet",
+      "loopback": "Loopback",
+      "vpn": "VPN",
+      "virtual": "Virtual",
+      "unknown": "Unknown"
+    }
+  },
+  "shields": {
+    "title": "Upcoming NetEye Shields",
+    "subtitle": "Roadmap modules powered by the same Rust core and Green / Yellow / Red risk engine",
+    "statusPlanned": "Planned",
+    "items": {
+      "traffic": {
+        "phase": "Phase 1",
+        "title": "Live Traffic Map",
+        "description": "Per-process inbound/outbound connections, listening ports, SHA-256 binary verification, and real-time throughput."
+      },
+      "firewall": {
+        "phase": "Phase 2",
+        "title": "Interactive Firewall & Exfiltration Shield",
+        "description": "\"Was That You?\" real-time approval prompts, abnormal upload alerts, one-click app/IP/domain blocking, and panic kill-switch."
+      },
+      "privacy": {
+        "phase": "Phase 3",
+        "title": "Encrypted DNS, WireGuard & Tor",
+        "description": "Local DoH/DoT tracker blocker, user-owned WireGuard split tunneling, built-in Tor routing, and strict leak protection."
+      },
+      "android": {
+        "phase": "Phase 4",
+        "title": "Android APK Shield",
+        "description": "Rootless VpnService firewall, per-app internet cut-off, encrypted DNS, and unified risk color scoring on mobile."
+      }
+    }
+  },
+  "states": {
+    "loading": "Collecting live network telemetry…",
+    "errorTitle": "Unable to load network overview",
+    "errorFallback": "An unexpected error occurred while querying the system network state."
+  }
+}

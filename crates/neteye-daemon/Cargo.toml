@@ -1,0 +1,12 @@
+[package]
+name = "neteye-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+neteye-core.workspace = true
+neteye-platform.workspace = true
+serde.workspace = true
+serde_json.workspace = true

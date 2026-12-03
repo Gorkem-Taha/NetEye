@@ -1,0 +1,148 @@
+{
+  "app": {
+    "name": "NetEye",
+    "subtitle": "Ağ İstihbaratı ve Güvenliği",
+    "phaseBadge": "Faz 0 · Ağ Özeti",
+    "previewMode": "Tarayıcı Önizlemesi",
+    "offlineFirstNote": "Çevrimdışı-öncelikli telemetri · Tüm tanılama verileri yalnızca cihazınızda kalır",
+    "lastUpdated": "Son güncelleme: {{time}}"
+  },
+  "actions": {
+    "refresh": "Yenile",
+    "refreshing": "Yenileniyor…",
+    "retry": "Tekrar Dene",
+    "switchLanguage": "Dil değiştir",
+    "showVirtual": "Loopback ve sanalları göster ({{count}})",
+    "hideVirtual": "Loopback ve sanalları gizle ({{count}})"
+  },
+  "status": {
+    "online": "Çevrimiçi",
+    "offline": "Çevrimdışı",
+    "up": "AKTİF",
+    "down": "PASİF",
+    "primary": "Birincil",
+    "notAvailable": "Yok",
+    "none": "Yok"
+  },
+  "risk": {
+    "label": "Risk Seviyesi",
+    "bannerTitle": "Güvenlik ve Risk Değerlendirmesi",
+    "levels": {
+      "safe": {
+        "label": "Güvenli",
+        "color": "Yeşil",
+        "summary": "Ağ durumu sağlıklı görünüyor; acil bir anomali tespit edilmedi."
+      },
+      "suspicious": {
+        "label": "Şüpheli",
+        "color": "Sarı",
+        "summary": "Dikkat gerektiren gizlilik veya yapılandırma zayıflıkları mevcut."
+      },
+      "danger": {
+        "label": "Tehlikeli",
+        "color": "Kırmızı",
+        "summary": "Bu cihazda kritik bağlantı veya güvenlik sorunu tespit edildi."
+      }
+    },
+    "reasons": {
+      "clean": "Ağ yapılandırması temiz — aktif bağlantı, ağ geçidi ve DNS çözümleyicileri tutarlı görünüyor.",
+      "offline": "Aktif bir dış ağ bağlantısı tespit edilmedi; cihaz çevrimdışı görünüyor.",
+      "no_dns": "Yapılandırılmış DNS sunucusu bulunamadı; alan adı çözümlemesi başarısız olabilir.",
+      "plain_dns": "Şifresiz standart DNS sunucuları tespit edildi — DNS sorguları yerel ağda izlenebilir (DoH/DoT kalkanı Faz 3'te eklenecek).",
+      "multiple_active_uplinks": "Aynı anda birden fazla aktif dış ağ arayüzü tespit edildi; beklenmeyen trafik yollarını önlemek için yönlendirmeyi kontrol edin."
+    },
+    "unknownReason": "Tanılama uyarısı: {{code}}"
+  },
+  "kpi": {
+    "primaryInterface": {
+      "title": "Birincil Arayüz",
+      "hostLabel": "Cihaz",
+      "noPrimary": "Aktif dış arayüz yok"
+    },
+    "gateway": {
+      "title": "Varsayılan Ağ Geçidi",
+      "subtitle": "Bir sonraki yönlendirici IP'si",
+      "noGateway": "Varsayılan rota yok"
+    },
+    "dns": {
+      "title": "Aktif DNS Sunucuları",
+      "count": "{{count}} çözümleyici",
+      "count_other": "{{count}} çözümleyici",
+      "noDns": "DNS sunucusu tanımlı değil"
+    },
+    "protection": {
+      "title": "Koruma Modu",
+      "daemon": {
+        "standalone": {
+          "label": "Bağımsız Mod",
+          "description": "Salt-okunur yerel izleme aktif (Faz 0'da yetkili servis gerekmez)."
+        },
+        "connected": {
+          "label": "Daemon Bağlı",
+          "description": "Yetkili neteye-daemon koruma motoruna bağlı."
+        },
+        "disconnected": {
+          "label": "Daemon Bağlı Değil",
+          "description": "Koruma servisine ulaşılamıyor; sınırlı görünürlükle çalışıyor."
+        }
+      }
+    }
+  },
+  "interfaces": {
+    "title": "Ağ Arayüzleri",
+    "subtitle": "İşletim sisteminin bildirdiği fiziksel, VPN, sanal ve loopback bağdaştırıcıları",
+    "showingCount": "{{total}} arayüzden {{visible}} tanesi gösteriliyor",
+    "empty": "Mevcut filtreyle eşleşen ağ arayüzü yok.",
+    "columns": {
+      "interface": "Arayüz",
+      "type": "Tür",
+      "status": "Durum",
+      "addresses": "IPv4 / IPv6 Adresleri",
+      "mac": "MAC Adresi",
+      "mtu": "MTU",
+      "traffic": "RX / TX Trafiği"
+    },
+    "rx": "İndirme",
+    "tx": "Yükleme",
+    "kinds": {
+      "wifi": "Wi-Fi",
+      "ethernet": "Ethernet",
+      "loopback": "Loopback",
+      "vpn": "VPN",
+      "virtual": "Sanal",
+      "unknown": "Bilinmeyen"
+    }
+  },
+  "shields": {
+    "title": "Gelecek NetEye Kalkanları",
+    "subtitle": "Aynı Rust çekirdeği ve Yeşil / Sarı / Kırmızı risk motoruyla güçlenen yol haritası modülleri",
+    "statusPlanned": "Planlandı",
+    "items": {
+      "traffic": {
+        "phase": "Faz 1",
+        "title": "Canlı Trafik Haritası",
+        "description": "Süreç bazlı gelen/giden bağlantılar, dinleyen portlar, SHA-256 ikili dosya doğrulaması ve anlık hız takibi."
+      },
+      "firewall": {
+        "phase": "Faz 2",
+        "title": "İnteraktif Güvenlik Duvarı & Veri Sızdırma Kalkanı",
+        "description": "\"Bu İşlemi Sen mi Yapıyorsun?\" anlık onay penceresi, anormal yükleme alarmı, tek tıkla engelleme ve acil Kill-Switch."
+      },
+      "privacy": {
+        "phase": "Faz 3",
+        "title": "Şifreli DNS, WireGuard ve Tor",
+        "description": "Yerel DoH/DoT izleyici engelleyici, kendi WireGuard profilinle uygulama bazlı tünel, yerleşik Tor ve sızıntı koruması."
+      },
+      "android": {
+        "phase": "Faz 4",
+        "title": "Android APK Kalkanı",
+        "description": "Root gerektirmeyen VpnService güvenlik duvarı, uygulama bazlı internet kesme, şifreli DNS ve mobil risk renklendirmesi."
+      }
+    }
+  },
+  "states": {
+    "loading": "Canlı ağ telemetrisi toplanıyor…",
+    "errorTitle": "Ağ özeti yüklenemedi",
+    "errorFallback": "Sistem ağ durumu sorgulanırken beklenmeyen bir hata oluştu."
+  }
+}
