@@ -8,6 +8,7 @@ use neteye_core::{
     service_hint_for_port,
 };
 
+#[cfg(not(target_os = "windows"))]
 use crate::current_unix_ms;
 use crate::parsers::RawSocketEntry;
 
@@ -22,11 +23,19 @@ pub(crate) struct ProcessSocketInfo {
 
 /// Collects a snapshot of live host connections and listening ports.
 pub(crate) fn collect_live_traffic() -> LiveTrafficSnapshot {
-    let threat_db = ThreatIntelDb::default_offline();
-    let raw_sockets = read_platform_sockets();
-    let inode_map = build_inode_process_map(&raw_sockets);
+    #[cfg(target_os = "windows")]
+    {
+        crate::windows::collect_windows_live_traffic()
+    }
 
-    build_traffic_snapshot(raw_sockets, &inode_map, &threat_db, current_unix_ms())
+    #[cfg(not(target_os = "windows"))]
+    {
+        let threat_db = ThreatIntelDb::default_offline();
+        let raw_sockets = read_platform_sockets();
+        let inode_map = build_inode_process_map(&raw_sockets);
+
+        build_traffic_snapshot(raw_sockets, &inode_map, &threat_db, current_unix_ms())
+    }
 }
 
 /// Converts raw parsed sockets and process ownership metadata into a scored snapshot.
@@ -270,7 +279,7 @@ fn read_platform_sockets() -> Vec<RawSocketEntry> {
     all
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 fn read_platform_sockets() -> Vec<RawSocketEntry> {
     Vec::new()
 }
@@ -369,13 +378,16 @@ fn build_inode_process_map(sockets: &[RawSocketEntry]) -> HashMap<u64, ProcessSo
     result
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 fn build_inode_process_map(_sockets: &[RawSocketEntry]) -> HashMap<u64, ProcessSocketInfo> {
     HashMap::new()
 }
 
-#[cfg(target_os = "linux")]
-fn compute_file_sha256_hex(path: &std::path::Path) -> Option<String> {
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "windows")),
+    allow(dead_code)
+)]
+pub(crate) fn compute_file_sha256_hex(path: &std::path::Path) -> Option<String> {
     use std::fmt::Write as _;
     use std::fs::File;
     use std::io::Read;

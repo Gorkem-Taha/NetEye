@@ -1,0 +1,527 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag label for dry-run artifact naming (e.g. v0.1.0-beta). GitHub Release is only published on pushed v* tags."
+        required: false
+        default: "v0.1.0-beta"
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  ANDROID_COMPILE_SDK: "35"
+  ANDROID_BUILD_TOOLS: "35.0.0"
+  ANDROID_NDK_VERSION: "27.2.12479018"
+  RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.release_tag || 'v0.1.0-beta' }}
+
+jobs:
+  build-linux:
+    name: Build Linux (deb, rpm, AppImage, daemon)
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux Tauri v2 system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev \
+            libgtk-3-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            rpm
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run Rust workspace tests
+        run: cargo test --workspace
+
+      - name: Run frontend typecheck, lint, and tests
+        run: pnpm typecheck && pnpm lint && pnpm test
+
+      - name: Build Tauri Linux bundles
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: pnpm tauri build --bundles deb,rpm,appimage
+
+      - name: Build standalone neteye-daemon binary
+        run: cargo build --release -p neteye-daemon
+
+      - name: Collect Linux release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+
+          for bundle_root in target/release/bundle src-tauri/target/release/bundle; do
+            if [ -d "${bundle_root}" ]; then
+              find "${bundle_root}" -type f \( -name "*.AppImage" -o -name "*.deb" -o -name "*.rpm" \) -exec cp -v {} release-assets/ \;
+            fi
+          done
+
+          cp -v target/release/neteye-daemon release-assets/neteye-daemon-linux-x86_64
+          chmod +x release-assets/neteye-daemon-linux-x86_64
+
+          ls -lh release-assets/
+
+          for ext in AppImage deb rpm; do
+            if ! find release-assets -maxdepth 1 -type f -name "*.${ext}" | grep -q .; then
+              echo "::error::Missing expected Linux bundle with extension .${ext}"
+              exit 1
+            fi
+          done
+
+      - name: Upload Linux release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: neteye-linux
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+
+  build-windows:
+    name: Build Windows (msi, nsis, daemon)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install frontend dependencies
+        shell: pwsh
+        run: pnpm install --frozen-lockfile
+
+      - name: Run Rust workspace tests
+        shell: pwsh
+        run: cargo test --workspace
+
+      - name: Run frontend typecheck and tests
+        shell: pwsh
+        run: pnpm typecheck && pnpm test
+
+      - name: Build Tauri Windows installers
+        shell: pwsh
+        run: pnpm tauri build --bundles msi,nsis
+
+      - name: Build standalone neteye-daemon binary
+        shell: pwsh
+        run: cargo build --release -p neteye-daemon
+
+      - name: Collect Windows release assets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+
+          $bundleRoots = @("target\release\bundle", "src-tauri\target\release\bundle") | Where-Object { Test-Path $_ }
+          foreach ($root in $bundleRoots) {
+            Get-ChildItem -Path $root -Recurse -File -Include *.msi, *.exe | ForEach-Object {
+              Copy-Item -Path $_.FullName -Destination "release-assets\$($_.Name)" -Force -Verbose
+            }
+          }
+
+          Copy-Item -Path "target\release\neteye-daemon.exe" -Destination "release-assets\neteye-daemon-windows-x86_64.exe" -Force -Verbose
+
+          Get-ChildItem -Path release-assets | Format-Table Name, Length -AutoSize
+
+          $msiFiles = Get-ChildItem -Path release-assets -Filter *.msi
+          if (-not $msiFiles) {
+            Write-Error "Missing expected Windows .msi installer"
+            exit 1
+          }
+
+          $nsisFiles = Get-ChildItem -Path release-assets -Filter *.exe | Where-Object { $_.Name -ne "neteye-daemon-windows-x86_64.exe" }
+          if (-not $nsisFiles) {
+            Write-Error "Missing expected Windows NSIS .exe installer"
+            exit 1
+          }
+
+      - name: Upload Windows release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: neteye-windows
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+
+  build-android:
+    name: Build Android (debug APK)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Set up Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+          cache: "gradle"
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Platform, Build-Tools, and NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-${ANDROID_COMPILE_SDK}" \
+            "build-tools;${ANDROID_BUILD_TOOLS}" \
+            "ndk;${ANDROID_NDK_VERSION}"
+          echo "ANDROID_HOME=${ANDROID_SDK_ROOT}" >> "${GITHUB_ENV}"
+          echo "NDK_HOME=${ANDROID_SDK_ROOT}/ndk/${ANDROID_NDK_VERSION}" >> "${GITHUB_ENV}"
+
+      - name: Set up Rust toolchain with Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build frontend bundle
+        run: pnpm build
+
+      - name: Initialize Tauri v2 Android project
+        run: pnpm tauri android init --ci
+
+      - name: Copy mobile/android-plugin sources and merge AndroidManifest.xml
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_MAIN_DIR="src-tauri/gen/android/app/src/main"
+          PLUGIN_SRC_DIR="mobile/android-plugin/src/main"
+          TARGET_JAVA_DIR="${APP_MAIN_DIR}/java/com/owog/neteye"
+
+          mkdir -p "${TARGET_JAVA_DIR}"
+          cp -v "${PLUGIN_SRC_DIR}/java/com/owog/neteye/"*.kt "${TARGET_JAVA_DIR}/"
+
+          python3 - "${APP_MAIN_DIR}/AndroidManifest.xml" "${PLUGIN_SRC_DIR}/AndroidManifest.xml" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          ANDROID_NS = "http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android", ANDROID_NS)
+
+          app_manifest_path, plugin_manifest_path = sys.argv[1], sys.argv[2]
+          app_tree = ET.parse(app_manifest_path)
+          app_root = app_tree.getroot()
+          plugin_root = ET.parse(plugin_manifest_path).getroot()
+
+          name_attr = f"{{{ANDROID_NS}}}name"
+
+          existing_perms = {
+              elem.attrib.get(name_attr)
+              for elem in app_root.findall("uses-permission")
+          }
+          for perm in plugin_root.findall("uses-permission"):
+              perm_name = perm.attrib.get(name_attr)
+              if perm_name and perm_name not in existing_perms:
+                  app_root.insert(0, perm)
+                  existing_perms.add(perm_name)
+
+          app_application = app_root.find("application")
+          plugin_application = plugin_root.find("application")
+          if app_application is not None and plugin_application is not None:
+              existing_services = {
+                  svc.attrib.get(name_attr)
+                  for svc in app_application.findall("service")
+              }
+              for svc in plugin_application.findall("service"):
+                  svc_name = svc.attrib.get(name_attr)
+                  if svc_name and svc_name not in existing_services:
+                      app_application.append(svc)
+                      existing_services.add(svc_name)
+
+          app_tree.write(app_manifest_path, encoding="utf-8", xml_declaration=True)
+          print(f"Merged plugin permissions and NetEyeVpnService into {app_manifest_path}")
+          PY
+
+      - name: Build Android debug APK
+        run: pnpm tauri android build --apk --debug --target aarch64 armv7
+
+      - name: Collect and rename Android APK release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+
+          SAFE_TAG="$(printf '%s' "${RELEASE_TAG}" | tr -cs 'A-Za-z0-9._-' '-')"
+          SAFE_TAG="${SAFE_TAG#-}"
+          SAFE_TAG="${SAFE_TAG%-}"
+          if [ -z "${SAFE_TAG}" ]; then
+            SAFE_TAG="v0.1.0-beta"
+          fi
+
+          APK_ROOT="src-tauri/gen/android/app/build/outputs/apk"
+          mapfile -t APKS < <(find "${APK_ROOT}" -type f -name "*.apk" | sort)
+
+          if [ "${#APKS[@]}" -eq 0 ]; then
+            echo "::error::No Android APK files were generated under ${APK_ROOT}"
+            exit 1
+          fi
+
+          for apk in "${APKS[@]}"; do
+            base="$(basename "${apk}")"
+            if [[ "${base}" == *universal* ]]; then
+              dest="NetEye-${SAFE_TAG}-android-universal-debug.apk"
+            elif [[ "${base}" == *arm64* || "${base}" == *aarch64* ]]; then
+              dest="NetEye-${SAFE_TAG}-android-arm64-v8a-debug.apk"
+            elif [[ "${base}" == *armeabi* || "${base}" == *armv7* || "${base}" == *arm-debug* ]]; then
+              dest="NetEye-${SAFE_TAG}-android-armeabi-v7a-debug.apk"
+            elif [ "${#APKS[@]}" -eq 1 ]; then
+              dest="NetEye-${SAFE_TAG}-android-universal-debug.apk"
+            else
+              stem="${base%.apk}"
+              dest="NetEye-${SAFE_TAG}-android-${stem}.apk"
+            fi
+            cp -v "${apk}" "release-assets/${dest}"
+          done
+
+          ls -lh release-assets/
+
+      - name: Upload Android release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: neteye-android
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+
+  build-browser-extension:
+    name: Build Browser Companion Extensions (Chrome & Firefox MV3)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run browser companion extension tests
+        run: node --test extensions/browser-companion/tests/companion.test.mjs
+
+      - name: Package Chrome and Firefox MV3 ZIP archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          STAGE_ROOT="$(mktemp -d)"
+          trap 'rm -rf "${STAGE_ROOT}"' EXIT
+
+          # Chrome / Chromium / Brave MV3 archive
+          CHROME_DIR="${STAGE_ROOT}/chrome"
+          mkdir -p "${CHROME_DIR}"
+          cp -R extensions/browser-companion/. "${CHROME_DIR}/"
+          rm -rf "${CHROME_DIR}/tests" "${CHROME_DIR}/manifest.firefox.json"
+          (cd "${CHROME_DIR}" && zip -r -X "${GITHUB_WORKSPACE}/release-assets/NetEye-browser-companion-chrome-mv3.zip" .)
+
+          # Firefox MV3 archive (manifest.firefox.json renamed to manifest.json)
+          FIREFOX_DIR="${STAGE_ROOT}/firefox"
+          mkdir -p "${FIREFOX_DIR}"
+          cp -R extensions/browser-companion/. "${FIREFOX_DIR}/"
+          mv -f "${FIREFOX_DIR}/manifest.firefox.json" "${FIREFOX_DIR}/manifest.json"
+          rm -rf "${FIREFOX_DIR}/tests"
+          (cd "${FIREFOX_DIR}" && zip -r -X "${GITHUB_WORKSPACE}/release-assets/NetEye-browser-companion-firefox-mv3.zip" .)
+
+          python3 - release-assets/NetEye-browser-companion-chrome-mv3.zip release-assets/NetEye-browser-companion-firefox-mv3.zip <<'PY'
+          import json
+          import sys
+          import zipfile
+
+          chrome_zip, firefox_zip = sys.argv[1], sys.argv[2]
+
+          for label, path in [("chrome", chrome_zip), ("firefox", firefox_zip)]:
+              with zipfile.ZipFile(path, "r") as zf:
+                  names = set(zf.namelist())
+                  assert "manifest.json" in names, f"{label}: missing manifest.json"
+                  assert "manifest.firefox.json" not in names, f"{label}: manifest.firefox.json must be excluded"
+                  assert not any(n.startswith("tests/") for n in names), f"{label}: tests/ must be excluded"
+                  manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
+                  assert manifest.get("manifest_version") == 3, f"{label}: manifest_version must be 3"
+                  if label == "chrome":
+                      assert "service_worker" in manifest.get("background", {}), "chrome: expected background.service_worker"
+                  else:
+                      assert "scripts" in manifest.get("background", {}), "firefox: expected background.scripts"
+                      assert "gecko" in manifest.get("browser_specific_settings", {}), "firefox: expected gecko settings"
+              print(f"Verified {path} ({len(names)} entries)")
+          PY
+
+          ls -lh release-assets/
+
+      - name: Upload browser extension release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: neteye-browser-extension
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs:
+      - build-linux
+      - build-windows
+      - build-android
+      - build-browser-extension
+    if: startsWith(github.ref, 'refs/tags/v')
+
+    steps:
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: neteye-*
+          path: dist-release
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist-release
+          rm -f SHA256SUMS.txt
+          find . -maxdepth 1 -type f ! -name "SHA256SUMS.txt" -printf '%f\0' \
+            | LC_ALL=C sort -z \
+            | xargs -0 -r sha256sum > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Prepare release metadata and notes
+        id: release_meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${TAG,,}" =~ (alpha|beta|rc) ]]; then
+            IS_PRERELEASE="true"
+          else
+            IS_PRERELEASE="false"
+          fi
+
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "prerelease=${IS_PRERELEASE}" >> "${GITHUB_OUTPUT}"
+
+          cat <<'EOF' > release-notes.md
+          ## NetEye __TAG__
+
+          Cross-platform network visibility, firewall control center, standalone daemon, Android companion APK, and browser shield extension.
+
+          ### Platform Artifacts
+
+          | Platform | Files | Description |
+          |---|---|---|
+          | **Linux (x86_64)** | `.AppImage`, `.deb`, `.rpm`, `neteye-daemon-linux-x86_64` | Desktop application bundles (built on Ubuntu 22.04 for broad glibc compatibility) and standalone headless daemon |
+          | **Windows (x86_64)** | `.msi`, `*-setup.exe` (NSIS), `neteye-daemon-windows-x86_64.exe` | Desktop application installers (Windows Installer MSI & NSIS) and standalone headless daemon |
+          | **Android (ARM64 / ARMv7)** | `NetEye-__TAG__-android-*.apk` | Tauri v2 Android debug APK with `NetEyeVpnService` rootless network monitor |
+          | **Browser Extension (MV3)** | `NetEye-browser-companion-chrome-mv3.zip`, `NetEye-browser-companion-firefox-mv3.zip` | NetEye Browser Shield for Chrome/Chromium/Brave and Firefox 128+ |
+          | **Checksums** | `SHA256SUMS.txt` | SHA-256 digests for verifying every release artifact |
+
+          ### Verify Downloads
+
+          ```bash
+          sha256sum -c --ignore-missing SHA256SUMS.txt
+          ```
+
+          On Windows (PowerShell):
+
+          ```powershell
+          Get-FileHash .\<downloaded-file> -Algorithm SHA256
+          ```
+
+          See `docs/RELEASING.md` for full installation instructions per platform.
+          EOF
+
+          python3 - "${TAG}" release-notes.md <<'PY'
+          import pathlib
+          import sys
+
+          tag, path = sys.argv[1], pathlib.Path(sys.argv[2])
+          text = path.read_text(encoding="utf-8")
+          path.write_text(text.replace("__TAG__", tag), encoding="utf-8")
+          PY
+
+          cat release-notes.md
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: NetEye ${{ steps.release_meta.outputs.tag }}
+          prerelease: ${{ steps.release_meta.outputs.prerelease == 'true' }}
+          body_path: release-notes.md
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist-release/*

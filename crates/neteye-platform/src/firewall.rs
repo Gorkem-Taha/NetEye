@@ -1,8 +1,10 @@
 use std::collections::HashSet;
 use std::fs;
+#[cfg(target_os = "linux")]
 use std::io::Write;
 use std::net::IpAddr;
 use std::path::PathBuf;
+#[cfg(target_os = "linux")]
 use std::process::{Command, Stdio};
 
 use neteye_core::{
@@ -258,12 +260,28 @@ impl FirewallBackend for SystemFirewallBackend {
 
         #[cfg(target_os = "windows")]
         {
+            let has_privilege = crate::windows::is_windows_elevated();
+            let backend_tool_available = crate::windows::is_windows_netsh_available();
+            let enforcement_mode = if has_privilege && backend_tool_available {
+                FirewallEnforcementMode::Enforced
+            } else {
+                FirewallEnforcementMode::DryRun
+            };
+
+            let elevation_hint = if !backend_tool_available {
+                "Windows Firewall CLI ('netsh') is unavailable; running in Dry-Run policy preview mode.".to_string()
+            } else if !has_privilege {
+                "Running in unprivileged Dry-Run mode. Restart NetEye as Administrator to enforce Windows Defender Firewall (netsh advfirewall) rules.".to_string()
+            } else {
+                "Windows Defender Firewall (netsh advfirewall) enforcement is active.".to_string()
+            };
+
             FirewallCapabilities {
-                backend_name: "windows-wfp".to_string(),
-                has_privilege: false,
-                backend_tool_available: false,
-                enforcement_mode: FirewallEnforcementMode::DryRun,
-                elevation_hint: "Windows WFP kernel driver enforcement is planned for Phase 3; running in Dry-Run policy preview mode.".to_string(),
+                backend_name: "windows-advfirewall".to_string(),
+                has_privilege,
+                backend_tool_available,
+                enforcement_mode,
+                elevation_hint,
             }
         }
 
@@ -284,43 +302,51 @@ impl FirewallBackend for SystemFirewallBackend {
         rules: &[ManagedFirewallRule],
         kill_switch_active: bool,
     ) -> Result<(FirewallEnforcementMode, String), String> {
-        let script = generate_nftables_script(rules, kill_switch_active);
-
-        #[cfg(target_os = "linux")]
+        #[cfg(target_os = "windows")]
         {
-            let caps = self.capabilities();
-            if caps.has_privilege && caps.backend_tool_available {
-                let mut child = Command::new("nft")
-                    .args(["-f", "-"])
-                    .stdin(Stdio::piped())
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::piped())
-                    .spawn()
-                    .map_err(|err| format!("Failed to spawn 'nft -f -': {err}"))?;
-
-                if let Some(mut stdin) = child.stdin.take() {
-                    stdin
-                        .write_all(script.as_bytes())
-                        .map_err(|err| format!("Failed to write nftables script to stdin: {err}"))?;
-                }
-
-                let output = child
-                    .wait_with_output()
-                    .map_err(|err| format!("Failed waiting for 'nft': {err}"))?;
-
-                if output.status.success() {
-                    return Ok((FirewallEnforcementMode::Enforced, script));
-                }
-
-                let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-                return Err(format!(
-                    "nftables synchronization failed (exit {:?}): {stderr}",
-                    output.status.code()
-                ));
-            }
+            crate::windows::apply_windows_firewall_rules(rules, kill_switch_active)
         }
 
-        Ok((FirewallEnforcementMode::DryRun, script))
+        #[cfg(not(target_os = "windows"))]
+        {
+            let script = generate_nftables_script(rules, kill_switch_active);
+
+            #[cfg(target_os = "linux")]
+            {
+                let caps = self.capabilities();
+                if caps.has_privilege && caps.backend_tool_available {
+                    let mut child = Command::new("nft")
+                        .args(["-f", "-"])
+                        .stdin(Stdio::piped())
+                        .stdout(Stdio::piped())
+                        .stderr(Stdio::piped())
+                        .spawn()
+                        .map_err(|err| format!("Failed to spawn 'nft -f -': {err}"))?;
+
+                    if let Some(mut stdin) = child.stdin.take() {
+                        stdin
+                            .write_all(script.as_bytes())
+                            .map_err(|err| format!("Failed to write nftables script to stdin: {err}"))?;
+                    }
+
+                    let output = child
+                        .wait_with_output()
+                        .map_err(|err| format!("Failed waiting for 'nft': {err}"))?;
+
+                    if output.status.success() {
+                        return Ok((FirewallEnforcementMode::Enforced, script));
+                    }
+
+                    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+                    return Err(format!(
+                        "nftables synchronization failed (exit {:?}): {stderr}",
+                        output.status.code()
+                    ));
+                }
+            }
+
+            Ok((FirewallEnforcementMode::DryRun, script))
+        }
     }
 
     fn terminate_process(&self, pid: u32) -> Result<bool, String> {
@@ -347,7 +373,7 @@ impl FirewallBackend for SystemFirewallBackend {
 
         #[cfg(target_os = "windows")]
         {
-            let output = Command::new("taskkill")
+            let output = crate::windows::hidden_command("taskkill")
                 .args(["/PID", &pid.to_string(), "/F"])
                 .output()
                 .map_err(|err| format!("Failed to execute taskkill for PID {pid}: {err}"))?;
@@ -429,8 +455,22 @@ impl FirewallController {
     }
 
     /// Returns the complete firewall state snapshot, including live backend capabilities and
-    /// generated `nftables` script preview.
+    /// generated policy script preview.
     pub fn snapshot(&self) -> FirewallStateSnapshot {
+        #[cfg(target_os = "windows")]
+        let nftables_preview = format!(
+            "{}\n\n# --- Cross-platform nftables reference ---\n{}",
+            crate::windows::generate_windows_firewall_script(
+                &self.policy.rules,
+                self.policy.kill_switch_active,
+            ),
+            generate_nftables_script(&self.policy.rules, self.policy.kill_switch_active),
+        );
+
+        #[cfg(not(target_os = "windows"))]
+        let nftables_preview =
+            generate_nftables_script(&self.policy.rules, self.policy.kill_switch_active);
+
         FirewallStateSnapshot {
             kill_switch_active: self.policy.kill_switch_active,
             interactive_mode_enabled: self.policy.interactive_mode_enabled,
@@ -440,10 +480,7 @@ impl FirewallController {
             pending_prompts: self.pending_prompts.clone(),
             recent_events: self.policy.recent_events.clone(),
             capabilities: self.backend.capabilities(),
-            nftables_preview: generate_nftables_script(
-                &self.policy.rules,
-                self.policy.kill_switch_active,
-            ),
+            nftables_preview,
             last_synced_at_unix_ms: self.last_synced_at_unix_ms,
         }
     }

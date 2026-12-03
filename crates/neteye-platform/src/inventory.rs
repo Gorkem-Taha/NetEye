@@ -1,8 +1,8 @@
 use std::net::IpAddr;
 
 use neteye_core::{
-    ArpNeighbor, DeepNetworkInventory, InterfaceDetailedStats, InterfaceKind, RouteEntry,
-    WifiDetails, detect_arp_spoofing,
+    ArpNeighbor, DeepNetworkInventory, InterfaceDetailedStats, RouteEntry, WifiDetails,
+    detect_arp_spoofing,
 };
 use sysinfo::Networks;
 
@@ -205,7 +205,12 @@ fn read_all_routes() -> Vec<RouteEntry> {
         .unwrap_or_default()
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "windows")]
+fn read_all_routes() -> Vec<RouteEntry> {
+    crate::windows::collect_windows_routes()
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 fn read_all_routes() -> Vec<RouteEntry> {
     Vec::new()
 }
@@ -217,7 +222,12 @@ fn read_arp_neighbors(default_gateway: Option<&str>) -> Vec<ArpNeighbor> {
         .unwrap_or_default()
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "windows")]
+fn read_arp_neighbors(default_gateway: Option<&str>) -> Vec<ArpNeighbor> {
+    crate::windows::collect_windows_arp(default_gateway)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 fn read_arp_neighbors(_default_gateway: Option<&str>) -> Vec<ArpNeighbor> {
     Vec::new()
 }
@@ -226,7 +236,7 @@ fn read_arp_neighbors(_default_gateway: Option<&str>) -> Vec<ArpNeighbor> {
 fn read_wifi_details(interfaces: &[InterfaceDetailedStats]) -> Option<WifiDetails> {
     use std::process::Command;
 
-    use neteye_core::assess_wifi_security;
+    use neteye_core::{InterfaceKind, assess_wifi_security};
 
     use crate::parsers::{
         freq_mhz_to_channel, parse_iw_link_output, parse_nmcli_wifi_security,
@@ -290,7 +300,12 @@ fn read_wifi_details(interfaces: &[InterfaceDetailedStats]) -> Option<WifiDetail
     })
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "windows")]
+fn read_wifi_details(_interfaces: &[InterfaceDetailedStats]) -> Option<WifiDetails> {
+    crate::windows::collect_windows_wifi()
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 fn read_wifi_details(_interfaces: &[InterfaceDetailedStats]) -> Option<WifiDetails> {
     None
 }

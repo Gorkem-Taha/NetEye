@@ -6,6 +6,7 @@ pub mod inventory;
 pub mod parsers;
 pub mod privacy;
 pub mod traffic;
+pub mod windows;
 
 pub use android::{AndroidController, parse_adb_devices_output, probe_adb_devices};
 pub use browser::{
@@ -54,8 +55,13 @@ impl NetworkInspector for SystemNetworkInspector {
         let os_name = System::name().unwrap_or_else(|| std::env::consts::OS.to_string());
         let os_arch = std::env::consts::ARCH.to_string();
 
-        let (primary_interface, default_gateway) = read_default_route();
-        let dns_servers = read_dns_servers();
+        #[cfg(target_os = "windows")]
+        let (primary_interface, default_gateway, dns_servers) =
+            windows::collect_windows_gateway_and_dns();
+
+        #[cfg(not(target_os = "windows"))]
+        let ((primary_interface, default_gateway), dns_servers) =
+            (read_default_route(), read_dns_servers());
 
         let networks = Networks::new_with_refreshed_list();
         let mut interfaces = Vec::with_capacity(networks.len());
@@ -199,7 +205,13 @@ pub(crate) fn read_default_route() -> (Option<String>, Option<String>) {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "windows")]
+pub(crate) fn read_default_route() -> (Option<String>, Option<String>) {
+    let (iface, gateway, _dns) = windows::collect_windows_gateway_and_dns();
+    (iface, gateway)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 pub(crate) fn read_default_route() -> (Option<String>, Option<String>) {
     (None, None)
 }
@@ -211,7 +223,13 @@ pub(crate) fn read_dns_servers() -> Vec<String> {
         .unwrap_or_default()
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "windows")]
+pub(crate) fn read_dns_servers() -> Vec<String> {
+    let (_iface, _gateway, dns) = windows::collect_windows_gateway_and_dns();
+    dns
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 pub(crate) fn read_dns_servers() -> Vec<String> {
     Vec::new()
 }
@@ -224,7 +242,16 @@ pub(crate) fn detect_wireless(interface_name: &str) -> bool {
         .exists()
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "windows")]
+pub(crate) fn detect_wireless(interface_name: &str) -> bool {
+    let lower = interface_name.to_ascii_lowercase();
+    lower.contains("wi-fi")
+        || lower.contains("wifi")
+        || lower.contains("wireless")
+        || lower.contains("wlan")
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 pub(crate) fn detect_wireless(_interface_name: &str) -> bool {
     false
 }

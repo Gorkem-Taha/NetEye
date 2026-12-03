@@ -1,8 +1,11 @@
 use std::collections::HashMap;
 use std::fs;
-use std::io::{ErrorKind, Write};
+use std::io::ErrorKind;
+#[cfg(target_os = "linux")]
+use std::io::Write;
 use std::net::{IpAddr, SocketAddr, TcpStream, UdpSocket};
 use std::path::PathBuf;
+#[cfg(target_os = "linux")]
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -382,11 +385,6 @@ fn check_linux_root_privilege() -> bool {
         .unwrap_or(false)
 }
 
-#[cfg(not(target_os = "linux"))]
-fn check_linux_root_privilege() -> bool {
-    false
-}
-
 #[cfg(target_os = "linux")]
 fn check_command_available(program: &str, arg: &str) -> bool {
     Command::new(program)
@@ -395,11 +393,6 @@ fn check_command_available(program: &str, arg: &str) -> bool {
         .stderr(Stdio::null())
         .status()
         .is_ok_and(|status| status.success())
-}
-
-#[cfg(not(target_os = "linux"))]
-fn check_command_available(_program: &str, _arg: &str) -> bool {
-    false
 }
 
 fn detect_privacy_platform_caps() -> (bool, bool, bool, FirewallEnforcementMode, String) {
@@ -431,12 +424,32 @@ fn detect_privacy_platform_caps() -> (bool, bool, bool, FirewallEnforcementMode,
 
     #[cfg(target_os = "windows")]
     {
+        let has_privilege = crate::windows::is_windows_elevated();
+        let netsh_available = crate::windows::is_windows_netsh_available();
+        let wg_available = crate::windows::hidden_command("wg")
+            .arg("--version")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        let enforcement_mode = if has_privilege && netsh_available {
+            FirewallEnforcementMode::Enforced
+        } else {
+            FirewallEnforcementMode::DryRun
+        };
+        let hint = if !netsh_available {
+            "Windows Firewall CLI ('netsh') is unavailable; local loopback DNS filter proxy runs in user space.".to_string()
+        } else if !has_privilege {
+            "Running in unprivileged Dry-Run mode for Windows Firewall privacy rules; local loopback DNS filter proxy runs without elevation. Restart NetEye as Administrator to enforce netsh advfirewall leak-protection rules.".to_string()
+        } else {
+            "Windows Defender Firewall (netsh advfirewall) privacy leak-protection enforcement is active.".to_string()
+        };
         (
-            false,
-            false,
-            false,
-            FirewallEnforcementMode::DryRun,
-            "Windows WFP leak-protection enforcement is planned; local DNS proxy runs in user space and nftables rules are shown as preview.".to_string(),
+            has_privilege,
+            netsh_available,
+            wg_available,
+            enforcement_mode,
+            hint,
         )
     }
 
@@ -538,6 +551,23 @@ impl PrivacyController {
 
         let runtime = self.build_runtime_status();
         let active_wg_endpoint = self.active_wireguard_endpoint();
+        #[cfg(target_os = "windows")]
+        let privacy_nftables_preview = format!(
+            "{}\n\n# --- Cross-platform nftables reference ---\n{}",
+            crate::windows::generate_windows_privacy_firewall_script(
+                &self.leak_protection,
+                active_wg_endpoint.as_deref(),
+                self.tor.enabled,
+                self.tor.socks_port,
+            ),
+            generate_privacy_nftables_script(
+                &self.leak_protection,
+                active_wg_endpoint.as_deref(),
+                self.tor.enabled,
+                self.tor.socks_port,
+            ),
+        );
+        #[cfg(not(target_os = "windows"))]
         let privacy_nftables_preview = generate_privacy_nftables_script(
             &self.leak_protection,
             active_wg_endpoint.as_deref(),
@@ -1084,49 +1114,64 @@ impl PrivacyController {
     }
 
     fn sync_privacy_nftables(&self) -> Result<FirewallEnforcementMode, String> {
-        let script = generate_privacy_nftables_script(
-            &self.leak_protection,
-            self.active_wireguard_endpoint().as_deref(),
-            self.tor.enabled,
-            self.tor.socks_port,
-        );
-
-        #[cfg(target_os = "linux")]
+        #[cfg(target_os = "windows")]
         {
-            let (has_privilege, nft_available, _wg, _mode, _hint) = detect_privacy_platform_caps();
-            if has_privilege && nft_available {
-                let mut child = Command::new("nft")
-                    .args(["-f", "-"])
-                    .stdin(Stdio::piped())
-                    .stdout(Stdio::piped())
-                    .stderr(Stdio::piped())
-                    .spawn()
-                    .map_err(|err| format!("Failed to spawn 'nft -f -': {err}"))?;
-
-                if let Some(mut stdin) = child.stdin.take() {
-                    stdin
-                        .write_all(script.as_bytes())
-                        .map_err(|err| format!("Failed to write privacy nftables script: {err}"))?;
-                }
-
-                let output = child
-                    .wait_with_output()
-                    .map_err(|err| format!("Failed waiting for 'nft': {err}"))?;
-
-                if output.status.success() {
-                    return Ok(FirewallEnforcementMode::Enforced);
-                }
-
-                let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-                return Err(format!(
-                    "Privacy nftables synchronization failed (exit {:?}): {stderr}",
-                    output.status.code()
-                ));
-            }
+            let (mode, _script) = crate::windows::apply_windows_privacy_firewall_rules(
+                &self.leak_protection,
+                self.active_wireguard_endpoint().as_deref(),
+                self.tor.enabled,
+                self.tor.socks_port,
+            )?;
+            Ok(mode)
         }
 
-        let _ = script;
-        Ok(FirewallEnforcementMode::DryRun)
+        #[cfg(not(target_os = "windows"))]
+        {
+            let script = generate_privacy_nftables_script(
+                &self.leak_protection,
+                self.active_wireguard_endpoint().as_deref(),
+                self.tor.enabled,
+                self.tor.socks_port,
+            );
+
+            #[cfg(target_os = "linux")]
+            {
+                let (has_privilege, nft_available, _wg, _mode, _hint) =
+                    detect_privacy_platform_caps();
+                if has_privilege && nft_available {
+                    let mut child = Command::new("nft")
+                        .args(["-f", "-"])
+                        .stdin(Stdio::piped())
+                        .stdout(Stdio::piped())
+                        .stderr(Stdio::piped())
+                        .spawn()
+                        .map_err(|err| format!("Failed to spawn 'nft -f -': {err}"))?;
+
+                    if let Some(mut stdin) = child.stdin.take() {
+                        stdin.write_all(script.as_bytes()).map_err(|err| {
+                            format!("Failed to write privacy nftables script: {err}")
+                        })?;
+                    }
+
+                    let output = child
+                        .wait_with_output()
+                        .map_err(|err| format!("Failed waiting for 'nft': {err}"))?;
+
+                    if output.status.success() {
+                        return Ok(FirewallEnforcementMode::Enforced);
+                    }
+
+                    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+                    return Err(format!(
+                        "Privacy nftables synchronization failed (exit {:?}): {stderr}",
+                        output.status.code()
+                    ));
+                }
+            }
+
+            let _ = script;
+            Ok(FirewallEnforcementMode::DryRun)
+        }
     }
 
     fn persist_best_effort(&self) {
