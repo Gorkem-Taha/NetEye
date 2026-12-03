@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Required for upstream encrypted DNS, WireGuard/Tor exit sockets, and local diagnostics. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Required for rootless network inventory via ConnectivityManager and LinkProperties. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Required to keep NetEyeVpnService alive reliably as a user-visible foreground service. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <!-- Required on Android 13+ (API 33+) to display the persistent NetEye Shield status notification. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!--
+        Rationale for QUERY_ALL_PACKAGES:
+        NetEye provides a rootless per-app firewall and VPN split-tunneling controller.
+        Enumerating installed user and system packages that hold android.permission.INTERNET is
+        essential so the user can inspect which apps can access the network and selectively block
+        or bypass individual packages inside NetEyeVpnService.
+    -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
+    <application>
+        <service
+            android:name="com.owog.neteye.NetEyeVpnService"
+            android:exported="true"
+            android:foregroundServiceType="specialUse"
+            android:label="NetEye Shield VPN"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Local rootless VpnService firewall, RFC 1035 DNS tracker filtering, and unified WireGuard/Tor privacy tunnel." />
+        </service>
+    </application>
+
+</manifest>

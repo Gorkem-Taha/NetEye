@@ -1,8 +1,8 @@
 use neteye_core::{
-    DeepNetworkInventory, FirewallStateSnapshot, LiveTrafficSnapshot, NetworkOverview,
-    PrivacyStateSnapshot,
+    AndroidStateSnapshot, DeepNetworkInventory, FirewallStateSnapshot, LiveTrafficSnapshot,
+    NetworkOverview, PrivacyStateSnapshot,
 };
-use neteye_platform::{FirewallController, PrivacyController};
+use neteye_platform::{AndroidController, FirewallController, PrivacyController};
 use serde::{Deserialize, Serialize};
 
 /// Runtime configuration for the NetEye background daemon.
@@ -62,6 +62,11 @@ pub fn collect_firewall_plan() -> FirewallStateSnapshot {
 /// Loads persisted Privacy Shield state and returns its snapshot with atomic privacy nftables plan.
 pub fn collect_privacy_plan() -> PrivacyStateSnapshot {
     PrivacyController::with_default_storage().snapshot()
+}
+
+/// Loads persisted Android Shield state and returns its snapshot with `VpnService` intent plan.
+pub fn collect_android_plan() -> AndroidStateSnapshot {
+    AndroidController::with_default_storage().snapshot()
 }
 
 #[cfg(test)]
@@ -140,5 +145,23 @@ mod tests {
         let parsed: PrivacyStateSnapshot =
             serde_json::from_str(&json).expect("deserialize PrivacyStateSnapshot");
         assert_eq!(parsed.privacy_nftables_preview, plan.privacy_nftables_preview);
+    }
+
+    #[test]
+    fn collect_android_plan_emits_valid_vpn_intent_plan() {
+        let plan = collect_android_plan();
+        assert!(!plan.runtime_platform.is_empty());
+        assert!(plan.total_apps_count >= 6);
+        assert!(
+            plan.vpn_intent_plan
+                .disallowed_from_vpn_packages
+                .contains(&neteye_core::NETEYE_ANDROID_PACKAGE.to_string())
+        );
+        assert!(plan.vpn_plan_json_preview.contains("com.owog.neteye"));
+
+        let json = serde_json::to_string(&plan).expect("serialize AndroidStateSnapshot");
+        let parsed: AndroidStateSnapshot =
+            serde_json::from_str(&json).expect("deserialize AndroidStateSnapshot");
+        assert_eq!(parsed.vpn_intent_plan, plan.vpn_intent_plan);
     }
 }

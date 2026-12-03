@@ -2,7 +2,7 @@
   "app": {
     "name": "NetEye",
     "subtitle": "Network Intelligence & Security",
-    "phaseBadge": "Phase 3 · Privacy & Anonymity Shield",
+    "phaseBadge": "Phase 4 · Android APK & Mobile Shield",
     "previewMode": "Browser Preview",
     "offlineFirstNote": "Offline-first telemetry · All diagnostics stay strictly on your device",
     "lastUpdated": "Last updated: {{time}}"
@@ -14,7 +14,8 @@
     "ports": "Listening Ports",
     "inventory": "Deep Inventory",
     "firewall": "Firewall",
-    "privacy": "Privacy Shield"
+    "privacy": "Privacy Shield",
+    "android": "Android APK"
   },
   "actions": {
     "refresh": "Refresh",
@@ -83,7 +84,12 @@
       "exfiltration_spike": "Outbound upload throughput exceeded your data exfiltration threshold.",
       "binary_hash_changed": "Executable SHA-256 fingerprint changed since it was last trusted.",
       "arp_spoof": "Duplicate MAC address anomaly indicates potential ARP spoofing on the local network.",
-      "insecure_wifi": "Connected wireless network uses weak or open encryption."
+      "insecure_wifi": "Connected wireless network uses weak or open encryption.",
+      "high_background_upload": "High background upload volume detected while the app was inactive.",
+      "tracker_sdk_package": "Package includes known advertising or analytics tracker SDKs.",
+      "unrestricted_background_access": "App is permitted unrestricted background network access.",
+      "blocked_by_policy": "Internet access is currently blocked by your NetEye per-app policy.",
+      "routed_via_tunnel": "App traffic is routed through an encrypted upstream tunnel (WireGuard / Tor)."
     },
     "unknownReason": "Diagnostic flag: {{code}}"
   },
@@ -335,10 +341,10 @@
         "title": "Android APK Shield",
         "description": "Rootless VpnService firewall, per-app internet cut-off, encrypted DNS, and unified risk color scoring on mobile."
       },
-      "intelligence": {
+      "browser": {
         "phase": "Phase 5",
-        "title": "Forensic Timeline & Local SIEM Export",
-        "description": "Historical traffic replay, signed offline threat feeds, incident snapshots, and privacy-safe JSON/CSV audit exports."
+        "title": "Browser Companion Extension",
+        "description": "WebRTC leak guard, live tab tracker visibility, phishing warnings, and synced encrypted DNS protection in your browser."
       }
     }
   },
@@ -684,6 +690,143 @@
       "nftablesTitle": "Privacy nftables Plan (table inet neteye_privacy)",
       "showNftables": "Show Privacy Plan",
       "hideNftables": "Hide Privacy Plan"
+    }
+  },
+  "android": {
+    "title": "Android APK & Mobile Shield",
+    "subtitle": "Rootless Android VpnService firewall, unified WireGuard/Tor exit tunnel, per-app internet cut-off, and ADB bridge",
+    "loading": "Loading Android mobile shield state…",
+    "platform": {
+      "androidDevice": "Android Device",
+      "desktopStaging": "Desktop Staging / ADB Bridge",
+      "runtimeLabel": "Runtime: {{platform}}"
+    },
+    "vpn": {
+      "title": "Android VpnService Tunnel Control",
+      "subtitle": "Single unified local VPN tunnel — filters per-app traffic & routes via WireGuard or Tor with zero external VPN conflict on Android",
+      "activeLabel": "Rootless VpnService",
+      "activeState": "Tunnel Active",
+      "inactiveState": "Tunnel Paused",
+      "toggleLabel": "Toggle Android VpnService tunnel",
+      "modeLabel": "Firewall Mode",
+      "modes": {
+        "rootless_vpn": "Rootless VpnService (Default)",
+        "root_assisted": "Root-Assisted Diagnostics"
+      },
+      "exitLabel": "Unified Single-Tunnel Upstream Exit",
+      "exitConflictNote": "Android allows only one active VpnService — NetEye chains filtering + WireGuard or Tor inside a single tunnel with no external VPN conflict.",
+      "exits": {
+        "direct_filtered": "Direct Filtered",
+        "wireguard": "WireGuard Tunnel",
+        "tor": "Tor Network"
+      },
+      "dnsLabel": "Encrypted DNS / Resolver",
+      "dnsPlaceholder": "e.g., 9.9.9.9 or https://dns.quad9.net/dns-query",
+      "toggles": {
+        "blockAdsTrackers": "Ad & Tracker Blocking",
+        "blockAdsTrackersHint": "Filter known mobile ad and analytics SDK domains inside the VPN tunnel",
+        "blockBackgroundByDefault": "Block Background by Default",
+        "blockBackgroundByDefaultHint": "Restrict newly added apps from transmitting data in the background",
+        "strictLockdown": "Strict Lockdown (Kill-Switch)",
+        "strictLockdownHint": "Drop all mobile traffic if the NetEye VpnService tunnel disconnects",
+        "notifyNewAppConnections": "Notify New App Connections",
+        "notifyNewAppConnectionsHint": "Alert immediately when a newly installed app attempts internet access"
+      },
+      "saveButton": "Save Tunnel Config",
+      "savingButton": "Saving…",
+      "validationDns": "Please enter a DNS server IP or DoH/DoT endpoint.",
+      "counters": {
+        "totalApps": "Total Apps",
+        "blockedApps": "Blocked Apps",
+        "tunnelMtu": "Tunnel MTU",
+        "tunnelAddresses": "Local Tunnel IPv4 / IPv6"
+      }
+    },
+    "apps": {
+      "title": "Per-App Android Firewall",
+      "subtitle": "Cut internet access completely or control Wi-Fi, Cellular, Background data, and exit tunnel per package",
+      "searchPlaceholder": "Search app name or package (e.g., com.instagram)…",
+      "searchLabel": "Search Android apps",
+      "showingCount": "Showing {{visible}} of {{total}} managed packages",
+      "filters": {
+        "all": "All",
+        "blocked": "Blocked",
+        "user": "User Apps",
+        "system": "System Apps",
+        "flagged": "Flagged Risk"
+      },
+      "categories": {
+        "user": "User",
+        "system": "System"
+      },
+      "addForm": {
+        "title": "Add Package Policy",
+        "packageLabel": "Package Name",
+        "packagePlaceholder": "e.g., com.example.tracker",
+        "nameLabel": "App Name",
+        "namePlaceholder": "e.g., Example App",
+        "categoryLabel": "Category",
+        "submitButton": "Add Package",
+        "submitting": "Adding…",
+        "validationEmpty": "Enter both a valid package name and an app name.",
+        "validationFormat": "Package name must use dot notation (e.g., com.example.app) without spaces."
+      },
+      "controls": {
+        "blockInternet": "Block Internet",
+        "allowInternet": "Allow Internet",
+        "selfProtected": "Self-Protected",
+        "wifi": "Wi-Fi",
+        "cellular": "Cellular",
+        "background": "Background",
+        "exitRouteLabel": "Exit Route",
+        "uid": "UID {{uid}}",
+        "rx": "RX",
+        "tx": "TX"
+      },
+      "empty": "No Android packages match your current search or filter."
+    },
+    "root": {
+      "title": "Optional Root Diagnostics",
+      "subtitle": "Explicit opt-in read-only kernel & netfilter inspection for rooted devices",
+      "warningBanner": "NetEye works 100% rootless by default using Android VpnService. Enabling this switch is strictly opt-in and only runs read-only root diagnostics — it never modifies system partitions.",
+      "consentLabel": "Enable Opt-In Root Diagnostics",
+      "consentHint": "Default OFF · Only inspect su/SELinux/iptables/nft when you consent",
+      "consentedBadge": "Consented (Read-Only)",
+      "disabledBadge": "Disabled (Rootless Default)",
+      "fields": {
+        "rootDetected": "Root Binary",
+        "suPath": "su Path",
+        "selinux": "SELinux",
+        "kernel": "Kernel",
+        "netfilter": "iptables / nft",
+        "sockets": "Active Sockets"
+      },
+      "detected": "Detected",
+      "notDetected": "Not Detected",
+      "available": "Available",
+      "unavailable": "Unavailable",
+      "notesTitle": "Diagnostic Notes"
+    },
+    "adb": {
+      "title": "ADB Device Bridge",
+      "subtitle": "Inspect USB-connected Android phones and emulators from desktop staging mode",
+      "adbReady": "ADB Ready",
+      "adbMissing": "ADB Not Found",
+      "scanButton": "Scan ADB Devices",
+      "scanningButton": "Scanning ADB…",
+      "empty": "No Android device connected via USB/ADB. Connect a device with USB Debugging enabled and click Scan ADB Devices.",
+      "modelUnknown": "Unknown Model",
+      "deviceLabel": "Device",
+      "transportLabel": "Transport"
+    },
+    "vpnPlan": {
+      "title": "NetEyeVpnService Policy JSON Preview",
+      "subtitle": "Exact serialized policy plan consumed by the Android Kotlin NetEyeVpnService",
+      "showButton": "Show JSON Plan",
+      "hideButton": "Hide JSON Plan",
+      "blockedBadge": "{{count}} blocked",
+      "allowedBadge": "{{count}} allowed",
+      "disallowedBadge": "{{count}} loop-excluded"
     }
   }
 }

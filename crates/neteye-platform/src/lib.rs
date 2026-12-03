@@ -1,3 +1,4 @@
+pub mod android;
 pub mod diagnostics;
 pub mod firewall;
 pub mod inventory;
@@ -5,6 +6,7 @@ pub mod parsers;
 pub mod privacy;
 pub mod traffic;
 
+pub use android::{AndroidController, parse_adb_devices_output, probe_adb_devices};
 pub use firewall::{
     FirewallBackend, FirewallController, SystemFirewallBackend, default_firewall_backend,
     generate_nftables_script,

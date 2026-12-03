@@ -1,0 +1,145 @@
+name: Android APK Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: "Space-separated Tauri Android targets (e.g. 'aarch64 armv7' or 'aarch64')"
+        required: false
+        default: "aarch64 armv7"
+        type: string
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+env:
+  ANDROID_COMPILE_SDK: "35"
+  ANDROID_BUILD_TOOLS: "35.0.0"
+  ANDROID_NDK_VERSION: "27.2.12479018"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-android-apk:
+    name: Build NetEye Android Debug APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Set up Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+          cache: "gradle"
+
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Platform, Build-Tools, and NDK
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-${ANDROID_COMPILE_SDK}" \
+            "build-tools;${ANDROID_BUILD_TOOLS}" \
+            "ndk;${ANDROID_NDK_VERSION}"
+          echo "ANDROID_HOME=${ANDROID_SDK_ROOT}" >> "${GITHUB_ENV}"
+          echo "NDK_HOME=${ANDROID_SDK_ROOT}/ndk/${ANDROID_NDK_VERSION}" >> "${GITHUB_ENV}"
+
+      - name: Set up Rust toolchain with Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build frontend bundle
+        run: pnpm build
+
+      - name: Initialize Tauri v2 Android project
+        run: pnpm tauri android init --ci
+
+      - name: Copy mobile/android-plugin sources and merge AndroidManifest.xml
+        run: |
+          set -euo pipefail
+          APP_MAIN_DIR="src-tauri/gen/android/app/src/main"
+          PLUGIN_SRC_DIR="mobile/android-plugin/src/main"
+          TARGET_JAVA_DIR="${APP_MAIN_DIR}/java/com/owog/neteye"
+
+          mkdir -p "${TARGET_JAVA_DIR}"
+          cp -v "${PLUGIN_SRC_DIR}/java/com/owog/neteye/"*.kt "${TARGET_JAVA_DIR}/"
+
+          python3 - "${APP_MAIN_DIR}/AndroidManifest.xml" "${PLUGIN_SRC_DIR}/AndroidManifest.xml" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          ANDROID_NS = "http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android", ANDROID_NS)
+
+          app_manifest_path, plugin_manifest_path = sys.argv[1], sys.argv[2]
+          app_tree = ET.parse(app_manifest_path)
+          app_root = app_tree.getroot()
+          plugin_root = ET.parse(plugin_manifest_path).getroot()
+
+          name_attr = f"{{{ANDROID_NS}}}name"
+
+          existing_perms = {
+              elem.attrib.get(name_attr)
+              for elem in app_root.findall("uses-permission")
+          }
+          for perm in plugin_root.findall("uses-permission"):
+              perm_name = perm.attrib.get(name_attr)
+              if perm_name and perm_name not in existing_perms:
+                  app_root.insert(0, perm)
+                  existing_perms.add(perm_name)
+
+          app_application = app_root.find("application")
+          plugin_application = plugin_root.find("application")
+          if app_application is not None and plugin_application is not None:
+              existing_services = {
+                  svc.attrib.get(name_attr)
+                  for svc in app_application.findall("service")
+              }
+              for svc in plugin_application.findall("service"):
+                  svc_name = svc.attrib.get(name_attr)
+                  if svc_name and svc_name not in existing_services:
+                      app_application.append(svc)
+                      existing_services.add(svc_name)
+
+          app_tree.write(app_manifest_path, encoding="utf-8", xml_declaration=True)
+          print(f"Merged plugin permissions and NetEyeVpnService into {app_manifest_path}")
+          PY
+
+      - name: Build NetEye Android debug APK
+        run: |
+          TARGETS="${{ github.event.inputs.targets || 'aarch64 armv7' }}"
+          # shellcheck disable=SC2086
+          pnpm tauri android build --apk --debug --target ${TARGETS}
+
+      - name: Upload Android debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: neteye-android-debug-apk
+          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 14

@@ -30,6 +30,11 @@ export const STANDARD_RISK_REASONS = new Set<string>([
   "binary_hash_changed",
   "arp_spoof",
   "insecure_wifi",
+  "high_background_upload",
+  "tracker_sdk_package",
+  "unrestricted_background_access",
+  "blocked_by_policy",
+  "routed_via_tunnel",
 ] satisfies StandardRiskReason[]);
 
 export const RISK_STYLES: Record<
