@@ -1,10 +1,14 @@
+pub mod diagnostics;
+pub mod inventory;
 pub mod parsers;
+pub mod traffic;
 
 use std::net::IpAddr;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use neteye_core::{
-    DaemonStatus, NetworkInterfaceSummary, NetworkOverview, evaluate_overview_risk,
+    DaemonStatus, DeepNetworkInventory, LiveTrafficSnapshot, NetworkDiagnostics,
+    NetworkInterfaceSummary, NetworkOverview, evaluate_overview_risk,
 };
 use sysinfo::{InterfaceOperationalState, Networks, System};
 
@@ -13,6 +17,9 @@ use crate::parsers::classify_interface;
 /// Cross-platform interface for inspecting host network state.
 pub trait NetworkInspector: Send + Sync {
     fn collect_overview(&self) -> NetworkOverview;
+    fn collect_deep_inventory(&self) -> DeepNetworkInventory;
+    fn collect_live_traffic(&self) -> LiveTrafficSnapshot;
+    fn run_diagnostics(&self, include_external_ip: bool) -> NetworkDiagnostics;
 }
 
 /// Default host-backed network inspector using `sysinfo` and OS-native files.
@@ -106,12 +113,6 @@ impl NetworkInspector for SystemNetworkInspector {
         let (overall_risk, risk_reasons) =
             evaluate_overview_risk(&interfaces, &dns_servers, online);
 
-        let collected_at_unix_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .ok()
-            .and_then(|duration| u64::try_from(duration.as_millis()).ok())
-            .unwrap_or(0);
-
         NetworkOverview {
             hostname,
             os_name,
@@ -124,8 +125,20 @@ impl NetworkInspector for SystemNetworkInspector {
             overall_risk,
             risk_reasons,
             daemon_status: DaemonStatus::Standalone,
-            collected_at_unix_ms,
+            collected_at_unix_ms: current_unix_ms(),
         }
+    }
+
+    fn collect_deep_inventory(&self) -> DeepNetworkInventory {
+        inventory::collect_deep_inventory()
+    }
+
+    fn collect_live_traffic(&self) -> LiveTrafficSnapshot {
+        traffic::collect_live_traffic()
+    }
+
+    fn run_diagnostics(&self, include_external_ip: bool) -> NetworkDiagnostics {
+        diagnostics::run_diagnostics(include_external_ip)
     }
 }
 
@@ -149,8 +162,16 @@ pub fn sort_interfaces(
     });
 }
 
+pub(crate) fn current_unix_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|duration| u64::try_from(duration.as_millis()).ok())
+        .unwrap_or(0)
+}
+
 #[cfg(target_os = "linux")]
-fn read_default_route() -> (Option<String>, Option<String>) {
+pub(crate) fn read_default_route() -> (Option<String>, Option<String>) {
     let Ok(content) = std::fs::read_to_string("/proc/net/route") else {
         return (None, None);
     };
@@ -162,24 +183,24 @@ fn read_default_route() -> (Option<String>, Option<String>) {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn read_default_route() -> (Option<String>, Option<String>) {
+pub(crate) fn read_default_route() -> (Option<String>, Option<String>) {
     (None, None)
 }
 
 #[cfg(target_os = "linux")]
-fn read_dns_servers() -> Vec<String> {
+pub(crate) fn read_dns_servers() -> Vec<String> {
     std::fs::read_to_string("/etc/resolv.conf")
         .map(|content| parsers::parse_resolv_conf(&content))
         .unwrap_or_default()
 }
 
 #[cfg(not(target_os = "linux"))]
-fn read_dns_servers() -> Vec<String> {
+pub(crate) fn read_dns_servers() -> Vec<String> {
     Vec::new()
 }
 
 #[cfg(target_os = "linux")]
-fn detect_wireless(interface_name: &str) -> bool {
+pub(crate) fn detect_wireless(interface_name: &str) -> bool {
     std::path::Path::new("/sys/class/net")
         .join(interface_name)
         .join("wireless")
@@ -187,12 +208,12 @@ fn detect_wireless(interface_name: &str) -> bool {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn detect_wireless(_interface_name: &str) -> bool {
+pub(crate) fn detect_wireless(_interface_name: &str) -> bool {
     false
 }
 
 #[cfg(target_os = "linux")]
-fn read_interface_mtu(interface_name: &str) -> Option<u32> {
+pub(crate) fn read_interface_mtu(interface_name: &str) -> Option<u32> {
     let path = std::path::Path::new("/sys/class/net")
         .join(interface_name)
         .join("mtu");
@@ -203,12 +224,12 @@ fn read_interface_mtu(interface_name: &str) -> Option<u32> {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn read_interface_mtu(_interface_name: &str) -> Option<u32> {
+pub(crate) fn read_interface_mtu(_interface_name: &str) -> Option<u32> {
     None
 }
 
 #[cfg(target_os = "linux")]
-fn detect_is_up(
+pub(crate) fn detect_is_up(
     interface_name: &str,
     fallback_state: InterfaceOperationalState,
     is_loopback: bool,
@@ -231,7 +252,7 @@ fn detect_is_up(
 }
 
 #[cfg(not(target_os = "linux"))]
-fn detect_is_up(
+pub(crate) fn detect_is_up(
     _interface_name: &str,
     fallback_state: InterfaceOperationalState,
     is_loopback: bool,
@@ -260,7 +281,12 @@ mod tests {
 
     use super::*;
 
-    fn iface(name: &str, kind: InterfaceKind, is_up: bool, is_loopback: bool) -> NetworkInterfaceSummary {
+    fn iface(
+        name: &str,
+        kind: InterfaceKind,
+        is_up: bool,
+        is_loopback: bool,
+    ) -> NetworkInterfaceSummary {
         NetworkInterfaceSummary {
             name: name.to_string(),
             kind,
@@ -304,5 +330,30 @@ mod tests {
         assert_eq!(overview.daemon_status, DaemonStatus::Standalone);
         assert!(!overview.risk_reasons.is_empty());
         assert!(overview.collected_at_unix_ms > 0);
+    }
+
+    #[test]
+    fn default_inspector_collects_deep_inventory() {
+        let inventory = default_inspector().collect_deep_inventory();
+        assert!(inventory.collected_at_unix_ms > 0);
+        assert!(!inventory.interfaces.is_empty());
+    }
+
+    #[test]
+    fn default_inspector_collects_live_traffic() {
+        let snapshot = default_inspector().collect_live_traffic();
+        assert!(snapshot.collected_at_unix_ms > 0);
+        assert!(snapshot.threat_db_entries > 0);
+        assert_eq!(snapshot.summary.total_connections, snapshot.connections.len());
+        assert_eq!(
+            snapshot.summary.listening_count,
+            snapshot.listening_ports.len()
+        );
+        assert_eq!(
+            snapshot.summary.safe_count
+                + snapshot.summary.suspicious_count
+                + snapshot.summary.danger_count,
+            snapshot.summary.total_connections
+        );
     }
 }

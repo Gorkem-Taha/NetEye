@@ -1,7 +1,13 @@
+pub mod inventory;
 pub mod models;
 pub mod risk;
 pub mod rules;
+pub mod threat_intel;
+pub mod traffic;
 
+pub use inventory::{
+    ArpNeighbor, DeepNetworkInventory, InterfaceDetailedStats, RouteEntry, WifiDetails,
+};
 pub use models::{
     DaemonStatus, InterfaceKind, NetworkInterfaceSummary, NetworkOverview, RiskLevel,
 };
@@ -10,3 +16,12 @@ pub use risk::{
     evaluate_overview_risk,
 };
 pub use rules::{FirewallRule, RuleAction, RuleEngine, RuleTarget};
+pub use threat_intel::{
+    ThreatCategory, ThreatIntelDb, ThreatMatch, assess_listening_port, assess_live_connection,
+    assess_wifi_security, detect_arp_spoofing, is_cleartext_port, is_encrypted_standard_port,
+    is_exposed_bind_address, is_local_or_private_ip, is_loopback_ip, service_hint_for_port,
+};
+pub use traffic::{
+    ExternalIpInfo, LatencyProbe, ListeningPort, LiveConnection, LiveTrafficSnapshot,
+    NetworkDiagnostics, TrafficDirection, TrafficRiskSummary, TransportProtocol,
+};

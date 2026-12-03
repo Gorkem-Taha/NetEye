@@ -1,4 +1,4 @@
-use neteye_core::NetworkOverview;
+use neteye_core::{DeepNetworkInventory, LiveTrafficSnapshot, NetworkOverview};
 use serde::{Deserialize, Serialize};
 
 /// Runtime configuration for the NetEye background daemon.
@@ -40,6 +40,16 @@ pub fn collect_snapshot() -> DaemonSnapshot {
     }
 }
 
+/// Collects a deep network inventory snapshot using the default platform inspector.
+pub fn collect_deep_inventory() -> DeepNetworkInventory {
+    neteye_platform::default_inspector().collect_deep_inventory()
+}
+
+/// Collects a live traffic and listening port snapshot using the default platform inspector.
+pub fn collect_live_traffic() -> LiveTrafficSnapshot {
+    neteye_platform::default_inspector().collect_live_traffic()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -56,6 +66,27 @@ mod tests {
             serde_json::from_str(&serialized).expect("deserialize DaemonSnapshot");
         assert_eq!(parsed.version, snapshot.version);
         assert_eq!(parsed.overview.hostname, snapshot.overview.hostname);
+    }
+
+    #[test]
+    fn collect_phase1_snapshots_serialize() {
+        let inventory = collect_deep_inventory();
+        assert!(inventory.collected_at_unix_ms > 0);
+        let inv_json = serde_json::to_string(&inventory).expect("serialize DeepNetworkInventory");
+        let inv_parsed: DeepNetworkInventory =
+            serde_json::from_str(&inv_json).expect("deserialize DeepNetworkInventory");
+        assert_eq!(inv_parsed.interfaces.len(), inventory.interfaces.len());
+
+        let traffic = collect_live_traffic();
+        assert!(traffic.collected_at_unix_ms > 0);
+        assert!(traffic.threat_db_entries > 0);
+        let traffic_json = serde_json::to_string(&traffic).expect("serialize LiveTrafficSnapshot");
+        let traffic_parsed: LiveTrafficSnapshot =
+            serde_json::from_str(&traffic_json).expect("deserialize LiveTrafficSnapshot");
+        assert_eq!(
+            traffic_parsed.summary.total_connections,
+            traffic.summary.total_connections
+        );
     }
 
     #[test]
