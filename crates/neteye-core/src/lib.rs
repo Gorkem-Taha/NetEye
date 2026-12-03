@@ -1,6 +1,7 @@
 pub mod firewall;
 pub mod inventory;
 pub mod models;
+pub mod privacy;
 pub mod risk;
 pub mod rules;
 pub mod threat_intel;
@@ -18,6 +19,17 @@ pub use inventory::{
 };
 pub use models::{
     DaemonStatus, InterfaceKind, NetworkInterfaceSummary, NetworkOverview, RiskLevel,
+};
+pub use privacy::{
+    ActiveTunnelKind, BlocklistCategory, DEFAULT_DNS_PROXY_PORT, DEFAULT_TOR_SOCKS_PORT,
+    DnsBlocklistEngine, DnsCheckResult, DnsFilterSettings, DnsProtocol, DnsProviderPreset,
+    DnsQueryLogEntry, LeakAuditCheck, LeakAuditReport, LeakProtectionConfig,
+    MAX_RECENT_DNS_QUERIES, ParsedWireGuardProfile, PrivacyActionResult, PrivacyPolicyState,
+    PrivacyRuntimeStatus, PrivacyStateSnapshot, SplitTunnelMode, TorConfig, TorRoutingMode,
+    WireGuardProfileSummary, build_dns_nxdomain_response, build_dns_query_packet,
+    build_dns_servfail_response, domain_matches, evaluate_leak_audit, mask_wireguard_key,
+    normalize_domain, parse_dns_query_name, parse_wireguard_config, resolve_upstream_endpoint,
+    validate_custom_dns_endpoint, validate_dns_domain,
 };
 pub use risk::{
     ConnectionDirection, ConnectionRiskInput, RiskAssessment, evaluate_connection_risk,

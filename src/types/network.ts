@@ -306,3 +306,139 @@ export interface QuickActionResult {
   processKilled: boolean;
   state: FirewallStateSnapshot;
 }
+
+// ============================================================================
+// Phase 3: Privacy & Anonymity Shield (Encrypted DNS, WireGuard, Tor & Leaks)
+// ============================================================================
+
+export type DnsProtocol = "doh" | "dot" | "system";
+export type DnsProviderPreset =
+  | "cloudflare"
+  | "quad9"
+  | "mullvad"
+  | "adguard"
+  | "custom";
+export type BlocklistCategory =
+  | "ads"
+  | "trackers"
+  | "telemetry"
+  | "malware"
+  | "phishing";
+
+export interface DnsFilterSettings {
+  enabled: boolean;
+  protocol: DnsProtocol;
+  provider: DnsProviderPreset;
+  customEndpoint: string | null;
+  listenPort: number;
+  enabledCategories: BlocklistCategory[];
+  customBlockedDomains: string[];
+  customAllowedDomains: string[];
+}
+
+export interface DnsQueryLogEntry {
+  domain: string;
+  blocked: boolean;
+  category: string | null;
+  reason: string;
+  timestampUnixMs: number;
+}
+
+export interface DnsCheckResult {
+  domain: string;
+  blocked: boolean;
+  category: string | null;
+  reason: string;
+  upstreamEndpoint: string;
+  protocol: DnsProtocol;
+}
+
+export type SplitTunnelMode = "all_traffic" | "exclude_apps" | "include_apps";
+
+export interface WireGuardProfileSummary {
+  id: string;
+  name: string;
+  interfaceAddresses: string[];
+  dnsServers: string[];
+  mtu: number | null;
+  endpoint: string;
+  peerPublicKeyPreview: string;
+  allowedIps: string[];
+  persistentKeepalive: number | null;
+  hasPresharedKey: boolean;
+  active: boolean;
+  splitTunnelMode: SplitTunnelMode;
+  splitTunnelApps: string[];
+  importedAtUnixMs: number;
+}
+
+export type TorRoutingMode = "selected_apps" | "system_wide";
+
+export interface TorConfig {
+  enabled: boolean;
+  routingMode: TorRoutingMode;
+  socksPort: number;
+  exitCountry: string | null;
+  useBridges: boolean;
+  routedApps: string[];
+}
+
+export interface LeakProtectionConfig {
+  strictTunnelKillSwitch: boolean;
+  blockPlainDns: boolean;
+  blockIpv6Leaks: boolean;
+  webrtcGuardPlanned: boolean;
+}
+
+export interface PrivacyRuntimeStatus {
+  dnsProxyRunning: boolean;
+  dnsProxyAddress: string | null;
+  activeWireguardProfileId: string | null;
+  wireguardBackend: string;
+  wireguardToolAvailable: boolean;
+  torSocksReachable: boolean;
+  torBackend: string;
+  enforcementMode: FirewallEnforcementMode;
+  elevationHint: string;
+}
+
+export interface LeakAuditCheck {
+  id: string;
+  passed: boolean;
+  severity: RiskLevel;
+  summary: string;
+  detail: string;
+}
+
+export type ActiveTunnelKind = "wireguard" | "tor" | "none";
+
+export interface LeakAuditReport {
+  privacyScore: number;
+  overallRisk: RiskLevel;
+  dnsLeakRisk: RiskLevel;
+  ipv6LeakRisk: RiskLevel;
+  activeTunnelKind: ActiveTunnelKind;
+  checks: LeakAuditCheck[];
+  auditedAtUnixMs: number;
+}
+
+export interface PrivacyStateSnapshot {
+  dns: DnsFilterSettings;
+  blockedQueriesCount: number;
+  allowedQueriesCount: number;
+  totalBlocklistEntries: number;
+  recentDnsQueries: DnsQueryLogEntry[];
+  wireguardProfiles: WireGuardProfileSummary[];
+  tor: TorConfig;
+  leakProtection: LeakProtectionConfig;
+  runtime: PrivacyRuntimeStatus;
+  privacyNftablesPreview: string;
+  lastLeakAudit: LeakAuditReport | null;
+}
+
+export interface PrivacyActionResult {
+  success: boolean;
+  message: string;
+  enforcementMode: FirewallEnforcementMode;
+  state: PrivacyStateSnapshot;
+}

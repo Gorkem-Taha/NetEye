@@ -7,6 +7,7 @@ import {
   Eye,
   Flame,
   LayoutDashboard,
+  Lock,
   Network,
   Power,
   Radar,
@@ -23,42 +24,69 @@ import { FirewallTab } from "./components/FirewallTab";
 import { ListeningPortsTab } from "./components/ListeningPortsTab";
 import { LiveTrafficTab } from "./components/LiveTrafficTab";
 import { OverviewTab } from "./components/OverviewTab";
+import { PrivacyTab } from "./components/PrivacyTab";
 import { RiskIcon } from "./components/RiskIcons";
 import { SecurityPromptModal } from "./components/SecurityPromptModal";
 import { setAppLanguage, type SupportedLanguage } from "./i18n";
 import {
+  addDnsCustomDomain,
   addFirewallRule,
   fetchDeepNetworkInventory,
   fetchFirewallState,
   fetchLiveTrafficSnapshot,
   fetchNetworkOverview,
+  fetchPrivacyState,
+  importWireguardProfile,
   isTauriRuntime,
+  removeDnsCustomDomain,
   removeFirewallRule,
   removeTrustedProcess,
+  removeWireguardProfile,
   resolveSecurityPrompt,
   runNetworkDiagnostics,
+  runPrivacyLeakAudit,
   scanAndEvaluatePrompts,
+  setDnsProxyRunning,
   setFirewallSettings,
   setKillSwitch,
+  setWireguardProfileActive,
   terminateFlaggedProcess,
+  testDnsDomain,
   toggleFirewallRule,
+  updateDnsSettings,
+  updateLeakProtection,
+  updateTorConfig,
+  updateWireguardSplitTunnel,
+  type UpdateDnsSettingsArgs,
+  type UpdateLeakProtectionArgs,
+  type UpdateTorConfigArgs,
 } from "./services/network";
 import type {
   DeepNetworkInventory,
+  DnsCheckResult,
   FirewallEnforcementMode,
   FirewallStateSnapshot,
   LiveTrafficSnapshot,
   NetworkDiagnostics,
   NetworkOverview,
+  PrivacyActionResult,
+  PrivacyStateSnapshot,
   PromptDecision,
   QuickActionResult,
   RuleAction,
   RuleTargetType,
+  SplitTunnelMode,
 } from "./types/network";
 import { formatTimestamp } from "./utils/format";
 import { RISK_STYLES } from "./utils/risk";
 
-type ActiveTab = "overview" | "traffic" | "ports" | "inventory" | "firewall";
+type ActiveTab =
+  | "overview"
+  | "traffic"
+  | "ports"
+  | "inventory"
+  | "firewall"
+  | "privacy";
 
 interface ActionToast {
   message: string;
@@ -74,6 +102,7 @@ export function App() {
   const [inventory, setInventory] = useState<DeepNetworkInventory | null>(null);
   const [traffic, setTraffic] = useState<LiveTrafficSnapshot | null>(null);
   const [firewall, setFirewall] = useState<FirewallStateSnapshot | null>(null);
+  const [privacy, setPrivacy] = useState<PrivacyStateSnapshot | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -84,6 +113,10 @@ export function App() {
   const [promptModalOpen, setPromptModalOpen] = useState<boolean>(false);
   const [activePromptIndex, setActivePromptIndex] = useState<number>(0);
   const [actionToast, setActionToast] = useState<ActionToast | null>(null);
+
+  // Phase 3 privacy shield state
+  const [privacyBusy, setPrivacyBusy] = useState<boolean>(false);
+  const [privacyAuditing, setPrivacyAuditing] = useState<boolean>(false);
 
   // Live traffic auto-refresh (2s polling while on traffic tab)
   const [autoRefreshTraffic, setAutoRefreshTraffic] = useState<boolean>(true);
@@ -116,6 +149,19 @@ export function App() {
     }
   }, []);
 
+  const applyPrivacyActionResult = useCallback(
+    (result: PrivacyActionResult) => {
+      setPrivacy(result.state);
+      setActionToast({
+        message: result.message,
+        enforcementMode: result.enforcementMode,
+        success: result.success,
+        processKilled: false,
+      });
+    },
+    [],
+  );
+
   // Auto-dismiss action feedback toast after 6 seconds
   useEffect(() => {
     if (!actionToast) {
@@ -128,13 +174,19 @@ export function App() {
   }, [actionToast]);
 
   const loadAllTelemetry = useCallback(async () => {
-    const [overviewResult, inventoryResult, trafficResult, firewallResult] =
-      await Promise.allSettled([
-        fetchNetworkOverview(),
-        fetchDeepNetworkInventory(),
-        fetchLiveTrafficSnapshot(),
-        fetchFirewallState(),
-      ]);
+    const [
+      overviewResult,
+      inventoryResult,
+      trafficResult,
+      firewallResult,
+      privacyResult,
+    ] = await Promise.allSettled([
+      fetchNetworkOverview(),
+      fetchDeepNetworkInventory(),
+      fetchLiveTrafficSnapshot(),
+      fetchFirewallState(),
+      fetchPrivacyState(),
+    ]);
 
     if (overviewResult.status === "fulfilled") {
       setOverview(overviewResult.value);
@@ -156,6 +208,10 @@ export function App() {
     if (firewallResult.status === "fulfilled") {
       setFirewall(firewallResult.value);
     }
+
+    if (privacyResult.status === "fulfilled") {
+      setPrivacy(privacyResult.value);
+    }
   }, []);
 
   useEffect(() => {
@@ -163,13 +219,19 @@ export function App() {
 
     const runInitialLoad = async () => {
       try {
-        const [overviewResult, inventoryResult, trafficResult, firewallResult] =
-          await Promise.allSettled([
-            fetchNetworkOverview(),
-            fetchDeepNetworkInventory(),
-            fetchLiveTrafficSnapshot(),
-            fetchFirewallState(),
-          ]);
+        const [
+          overviewResult,
+          inventoryResult,
+          trafficResult,
+          firewallResult,
+          privacyResult,
+        ] = await Promise.allSettled([
+          fetchNetworkOverview(),
+          fetchDeepNetworkInventory(),
+          fetchLiveTrafficSnapshot(),
+          fetchFirewallState(),
+          fetchPrivacyState(),
+        ]);
 
         if (!active) return;
 
@@ -193,6 +255,10 @@ export function App() {
 
         if (firewallResult.status === "fulfilled") {
           setFirewall(firewallResult.value);
+        }
+
+        if (privacyResult.status === "fulfilled") {
+          setPrivacy(privacyResult.value);
         }
       } finally {
         if (active) {
@@ -435,6 +501,161 @@ export function App() {
     [applyQuickActionResult],
   );
 
+  // Phase 3 Privacy Shield handlers
+  const handleUpdateDnsSettings = useCallback(
+    async (args: UpdateDnsSettingsArgs) => {
+      setPrivacyBusy(true);
+      try {
+        const result = await updateDnsSettings(args);
+        applyPrivacyActionResult(result);
+      } finally {
+        setPrivacyBusy(false);
+      }
+    },
+    [applyPrivacyActionResult],
+  );
+
+  const handleSetDnsProxyRunning = useCallback(
+    async (running: boolean) => {
+      setPrivacyBusy(true);
+      try {
+        const result = await setDnsProxyRunning(running);
+        applyPrivacyActionResult(result);
+      } finally {
+        setPrivacyBusy(false);
+      }
+    },
+    [applyPrivacyActionResult],
+  );
+
+  const handleAddDnsCustomDomain = useCallback(
+    async (domain: string, blocked: boolean) => {
+      setPrivacyBusy(true);
+      try {
+        const result = await addDnsCustomDomain(domain, blocked);
+        applyPrivacyActionResult(result);
+      } finally {
+        setPrivacyBusy(false);
+      }
+    },
+    [applyPrivacyActionResult],
+  );
+
+  const handleRemoveDnsCustomDomain = useCallback(
+    async (domain: string, blocked: boolean) => {
+      setPrivacyBusy(true);
+      try {
+        const result = await removeDnsCustomDomain(domain, blocked);
+        applyPrivacyActionResult(result);
+      } finally {
+        setPrivacyBusy(false);
+      }
+    },
+    [applyPrivacyActionResult],
+  );
+
+  const handleTestDnsDomain = useCallback(
+    async (domain: string): Promise<DnsCheckResult> => {
+      const result = await testDnsDomain(domain);
+      try {
+        const refreshed = await fetchPrivacyState();
+        setPrivacy(refreshed);
+      } catch {
+        // Keep existing snapshot if background refresh fails
+      }
+      return result;
+    },
+    [],
+  );
+
+  const handleImportWireguardProfile = useCallback(
+    async (name: string, configText: string) => {
+      setPrivacyBusy(true);
+      try {
+        const result = await importWireguardProfile(name, configText);
+        applyPrivacyActionResult(result);
+      } finally {
+        setPrivacyBusy(false);
+      }
+    },
+    [applyPrivacyActionResult],
+  );
+
+  const handleSetWireguardProfileActive = useCallback(
+    async (profileId: string, active: boolean) => {
+      setPrivacyBusy(true);
+      try {
+        const result = await setWireguardProfileActive(profileId, active);
+        applyPrivacyActionResult(result);
+      } finally {
+        setPrivacyBusy(false);
+      }
+    },
+    [applyPrivacyActionResult],
+  );
+
+  const handleUpdateWireguardSplitTunnel = useCallback(
+    async (profileId: string, mode: SplitTunnelMode, apps: string[]) => {
+      setPrivacyBusy(true);
+      try {
+        const result = await updateWireguardSplitTunnel(profileId, mode, apps);
+        applyPrivacyActionResult(result);
+      } finally {
+        setPrivacyBusy(false);
+      }
+    },
+    [applyPrivacyActionResult],
+  );
+
+  const handleRemoveWireguardProfile = useCallback(
+    async (profileId: string) => {
+      setPrivacyBusy(true);
+      try {
+        const result = await removeWireguardProfile(profileId);
+        applyPrivacyActionResult(result);
+      } finally {
+        setPrivacyBusy(false);
+      }
+    },
+    [applyPrivacyActionResult],
+  );
+
+  const handleUpdateTorConfig = useCallback(
+    async (args: UpdateTorConfigArgs) => {
+      setPrivacyBusy(true);
+      try {
+        const result = await updateTorConfig(args);
+        applyPrivacyActionResult(result);
+      } finally {
+        setPrivacyBusy(false);
+      }
+    },
+    [applyPrivacyActionResult],
+  );
+
+  const handleUpdateLeakProtection = useCallback(
+    async (args: UpdateLeakProtectionArgs) => {
+      setPrivacyBusy(true);
+      try {
+        const result = await updateLeakProtection(args);
+        applyPrivacyActionResult(result);
+      } finally {
+        setPrivacyBusy(false);
+      }
+    },
+    [applyPrivacyActionResult],
+  );
+
+  const handleRunPrivacyLeakAudit = useCallback(async () => {
+    setPrivacyAuditing(true);
+    try {
+      const result = await runPrivacyLeakAudit();
+      applyPrivacyActionResult(result);
+    } finally {
+      setPrivacyAuditing(false);
+    }
+  }, [applyPrivacyActionResult]);
+
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     setError(null);
@@ -470,12 +691,19 @@ export function App() {
     ? firewall.rules.filter((r) => r.enabled && r.action === "block").length
     : null;
 
+  const privacyShieldActive = Boolean(
+    privacy &&
+      (privacy.runtime.dnsProxyRunning ||
+        privacy.runtime.activeWireguardProfileId !== null ||
+        privacy.tor.enabled),
+  );
+
   const tabs: {
     id: ActiveTab;
     label: string;
     icon: typeof LayoutDashboard;
     count: number | null;
-    alertDot?: "danger" | "suspicious" | null;
+    alertDot?: "danger" | "suspicious" | "safe" | null;
   }[] = [
     {
       id: "overview",
@@ -525,6 +753,19 @@ export function App() {
       alertDot:
         pendingPrompts.length > 0 || killSwitchActive ? "danger" : null,
     },
+    {
+      id: "privacy",
+      label: t("tabs.privacy"),
+      icon: Lock,
+      count: privacy?.lastLeakAudit ? privacy.lastLeakAudit.privacyScore : null,
+      alertDot: privacyShieldActive
+        ? "safe"
+        : privacy?.lastLeakAudit?.overallRisk === "danger"
+          ? "danger"
+          : privacy?.lastLeakAudit?.overallRisk === "suspicious"
+            ? "suspicious"
+            : null,
+    },
   ];
 
   const lastUpdatedMs = Math.max(
@@ -532,6 +773,7 @@ export function App() {
     traffic?.collectedAtUnixMs ?? 0,
     inventory?.collectedAtUnixMs ?? 0,
     firewall?.lastSyncedAtUnixMs ?? 0,
+    privacy?.lastLeakAudit?.auditedAtUnixMs ?? 0,
   );
 
   return (
@@ -823,7 +1065,7 @@ export function App() {
                 >
                   <Icon className="h-4 w-4" aria-hidden="true" />
                   <span>{label}</span>
-                  {count !== null && (
+                  {count !== null ? (
                     <>
                       {" "}
                       <span
@@ -838,7 +1080,9 @@ export function App() {
                             className={`h-1.5 w-1.5 rounded-full ${
                               alertDot === "danger"
                                 ? "bg-rose-400"
-                                : "bg-amber-400"
+                                : alertDot === "safe"
+                                  ? "bg-emerald-400"
+                                  : "bg-amber-400"
                             }`}
                             aria-hidden="true"
                           />
@@ -846,6 +1090,19 @@ export function App() {
                         {count}
                       </span>
                     </>
+                  ) : (
+                    alertDot && (
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          alertDot === "danger"
+                            ? "bg-rose-400"
+                            : alertDot === "safe"
+                              ? "bg-emerald-400"
+                              : "bg-amber-400"
+                        }`}
+                        aria-hidden="true"
+                      />
+                    )
                   )}
                 </button>
               );
@@ -963,6 +1220,27 @@ export function App() {
                   setPromptModalOpen(true);
                 }}
                 onTerminateProcess={handleTerminateProcess}
+              />
+            )}
+
+            {activeTab === "privacy" && (
+              <PrivacyTab
+                privacy={privacy}
+                busy={privacyBusy}
+                auditing={privacyAuditing}
+                locale={locale}
+                onUpdateDnsSettings={handleUpdateDnsSettings}
+                onSetDnsProxyRunning={handleSetDnsProxyRunning}
+                onAddDnsCustomDomain={handleAddDnsCustomDomain}
+                onRemoveDnsCustomDomain={handleRemoveDnsCustomDomain}
+                onTestDnsDomain={handleTestDnsDomain}
+                onImportWireguardProfile={handleImportWireguardProfile}
+                onSetWireguardProfileActive={handleSetWireguardProfileActive}
+                onUpdateWireguardSplitTunnel={handleUpdateWireguardSplitTunnel}
+                onRemoveWireguardProfile={handleRemoveWireguardProfile}
+                onUpdateTorConfig={handleUpdateTorConfig}
+                onUpdateLeakProtection={handleUpdateLeakProtection}
+                onRunLeakAudit={handleRunPrivacyLeakAudit}
               />
             )}
           </main>

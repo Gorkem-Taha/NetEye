@@ -2,7 +2,7 @@ use std::process::ExitCode;
 
 use neteye_daemon::{
     DaemonConfig, collect_deep_inventory, collect_firewall_plan, collect_live_traffic,
-    collect_snapshot,
+    collect_privacy_plan, collect_snapshot,
 };
 
 fn print_json<T: serde::Serialize>(label: &str, value: &T) -> ExitCode {
@@ -26,17 +26,18 @@ fn main() -> ExitCode {
         Some("--inventory-json") => print_json("deep inventory", &collect_deep_inventory()),
         Some("--traffic-json") => print_json("live traffic", &collect_live_traffic()),
         Some("--firewall-plan") => print_json("firewall plan", &collect_firewall_plan()),
+        Some("--privacy-plan") => print_json("privacy plan", &collect_privacy_plan()),
         Some("--help" | "-h") => {
             println!("neteye-daemon {}", env!("CARGO_PKG_VERSION"));
             println!(
-                "Usage: neteye-daemon [--once-json | --inventory-json | --traffic-json | --firewall-plan | --help]"
+                "Usage: neteye-daemon [--once-json | --inventory-json | --traffic-json | --firewall-plan | --privacy-plan | --help]"
             );
             ExitCode::SUCCESS
         }
         Some(flag) => {
             eprintln!("neteye-daemon: unknown argument '{flag}'");
             eprintln!(
-                "Usage: neteye-daemon [--once-json | --inventory-json | --traffic-json | --firewall-plan | --help]"
+                "Usage: neteye-daemon [--once-json | --inventory-json | --traffic-json | --firewall-plan | --privacy-plan | --help]"
             );
             ExitCode::FAILURE
         }

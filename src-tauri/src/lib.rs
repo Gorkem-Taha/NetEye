@@ -1,13 +1,16 @@
 use std::sync::Mutex;
 
 use neteye_core::{
-    DeepNetworkInventory, FirewallStateSnapshot, LiveTrafficSnapshot, NetworkDiagnostics,
-    NetworkOverview, PromptDecision, QuickActionResult, RuleAction, RuleTargetType,
+    BlocklistCategory, DeepNetworkInventory, DnsCheckResult, DnsProtocol, DnsProviderPreset,
+    FirewallStateSnapshot, LiveTrafficSnapshot, NetworkDiagnostics, NetworkOverview,
+    PrivacyActionResult, PrivacyStateSnapshot, PromptDecision, QuickActionResult, RuleAction,
+    RuleTargetType, SplitTunnelMode, TorRoutingMode,
 };
-use neteye_platform::FirewallController;
+use neteye_platform::{FirewallController, PrivacyController};
 use tauri::State;
 
 type FirewallState = Mutex<FirewallController>;
+type PrivacyState = Mutex<PrivacyController>;
 
 fn lock_firewall<'a>(
     state: &'a FirewallState,
@@ -15,6 +18,14 @@ fn lock_firewall<'a>(
     state
         .lock()
         .map_err(|_| "Firewall controller state lock was poisoned.".to_string())
+}
+
+fn lock_privacy<'a>(
+    state: &'a PrivacyState,
+) -> Result<std::sync::MutexGuard<'a, PrivacyController>, String> {
+    state
+        .lock()
+        .map_err(|_| "Privacy controller state lock was poisoned.".to_string())
 }
 
 /// Collects a snapshot of host network interfaces, routing, DNS, and risk posture.
@@ -225,11 +236,305 @@ fn terminate_flagged_process_impl(
     controller.terminate_flagged_process(pid, process_name)
 }
 
+// ============================================================================
+// Phase 3: Privacy & Anonymity Shield (DNS, WireGuard, Tor & Leak Protection)
+// ============================================================================
+
+/// Returns the current Privacy Shield snapshot (DNS filter, WireGuard, Tor, leak protection, audit).
+#[tauri::command]
+fn get_privacy_state(state: State<'_, PrivacyState>) -> Result<PrivacyStateSnapshot, String> {
+    get_privacy_state_impl(state.inner())
+}
+
+fn get_privacy_state_impl(state: &PrivacyState) -> Result<PrivacyStateSnapshot, String> {
+    let controller = lock_privacy(state)?;
+    Ok(controller.snapshot())
+}
+
+/// Updates encrypted DNS protocol, provider preset, custom endpoint, port, and blocklist categories.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn update_dns_settings(
+    state: State<'_, PrivacyState>,
+    enabled: bool,
+    protocol: DnsProtocol,
+    provider: DnsProviderPreset,
+    custom_endpoint: Option<String>,
+    listen_port: u16,
+    enabled_categories: Vec<BlocklistCategory>,
+) -> Result<PrivacyActionResult, String> {
+    update_dns_settings_impl(
+        state.inner(),
+        enabled,
+        protocol,
+        provider,
+        custom_endpoint,
+        listen_port,
+        enabled_categories,
+    )
+}
+
+fn update_dns_settings_impl(
+    state: &PrivacyState,
+    enabled: bool,
+    protocol: DnsProtocol,
+    provider: DnsProviderPreset,
+    custom_endpoint: Option<String>,
+    listen_port: u16,
+    enabled_categories: Vec<BlocklistCategory>,
+) -> Result<PrivacyActionResult, String> {
+    let mut controller = lock_privacy(state)?;
+    controller.update_dns_settings(
+        enabled,
+        protocol,
+        provider,
+        custom_endpoint,
+        listen_port,
+        enabled_categories,
+    )
+}
+
+/// Starts or stops the local loopback UDP DNS filter proxy.
+#[tauri::command]
+fn set_dns_proxy_running(
+    state: State<'_, PrivacyState>,
+    running: bool,
+) -> Result<PrivacyActionResult, String> {
+    set_dns_proxy_running_impl(state.inner(), running)
+}
+
+fn set_dns_proxy_running_impl(
+    state: &PrivacyState,
+    running: bool,
+) -> Result<PrivacyActionResult, String> {
+    let mut controller = lock_privacy(state)?;
+    controller.set_dns_proxy_running(running)
+}
+
+/// Adds a domain to the custom DNS blocklist (`blocked = true`) or allowlist (`blocked = false`).
+#[tauri::command]
+fn add_dns_custom_domain(
+    state: State<'_, PrivacyState>,
+    domain: String,
+    blocked: bool,
+) -> Result<PrivacyActionResult, String> {
+    add_dns_custom_domain_impl(state.inner(), domain, blocked)
+}
+
+fn add_dns_custom_domain_impl(
+    state: &PrivacyState,
+    domain: String,
+    blocked: bool,
+) -> Result<PrivacyActionResult, String> {
+    let mut controller = lock_privacy(state)?;
+    controller.add_custom_domain(domain, blocked)
+}
+
+/// Removes a domain from the custom DNS blocklist (`blocked = true`) or allowlist (`blocked = false`).
+#[tauri::command]
+fn remove_dns_custom_domain(
+    state: State<'_, PrivacyState>,
+    domain: String,
+    blocked: bool,
+) -> Result<PrivacyActionResult, String> {
+    remove_dns_custom_domain_impl(state.inner(), domain, blocked)
+}
+
+fn remove_dns_custom_domain_impl(
+    state: &PrivacyState,
+    domain: String,
+    blocked: bool,
+) -> Result<PrivacyActionResult, String> {
+    let mut controller = lock_privacy(state)?;
+    controller.remove_custom_domain(domain, blocked)
+}
+
+/// Evaluates a domain against the active DNS blocklist engine, updating query counters and logs.
+#[tauri::command]
+fn test_dns_domain(
+    state: State<'_, PrivacyState>,
+    domain: String,
+) -> Result<DnsCheckResult, String> {
+    test_dns_domain_impl(state.inner(), &domain)
+}
+
+fn test_dns_domain_impl(state: &PrivacyState, domain: &str) -> Result<DnsCheckResult, String> {
+    let mut controller = lock_privacy(state)?;
+    controller.test_dns_domain(domain)
+}
+
+/// Parses and imports a WireGuard `.conf` profile (private keys stay in memory only).
+#[tauri::command]
+fn import_wireguard_profile(
+    state: State<'_, PrivacyState>,
+    name: String,
+    config_text: String,
+) -> Result<PrivacyActionResult, String> {
+    import_wireguard_profile_impl(state.inner(), name, config_text)
+}
+
+fn import_wireguard_profile_impl(
+    state: &PrivacyState,
+    name: String,
+    config_text: String,
+) -> Result<PrivacyActionResult, String> {
+    let mut controller = lock_privacy(state)?;
+    controller.import_wireguard_profile(name, config_text)
+}
+
+/// Activates or deactivates a WireGuard profile (enforcing a single active profile).
+#[tauri::command]
+fn set_wireguard_profile_active(
+    state: State<'_, PrivacyState>,
+    profile_id: String,
+    active: bool,
+) -> Result<PrivacyActionResult, String> {
+    set_wireguard_profile_active_impl(state.inner(), &profile_id, active)
+}
+
+fn set_wireguard_profile_active_impl(
+    state: &PrivacyState,
+    profile_id: &str,
+    active: bool,
+) -> Result<PrivacyActionResult, String> {
+    let mut controller = lock_privacy(state)?;
+    controller.set_wireguard_profile_active(profile_id, active)
+}
+
+/// Updates application split-tunneling mode and target apps for a WireGuard profile.
+#[tauri::command]
+fn update_wireguard_split_tunnel(
+    state: State<'_, PrivacyState>,
+    profile_id: String,
+    mode: SplitTunnelMode,
+    apps: Vec<String>,
+) -> Result<PrivacyActionResult, String> {
+    update_wireguard_split_tunnel_impl(state.inner(), &profile_id, mode, apps)
+}
+
+fn update_wireguard_split_tunnel_impl(
+    state: &PrivacyState,
+    profile_id: &str,
+    mode: SplitTunnelMode,
+    apps: Vec<String>,
+) -> Result<PrivacyActionResult, String> {
+    let mut controller = lock_privacy(state)?;
+    controller.update_wireguard_split_tunnel(profile_id, mode, apps)
+}
+
+/// Removes an imported WireGuard profile by ID.
+#[tauri::command]
+fn remove_wireguard_profile(
+    state: State<'_, PrivacyState>,
+    profile_id: String,
+) -> Result<PrivacyActionResult, String> {
+    remove_wireguard_profile_impl(state.inner(), &profile_id)
+}
+
+fn remove_wireguard_profile_impl(
+    state: &PrivacyState,
+    profile_id: &str,
+) -> Result<PrivacyActionResult, String> {
+    let mut controller = lock_privacy(state)?;
+    controller.remove_wireguard_profile(profile_id)
+}
+
+/// Updates Tor SOCKS5 routing, bridge, exit-country, and per-app routing settings.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn update_tor_config(
+    state: State<'_, PrivacyState>,
+    enabled: bool,
+    routing_mode: TorRoutingMode,
+    socks_port: u16,
+    exit_country: Option<String>,
+    use_bridges: bool,
+    routed_apps: Vec<String>,
+) -> Result<PrivacyActionResult, String> {
+    update_tor_config_impl(
+        state.inner(),
+        enabled,
+        routing_mode,
+        socks_port,
+        exit_country,
+        use_bridges,
+        routed_apps,
+    )
+}
+
+fn update_tor_config_impl(
+    state: &PrivacyState,
+    enabled: bool,
+    routing_mode: TorRoutingMode,
+    socks_port: u16,
+    exit_country: Option<String>,
+    use_bridges: bool,
+    routed_apps: Vec<String>,
+) -> Result<PrivacyActionResult, String> {
+    let mut controller = lock_privacy(state)?;
+    controller.update_tor_config(
+        enabled,
+        routing_mode,
+        socks_port,
+        exit_country,
+        use_bridges,
+        routed_apps,
+    )
+}
+
+/// Updates leak-protection policy toggles and synchronizes `table inet neteye_privacy`.
+#[tauri::command]
+fn update_leak_protection(
+    state: State<'_, PrivacyState>,
+    strict_tunnel_kill_switch: bool,
+    block_plain_dns: bool,
+    block_ipv6_leaks: bool,
+    webrtc_guard_planned: Option<bool>,
+) -> Result<PrivacyActionResult, String> {
+    update_leak_protection_impl(
+        state.inner(),
+        strict_tunnel_kill_switch,
+        block_plain_dns,
+        block_ipv6_leaks,
+        webrtc_guard_planned,
+    )
+}
+
+fn update_leak_protection_impl(
+    state: &PrivacyState,
+    strict_tunnel_kill_switch: bool,
+    block_plain_dns: bool,
+    block_ipv6_leaks: bool,
+    webrtc_guard_planned: Option<bool>,
+) -> Result<PrivacyActionResult, String> {
+    let mut controller = lock_privacy(state)?;
+    controller.update_leak_protection(
+        strict_tunnel_kill_switch,
+        block_plain_dns,
+        block_ipv6_leaks,
+        webrtc_guard_planned,
+    )
+}
+
+/// Runs a live privacy & leak audit against the current host network overview and returns the result.
+#[tauri::command]
+fn run_privacy_leak_audit(state: State<'_, PrivacyState>) -> Result<PrivacyActionResult, String> {
+    run_privacy_leak_audit_impl(state.inner())
+}
+
+fn run_privacy_leak_audit_impl(state: &PrivacyState) -> Result<PrivacyActionResult, String> {
+    // Collect OS network snapshot before taking the privacy controller mutex lock.
+    let overview = neteye_platform::default_inspector().collect_overview();
+    let mut controller = lock_privacy(state)?;
+    Ok(controller.run_leak_audit_with_overview(&overview))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(Mutex::new(FirewallController::with_default_storage()))
+        .manage(Mutex::new(PrivacyController::with_default_storage()))
         .invoke_handler(tauri::generate_handler![
             get_network_overview,
             get_deep_network_inventory,
@@ -244,7 +549,20 @@ pub fn run() {
             resolve_security_prompt,
             scan_and_evaluate_prompts,
             remove_trusted_process,
-            terminate_flagged_process
+            terminate_flagged_process,
+            get_privacy_state,
+            update_dns_settings,
+            set_dns_proxy_running,
+            add_dns_custom_domain,
+            remove_dns_custom_domain,
+            test_dns_domain,
+            import_wireguard_profile,
+            set_wireguard_profile_active,
+            update_wireguard_split_tunnel,
+            remove_wireguard_profile,
+            update_tor_config,
+            update_leak_protection,
+            run_privacy_leak_audit
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -336,5 +654,119 @@ mod tests {
         let state = Mutex::new(FirewallController::new_in_memory());
         let snapshot = scan_and_evaluate_prompts_impl(&state).expect("scan prompts");
         assert!(snapshot.nftables_preview.contains("table inet neteye"));
+    }
+
+    #[test]
+    fn phase3_privacy_commands_manage_dns_wireguard_tor_leak_and_audit() {
+        let state = Mutex::new(PrivacyController::new_in_memory());
+
+        let initial = get_privacy_state_impl(&state).expect("initial privacy state");
+        assert!(initial.dns.enabled);
+        assert!(initial.total_blocklist_entries >= 50);
+        assert!(
+            initial
+                .privacy_nftables_preview
+                .contains("table inet neteye_privacy")
+        );
+
+        let updated_dns = update_dns_settings_impl(
+            &state,
+            true,
+            DnsProtocol::Doh,
+            DnsProviderPreset::Mullvad,
+            None,
+            0,
+            vec![BlocklistCategory::Ads, BlocklistCategory::Malware],
+        )
+        .expect("update dns settings");
+        assert_eq!(updated_dns.state.dns.provider, DnsProviderPreset::Mullvad);
+
+        let started = set_dns_proxy_running_impl(&state, true).expect("start dns proxy");
+        assert!(started.state.runtime.dns_proxy_running);
+
+        let added = add_dns_custom_domain_impl(&state, "ads.custom.test".to_string(), true)
+            .expect("add custom blocked");
+        assert_eq!(added.state.dns.custom_blocked_domains, vec!["ads.custom.test"]);
+
+        let check = test_dns_domain_impl(&state, "sub.ads.custom.test").expect("test domain");
+        assert!(check.blocked);
+        assert_eq!(check.category.as_deref(), Some("custom"));
+
+        let removed = remove_dns_custom_domain_impl(&state, "ads.custom.test".to_string(), true)
+            .expect("remove custom blocked");
+        assert!(removed.state.dns.custom_blocked_domains.is_empty());
+
+        let wg_conf = "\
+[Interface]\n\
+PrivateKey = c2VjcmV0LWtleS10YXVyaS10ZXN0=\n\
+Address = 10.90.0.2/32\n\
+[Peer]\n\
+PublicKey = cHVibGljLWtleS10YXVyaS10ZXN0LTEyMzQ1Ng==\n\
+Endpoint = 198.51.100.77:51820\n\
+AllowedIPs = 0.0.0.0/0\n";
+
+        let imported = import_wireguard_profile_impl(
+            &state,
+            "Lab WG".to_string(),
+            wg_conf.to_string(),
+        )
+        .expect("import wireguard");
+        assert_eq!(imported.state.wireguard_profiles.len(), 1);
+        let wg_id = imported.state.wireguard_profiles[0].id.clone();
+
+        let activated = set_wireguard_profile_active_impl(&state, &wg_id, true)
+            .expect("activate wireguard");
+        assert_eq!(
+            activated.state.runtime.active_wireguard_profile_id.as_deref(),
+            Some(wg_id.as_str())
+        );
+
+        let split = update_wireguard_split_tunnel_impl(
+            &state,
+            &wg_id,
+            SplitTunnelMode::IncludeApps,
+            vec!["firefox".to_string()],
+        )
+        .expect("update split tunnel");
+        assert_eq!(
+            split.state.wireguard_profiles[0].split_tunnel_mode,
+            SplitTunnelMode::IncludeApps
+        );
+
+        let tor_res = update_tor_config_impl(
+            &state,
+            false,
+            TorRoutingMode::SelectedApps,
+            9050,
+            Some("SE".to_string()),
+            true,
+            vec!["curl".to_string()],
+        )
+        .expect("update tor");
+        assert_eq!(tor_res.state.tor.exit_country.as_deref(), Some("SE"));
+
+        let leak_res = update_leak_protection_impl(&state, true, true, true, None)
+            .expect("update leak protection");
+        assert!(
+            leak_res
+                .state
+                .privacy_nftables_preview
+                .contains("ip daddr 198.51.100.77 udp dport 51820 accept")
+        );
+
+        let audited = run_privacy_leak_audit_impl(&state).expect("run privacy leak audit");
+        assert!(audited.success);
+        let report = audited
+            .state
+            .last_leak_audit
+            .expect("audit report present");
+        assert_eq!(report.checks.len(), 6);
+        assert!(report.privacy_score <= 100);
+
+        let removed_wg = remove_wireguard_profile_impl(&state, &wg_id).expect("remove wg");
+        assert!(removed_wg.state.wireguard_profiles.is_empty());
+
+        let stopped = set_dns_proxy_running_impl(&state, false).expect("stop dns proxy");
+        assert!(!stopped.state.runtime.dns_proxy_running);
     }
 }

@@ -2,7 +2,7 @@
   "app": {
     "name": "NetEye",
     "subtitle": "Network Intelligence & Security",
-    "phaseBadge": "Phase 2 · Interactive Firewall",
+    "phaseBadge": "Phase 3 · Privacy & Anonymity Shield",
     "previewMode": "Browser Preview",
     "offlineFirstNote": "Offline-first telemetry · All diagnostics stay strictly on your device",
     "lastUpdated": "Last updated: {{time}}"
@@ -13,7 +13,8 @@
     "traffic": "Live Traffic",
     "ports": "Listening Ports",
     "inventory": "Deep Inventory",
-    "firewall": "Firewall"
+    "firewall": "Firewall",
+    "privacy": "Privacy Shield"
   },
   "actions": {
     "refresh": "Refresh",
@@ -63,7 +64,7 @@
       "clean": "Network configuration is clean — active uplink, gateway, and resolvers look consistent.",
       "offline": "No active external network uplink detected; device appears offline.",
       "no_dns": "No DNS resolvers are configured; domain resolution may fail or leak.",
-      "plain_dns": "Standard unencrypted DNS servers detected — queries can be observed on the local network (DoH/DoT shield coming in Phase 3).",
+      "plain_dns": "Standard unencrypted DNS servers detected — queries can be observed on the local network. Enable Encrypted DNS (DoH/DoT) in Privacy Shield.",
       "multiple_active_uplinks": "Multiple active external network interfaces detected simultaneously; review routing to avoid unexpected traffic paths.",
       "blocklisted_ip": "Remote IP matches the local offline threat intelligence blocklist.",
       "blocklisted_domain": "Remote hostname matches a known malicious or command-and-control domain.",
@@ -507,5 +508,182 @@
   "toast": {
     "dismiss": "Dismiss notification",
     "processKilled": "Process terminated"
+  },
+  "privacy": {
+    "title": "Privacy & Anonymity Shield",
+    "subtitle": "Encrypted DoH/DoT DNS filter, user-owned WireGuard split tunneling, Tor routing, and strict leak protection",
+    "audit": {
+      "title": "Privacy Score & Leak Audit",
+      "subtitle": "On-demand posture audit across DNS encryption, port 53 egress, IPv6 leaks, and tunnel kill-switch",
+      "runButton": "Run Leak Audit",
+      "runningButton": "Auditing Leaks…",
+      "scoreLabel": "Privacy Score",
+      "scoreOutOf": "/ 100",
+      "notAudited": "Not audited yet",
+      "notAuditedHint": "Click \"Run Leak Audit\" to verify DNS, IPv6, and tunnel leak safeguards.",
+      "activeTunnel": "Active Tunnel",
+      "dnsLeakRisk": "DNS Leak Risk",
+      "ipv6LeakRisk": "IPv6 Leak Risk",
+      "auditedAt": "Audited: {{time}}",
+      "checksTitle": "Leak Audit Checks ({{passed}}/{{total}} passed)",
+      "showChecks": "Show Audit Checks",
+      "hideChecks": "Hide Audit Checks",
+      "tunnels": {
+        "wireguard": "WireGuard",
+        "tor": "Tor",
+        "none": "Direct (No Tunnel)"
+      }
+    },
+    "dns": {
+      "title": "Encrypted DNS (DoH / DoT) & Tracker Blocker",
+      "subtitle": "Route DNS queries over TLS/HTTPS and block ads, trackers, telemetry, malware, and phishing locally",
+      "proxyRunning": "DNS Proxy Active",
+      "proxyStopped": "DNS Proxy Stopped",
+      "proxyToggleLabel": "Toggle local encrypted DNS proxy",
+      "blockedQueries": "Blocked",
+      "allowedQueries": "Allowed",
+      "blocklistEntries": "{{count}} offline rules",
+      "filterEnabled": "DNS Filtering Enabled",
+      "filterEnabledHint": "Apply category blocklists and custom domain rules to local queries",
+      "protocolLabel": "DNS Protocol",
+      "protocols": {
+        "doh": "DoH (HTTPS)",
+        "dot": "DoT (TLS)",
+        "system": "System"
+      },
+      "providerLabel": "Upstream Provider",
+      "providers": {
+        "cloudflare": "Cloudflare",
+        "quad9": "Quad9",
+        "mullvad": "Mullvad",
+        "adguard": "AdGuard",
+        "custom": "Custom"
+      },
+      "customEndpointLabel": "Custom DoH/DoT Endpoint",
+      "customEndpointPlaceholder": "https://dns.example.org/dns-query or tls://dns.example.org:853",
+      "listenPortLabel": "Local Listen Port",
+      "saveSettings": "Save DNS Settings",
+      "savingSettings": "Saving…",
+      "categoriesTitle": "Offline Blocklist Categories",
+      "categories": {
+        "ads": "Ads",
+        "trackers": "Trackers",
+        "telemetry": "Telemetry",
+        "malware": "Malware",
+        "phishing": "Phishing"
+      },
+      "tester": {
+        "title": "Live Domain Test",
+        "subtitle": "Check whether a domain is blocked or allowed by your active filter rules",
+        "inputLabel": "Domain to test",
+        "placeholder": "e.g., doubleclick.net or github.com",
+        "submitButton": "Test Domain",
+        "testingButton": "Testing…",
+        "blockedBadge": "Blocked",
+        "allowedBadge": "Allowed",
+        "upstreamLabel": "Upstream",
+        "validationEmpty": "Please enter a domain name to test."
+      },
+      "customLists": {
+        "blockedTitle": "Custom Blocked Domains",
+        "allowedTitle": "Custom Allowed Domains",
+        "blockedPlaceholder": "e.g., ads.example.com",
+        "allowedPlaceholder": "e.g., trusted.example.com",
+        "addBlocked": "Add Block",
+        "addAllowed": "Add Allow",
+        "emptyBlocked": "No custom blocked domains.",
+        "emptyAllowed": "No custom allowed domains.",
+        "removeLabel": "Remove {{domain}}"
+      },
+      "recentLog": {
+        "title": "Recent DNS Query Log",
+        "empty": "No DNS queries recorded yet. Use the Live Domain Test above to inspect filtering.",
+        "columns": {
+          "domain": "Domain",
+          "verdict": "Verdict",
+          "category": "Category",
+          "reason": "Reason",
+          "time": "Time"
+        }
+      }
+    },
+    "wireguard": {
+      "title": "WireGuard Profile Manager & Split Tunneling",
+      "subtitle": "Import your own .conf profiles with per-app split tunneling — zero vendor lock-in",
+      "toolAvailable": "Tool Ready",
+      "toolMissing": "Tool Not Found",
+      "importToggleShow": "Import .conf Profile",
+      "importToggleHide": "Hide Import Form",
+      "importTitle": "Import WireGuard .conf Profile",
+      "privateKeyNote": "Private keys are stored strictly on-device and never returned or displayed in the UI.",
+      "nameLabel": "Profile Name",
+      "namePlaceholder": "e.g., Home-WireGuard-EU",
+      "configLabel": "WireGuard .conf Contents",
+      "configPlaceholder": "[Interface]\nPrivateKey = ...\nAddress = 10.14.0.2/32\n\n[Peer]\nPublicKey = ...\nEndpoint = vpn.example.net:51820\nAllowedIPs = 0.0.0.0/0",
+      "importButton": "Import Profile",
+      "importingButton": "Importing…",
+      "validationName": "Please enter a profile name.",
+      "validationConfig": "Please paste your WireGuard .conf configuration.",
+      "empty": "No WireGuard profiles imported yet. Paste a standard .conf file above to get started.",
+      "activeBadge": "Connected",
+      "inactiveBadge": "Standby",
+      "connectButton": "Connect",
+      "disconnectButton": "Disconnect",
+      "deleteButton": "Remove",
+      "endpointLabel": "Endpoint",
+      "addressLabel": "Interface IP",
+      "peerKeyLabel": "Peer Public Key",
+      "dnsLabel": "DNS",
+      "mtuLabel": "MTU",
+      "presharedKeyBadge": "PSK",
+      "splitTunnel": {
+        "title": "Split Tunneling",
+        "modeLabel": "Routing Mode",
+        "modes": {
+          "all_traffic": "All Traffic",
+          "exclude_apps": "Exclude Apps",
+          "include_apps": "Include Apps Only"
+        },
+        "appsLabel": "Applications (comma-separated)",
+        "appsPlaceholder": "e.g., steam, firefox, curl",
+        "saveButton": "Save Split Tunnel"
+      }
+    },
+    "tor": {
+      "title": "Built-in Tor Anonymity Mode",
+      "subtitle": "Route selected applications or system-wide traffic through the local Tor SOCKS5 daemon",
+      "enableLabel": "Tor Mode",
+      "enableHint": "Activate Tor onion routing policy",
+      "reachable": "SOCKS5 Reachable",
+      "notDetected": "Tor Daemon Not Detected",
+      "routingModeLabel": "Routing Scope",
+      "modes": {
+        "selected_apps": "Selected Apps",
+        "system_wide": "System-Wide"
+      },
+      "socksPortLabel": "SOCKS5 Port",
+      "exitCountryLabel": "Exit Country (Optional ISO-2)",
+      "exitCountryPlaceholder": "e.g., CH, DE, NL",
+      "useBridgesLabel": "Use obfs4 / Snowflake Bridges",
+      "useBridgesHint": "Obfuscate Tor connections on restricted networks",
+      "routedAppsLabel": "Routed Applications (comma-separated)",
+      "routedAppsPlaceholder": "e.g., firefox, curl, signal-desktop",
+      "saveButton": "Save Tor Config",
+      "savingButton": "Saving…"
+    },
+    "leakProtection": {
+      "title": "Strict Leak Protection & Atomic nftables",
+      "subtitle": "Prevent plain DNS bypass, IPv6 dual-stack exposure, and accidental unencrypted egress",
+      "strictKillSwitch": "Strict Tunnel Kill-Switch",
+      "strictKillSwitchHint": "Drop all non-loopback traffic if your active WireGuard or Tor tunnel drops",
+      "blockPlainDns": "Block Plain DNS (Port 53)",
+      "blockPlainDnsHint": "Reject direct UDP/TCP port 53 traffic so apps cannot bypass encrypted DNS",
+      "blockIpv6Leaks": "Block IPv6 Leaks",
+      "blockIpv6LeaksHint": "Drop external IPv6 packets when tunneling over IPv4-only VPN profiles",
+      "webrtcPlanned": "WebRTC Browser Leak Guard — Planned",
+      "nftablesTitle": "Privacy nftables Plan (table inet neteye_privacy)",
+      "showNftables": "Show Privacy Plan",
+      "hideNftables": "Hide Privacy Plan"
+    }
   }
 }

@@ -3,16 +3,25 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import type {
   DeepNetworkInventory,
+  DnsCheckResult,
   FirewallStateSnapshot,
   LiveTrafficSnapshot,
   NetworkDiagnostics,
   NetworkOverview,
+  PrivacyActionResult,
+  PrivacyStateSnapshot,
   PromptDecision,
   QuickActionResult,
   RiskLevel,
   RuleAction,
   RuleTargetType,
+  SplitTunnelMode,
 } from "./types/network";
+import type {
+  UpdateDnsSettingsArgs,
+  UpdateLeakProtectionArgs,
+  UpdateTorConfigArgs,
+} from "./services/network";
 
 const mockFetchNetworkOverview = vi.fn<() => Promise<NetworkOverview>>();
 const mockFetchDeepNetworkInventory =
@@ -51,6 +60,36 @@ const mockRemoveTrustedProcess =
 const mockTerminateFlaggedProcess =
   vi.fn<(pid: number, processName: string) => Promise<QuickActionResult>>();
 
+// Phase 3 Privacy Shield mocks
+const mockFetchPrivacyState = vi.fn<() => Promise<PrivacyStateSnapshot>>();
+const mockUpdateDnsSettings =
+  vi.fn<(args: UpdateDnsSettingsArgs) => Promise<PrivacyActionResult>>();
+const mockSetDnsProxyRunning =
+  vi.fn<(running: boolean) => Promise<PrivacyActionResult>>();
+const mockAddDnsCustomDomain =
+  vi.fn<(domain: string, blocked: boolean) => Promise<PrivacyActionResult>>();
+const mockRemoveDnsCustomDomain =
+  vi.fn<(domain: string, blocked: boolean) => Promise<PrivacyActionResult>>();
+const mockTestDnsDomain = vi.fn<(domain: string) => Promise<DnsCheckResult>>();
+const mockImportWireguardProfile =
+  vi.fn<(name: string, configText: string) => Promise<PrivacyActionResult>>();
+const mockSetWireguardProfileActive =
+  vi.fn<(profileId: string, active: boolean) => Promise<PrivacyActionResult>>();
+const mockUpdateWireguardSplitTunnel = vi.fn<
+  (
+    profileId: string,
+    mode: SplitTunnelMode,
+    apps: string[],
+  ) => Promise<PrivacyActionResult>
+>();
+const mockRemoveWireguardProfile =
+  vi.fn<(profileId: string) => Promise<PrivacyActionResult>>();
+const mockUpdateTorConfig =
+  vi.fn<(args: UpdateTorConfigArgs) => Promise<PrivacyActionResult>>();
+const mockUpdateLeakProtection =
+  vi.fn<(args: UpdateLeakProtectionArgs) => Promise<PrivacyActionResult>>();
+const mockRunPrivacyLeakAudit = vi.fn<() => Promise<PrivacyActionResult>>();
+
 vi.mock("./services/network", () => ({
   fetchNetworkOverview: () => mockFetchNetworkOverview(),
   fetchDeepNetworkInventory: () => mockFetchDeepNetworkInventory(),
@@ -80,6 +119,30 @@ vi.mock("./services/network", () => ({
     mockRemoveTrustedProcess(processName),
   terminateFlaggedProcess: (pid: number, processName: string) =>
     mockTerminateFlaggedProcess(pid, processName),
+  fetchPrivacyState: () => mockFetchPrivacyState(),
+  updateDnsSettings: (args: UpdateDnsSettingsArgs) =>
+    mockUpdateDnsSettings(args),
+  setDnsProxyRunning: (running: boolean) => mockSetDnsProxyRunning(running),
+  addDnsCustomDomain: (domain: string, blocked: boolean) =>
+    mockAddDnsCustomDomain(domain, blocked),
+  removeDnsCustomDomain: (domain: string, blocked: boolean) =>
+    mockRemoveDnsCustomDomain(domain, blocked),
+  testDnsDomain: (domain: string) => mockTestDnsDomain(domain),
+  importWireguardProfile: (name: string, configText: string) =>
+    mockImportWireguardProfile(name, configText),
+  setWireguardProfileActive: (profileId: string, active: boolean) =>
+    mockSetWireguardProfileActive(profileId, active),
+  updateWireguardSplitTunnel: (
+    profileId: string,
+    mode: SplitTunnelMode,
+    apps: string[],
+  ) => mockUpdateWireguardSplitTunnel(profileId, mode, apps),
+  removeWireguardProfile: (profileId: string) =>
+    mockRemoveWireguardProfile(profileId),
+  updateTorConfig: (args: UpdateTorConfigArgs) => mockUpdateTorConfig(args),
+  updateLeakProtection: (args: UpdateLeakProtectionArgs) =>
+    mockUpdateLeakProtection(args),
+  runPrivacyLeakAudit: () => mockRunPrivacyLeakAudit(),
   isTauriRuntime: () => true,
 }));
 
@@ -428,6 +491,88 @@ function makeFirewallState(
   };
 }
 
+function makePrivacyState(
+  overrides: Partial<PrivacyStateSnapshot> = {},
+): PrivacyStateSnapshot {
+  return {
+    dns: {
+      enabled: true,
+      protocol: "doh",
+      provider: "quad9",
+      customEndpoint: null,
+      listenPort: 5354,
+      enabledCategories: [
+        "ads",
+        "trackers",
+        "telemetry",
+        "malware",
+        "phishing",
+      ],
+      customBlockedDomains: ["beacon.evil.test"],
+      customAllowedDomains: ["safe.example.org"],
+    },
+    blockedQueriesCount: 24,
+    allowedQueriesCount: 410,
+    totalBlocklistEntries: 64_820,
+    recentDnsQueries: [
+      {
+        domain: "doubleclick.net",
+        blocked: true,
+        category: "ads",
+        reason: "Matched offline ads blocklist",
+        timestampUnixMs: 1_733_220_000_000,
+      },
+    ],
+    wireguardProfiles: [
+      {
+        id: "wg-1",
+        name: "Home-WG",
+        interfaceAddresses: ["10.14.0.2/32"],
+        dnsServers: ["9.9.9.9"],
+        mtu: 1420,
+        endpoint: "wg.example.net:51820",
+        peerPublicKeyPreview: "xTIBA5rboU…kL9pQ2=",
+        allowedIps: ["0.0.0.0/0"],
+        persistentKeepalive: 25,
+        hasPresharedKey: false,
+        active: false,
+        splitTunnelMode: "exclude_apps",
+        splitTunnelApps: ["steam"],
+        importedAtUnixMs: 1_733_220_000_000,
+      },
+    ],
+    tor: {
+      enabled: false,
+      routingMode: "selected_apps",
+      socksPort: 9050,
+      exitCountry: null,
+      useBridges: false,
+      routedApps: ["firefox"],
+    },
+    leakProtection: {
+      strictTunnelKillSwitch: false,
+      blockPlainDns: true,
+      blockIpv6Leaks: true,
+      webrtcGuardPlanned: true,
+    },
+    runtime: {
+      dnsProxyRunning: true,
+      dnsProxyAddress: "127.0.0.1:5354",
+      activeWireguardProfileId: null,
+      wireguardBackend: "wg-quick",
+      wireguardToolAvailable: true,
+      torSocksReachable: false,
+      torBackend: "tor-socks5",
+      enforcementMode: "dry_run",
+      elevationHint: "Run with CAP_NET_ADMIN for live privacy enforcement.",
+    },
+    privacyNftablesPreview:
+      "table inet neteye_privacy {\n  chain output { udp dport 53 reject; }\n}",
+    lastLeakAudit: null,
+    ...overrides,
+  };
+}
+
 describe("App", () => {
   beforeEach(() => {
     mockFetchNetworkOverview.mockReset();
@@ -444,10 +589,24 @@ describe("App", () => {
     mockScanAndEvaluatePrompts.mockReset();
     mockRemoveTrustedProcess.mockReset();
     mockTerminateFlaggedProcess.mockReset();
+    mockFetchPrivacyState.mockReset();
+    mockUpdateDnsSettings.mockReset();
+    mockSetDnsProxyRunning.mockReset();
+    mockAddDnsCustomDomain.mockReset();
+    mockRemoveDnsCustomDomain.mockReset();
+    mockTestDnsDomain.mockReset();
+    mockImportWireguardProfile.mockReset();
+    mockSetWireguardProfileActive.mockReset();
+    mockUpdateWireguardSplitTunnel.mockReset();
+    mockRemoveWireguardProfile.mockReset();
+    mockUpdateTorConfig.mockReset();
+    mockUpdateLeakProtection.mockReset();
+    mockRunPrivacyLeakAudit.mockReset();
 
     mockFetchDeepNetworkInventory.mockResolvedValue(makeInventory());
     mockFetchLiveTrafficSnapshot.mockResolvedValue(makeTraffic());
     mockFetchFirewallState.mockResolvedValue(makeFirewallState());
+    mockFetchPrivacyState.mockResolvedValue(makePrivacyState());
     mockRunNetworkDiagnostics.mockImplementation(async (includeExternalIp) =>
       makeDiagnostics(includeExternalIp),
     );
@@ -1081,5 +1240,279 @@ describe("App", () => {
         null,
       );
     });
+  });
+
+  // ==========================================================================
+  // Phase 3: Privacy & Anonymity Shield (DNS, WireGuard, Tor & Leak Protection)
+  // ==========================================================================
+
+  it("switches to Privacy Shield tab and runs a Leak Audit displaying score and check results", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+    const auditedState = makePrivacyState({
+      lastLeakAudit: {
+        privacyScore: 85,
+        overallRisk: "safe",
+        dnsLeakRisk: "safe",
+        ipv6LeakRisk: "safe",
+        activeTunnelKind: "wireguard",
+        checks: [
+          {
+            id: "encrypted_dns",
+            passed: true,
+            severity: "safe",
+            summary: "Encrypted DNS active (DoH · quad9)",
+            detail: "Upstream endpoint: https://dns.quad9.net/dns-query",
+          },
+          {
+            id: "block_plain_dns",
+            passed: true,
+            severity: "safe",
+            summary: "Port 53 plaintext DNS egress blocked",
+            detail: "Direct UDP/TCP port 53 rejected.",
+          },
+        ],
+        auditedAtUnixMs: 1_733_220_050_000,
+      },
+    });
+    mockRunPrivacyLeakAudit.mockResolvedValueOnce({
+      success: true,
+      message: "Leak audit completed — Privacy Score 85/100",
+      enforcementMode: "dry_run",
+      state: auditedState,
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+
+    // Open Privacy Shield tab
+    fireEvent.click(screen.getByTestId("tab-privacy"));
+    expect(screen.getByTestId("privacy-tab")).toBeInTheDocument();
+    expect(screen.getByTestId("privacy-score-value")).toHaveTextContent("—");
+
+    // Run Leak Audit
+    fireEvent.click(screen.getByTestId("run-leak-audit-button"));
+
+    await waitFor(() => {
+      expect(mockRunPrivacyLeakAudit).toHaveBeenCalledTimes(1);
+    });
+
+    expect(screen.getByTestId("privacy-score-value")).toHaveTextContent("85");
+    expect(screen.getByTestId("active-tunnel-badge")).toHaveTextContent(
+      "WireGuard",
+    );
+    const checksList = screen.getByTestId("leak-audit-checks");
+    expect(checksList).toHaveTextContent("Encrypted DNS active (DoH · quad9)");
+    expect(checksList).toHaveTextContent("Port 53 plaintext DNS egress blocked");
+  });
+
+  it("tests a domain in the Live Domain Test box and renders blocked and allowed results", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+    mockTestDnsDomain
+      .mockResolvedValueOnce({
+        domain: "doubleclick.net",
+        blocked: true,
+        category: "ads",
+        reason: "Matched offline ads blocklist",
+        upstreamEndpoint: "https://dns.quad9.net/dns-query",
+        protocol: "doh",
+      })
+      .mockResolvedValueOnce({
+        domain: "github.com",
+        blocked: false,
+        category: null,
+        reason: "Clean domain — forwarded via DoH (quad9)",
+        upstreamEndpoint: "https://dns.quad9.net/dns-query",
+        protocol: "doh",
+      });
+
+    render(<App />);
+
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("tab-privacy"));
+
+    // Test a blocked ad domain
+    fireEvent.change(screen.getByTestId("dns-test-input"), {
+      target: { value: "doubleclick.net" },
+    });
+    fireEvent.click(screen.getByTestId("dns-test-submit"));
+
+    await waitFor(() => {
+      expect(mockTestDnsDomain).toHaveBeenCalledWith("doubleclick.net");
+    });
+    const blockedResult = await screen.findByTestId("dns-test-result");
+    expect(blockedResult).toHaveTextContent("Blocked — ads");
+    expect(blockedResult).toHaveTextContent("https://dns.quad9.net/dns-query");
+
+    // Test an allowed domain
+    fireEvent.change(screen.getByTestId("dns-test-input"), {
+      target: { value: "github.com" },
+    });
+    fireEvent.click(screen.getByTestId("dns-test-submit"));
+
+    await waitFor(() => {
+      expect(mockTestDnsDomain).toHaveBeenCalledWith("github.com");
+    });
+    expect(screen.getByTestId("dns-test-result")).toHaveTextContent("Allowed");
+  });
+
+  it("imports a WireGuard .conf profile and toggles Leak Protection switches", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+    const baseState = makePrivacyState();
+    const sampleConf =
+      "[Interface]\nPrivateKey = SUPERSECRETKEY\nAddress = 10.20.0.2/32\n\n[Peer]\nPublicKey = AbCdEf1234567890ZyXwVu\nEndpoint = ch-wg.example.net:51820\nAllowedIPs = 0.0.0.0/0";
+
+    const afterImport = makePrivacyState({
+      wireguardProfiles: [
+        {
+          id: "wg-new",
+          name: "Zurich-WG",
+          interfaceAddresses: ["10.20.0.2/32"],
+          dnsServers: [],
+          mtu: null,
+          endpoint: "ch-wg.example.net:51820",
+          peerPublicKeyPreview: "AbCdEf1234…ZyXwVu",
+          allowedIps: ["0.0.0.0/0"],
+          persistentKeepalive: null,
+          hasPresharedKey: false,
+          active: false,
+          splitTunnelMode: "all_traffic",
+          splitTunnelApps: [],
+          importedAtUnixMs: 1_733_220_060_000,
+        },
+        ...baseState.wireguardProfiles,
+      ],
+    });
+
+    mockImportWireguardProfile.mockResolvedValueOnce({
+      success: true,
+      message: 'Imported WireGuard profile "Zurich-WG"',
+      enforcementMode: "dry_run",
+      state: afterImport,
+    });
+
+    mockUpdateLeakProtection.mockResolvedValueOnce({
+      success: true,
+      message: "Leak protection updated",
+      enforcementMode: "dry_run",
+      state: {
+        ...afterImport,
+        leakProtection: {
+          ...afterImport.leakProtection,
+          strictTunnelKillSwitch: true,
+        },
+      },
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("tab-privacy"));
+
+    // Import WireGuard .conf profile
+    fireEvent.change(screen.getByTestId("wg-profile-name-input"), {
+      target: { value: "Zurich-WG" },
+    });
+    fireEvent.change(screen.getByTestId("wg-config-textarea"), {
+      target: { value: sampleConf },
+    });
+    fireEvent.click(screen.getByTestId("wg-import-submit"));
+
+    await waitFor(() => {
+      expect(mockImportWireguardProfile).toHaveBeenCalledWith(
+        "Zurich-WG",
+        sampleConf,
+      );
+    });
+    expect(screen.getByTestId("wg-profile-wg-new")).toHaveTextContent(
+      "Zurich-WG",
+    );
+    expect(screen.getByTestId("wg-profile-wg-new")).toHaveTextContent(
+      "ch-wg.example.net:51820",
+    );
+
+    // Toggle Strict Tunnel Kill-Switch leak protection switch
+    fireEvent.click(screen.getByTestId("leak-toggle-kill-switch"));
+    await waitFor(() => {
+      expect(mockUpdateLeakProtection).toHaveBeenCalledWith({
+        strictTunnelKillSwitch: true,
+        blockPlainDns: true,
+        blockIpv6Leaks: true,
+      });
+    });
+
+    // Expand privacy nftables preview
+    fireEvent.click(screen.getByTestId("toggle-privacy-nftables"));
+    expect(screen.getByTestId("privacy-nftables-code")).toHaveTextContent(
+      "table inet neteye_privacy",
+    );
+  });
+
+  it("toggles Tor Mode and Local DNS Proxy in Privacy Shield tab", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+    const baseState = makePrivacyState();
+
+    mockUpdateTorConfig.mockResolvedValueOnce({
+      success: true,
+      message: "Tor routing enabled",
+      enforcementMode: "dry_run",
+      state: {
+        ...baseState,
+        tor: {
+          ...baseState.tor,
+          enabled: true,
+        },
+      },
+    });
+
+    mockSetDnsProxyRunning.mockResolvedValueOnce({
+      success: true,
+      message: "Local DNS proxy stopped",
+      enforcementMode: "dry_run",
+      state: {
+        ...baseState,
+        tor: {
+          ...baseState.tor,
+          enabled: true,
+        },
+        runtime: {
+          ...baseState.runtime,
+          dnsProxyRunning: false,
+          dnsProxyAddress: null,
+        },
+      },
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("tab-privacy"));
+
+    // Toggle Tor Mode ON
+    const torToggle = screen.getByTestId("tor-mode-toggle");
+    expect(torToggle).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(torToggle);
+
+    await waitFor(() => {
+      expect(mockUpdateTorConfig).toHaveBeenCalledWith({
+        enabled: true,
+        routingMode: "selected_apps",
+        socksPort: 9050,
+        exitCountry: null,
+        useBridges: false,
+        routedApps: ["firefox"],
+      });
+    });
+    expect(torToggle).toHaveAttribute("aria-checked", "true");
+
+    // Toggle Local DNS Proxy OFF
+    const proxyToggle = screen.getByTestId("dns-proxy-toggle");
+    expect(proxyToggle).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(proxyToggle);
+
+    await waitFor(() => {
+      expect(mockSetDnsProxyRunning).toHaveBeenCalledWith(false);
+    });
+    expect(proxyToggle).toHaveAttribute("aria-checked", "false");
   });
 });
