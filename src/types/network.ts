@@ -546,3 +546,55 @@ export interface AndroidActionResult {
   message: string;
   state: AndroidStateSnapshot;
 }
+
+// ============================================================================
+// Phase 5: Browser Companion Shield (Chrome/Firefox MV3 & Native Messaging)
+// ============================================================================
+
+export type NativeHostBrowser = "chrome" | "chromium" | "firefox";
+
+export interface BrowserShieldSettings {
+  webrtcLeakBlock: boolean;
+  fingerprintHardening: boolean;
+  canvasNoise: boolean;
+  webglMasking: boolean;
+  audioNoise: boolean;
+  trackingParamStripping: boolean;
+  globalPrivacyControl: boolean;
+  syncWithDesktopKillSwitch: boolean;
+  exemptDomains: string[];
+}
+
+export interface BrowserTelemetryCounters {
+  trackingParamsStripped: number;
+  fingerprintAttemptsMitigated: number;
+  webrtcLeaksBlocked: number;
+  blockedTrackersCount: number;
+  activeProtectedTabs: number;
+}
+
+export interface NativeHostTarget {
+  browser: NativeHostBrowser;
+  manifestPath: string;
+  installed: boolean;
+}
+
+export interface BrowserCompanionStateSnapshot {
+  nativeHostName: string;
+  extensionVersion: string;
+  firefoxExtensionId: string;
+  companionConnected: boolean;
+  lastHeartbeatUnixMs: number | null;
+  settings: BrowserShieldSettings;
+  telemetry: BrowserTelemetryCounters;
+  nativeHostTargets: NativeHostTarget[];
+  chromeHostManifestJson: string;
+  firefoxHostManifestJson: string;
+  strippedParamsCount: number;
+}
+
+export interface BrowserActionResult {
+  success: boolean;
+  message: string;
+  state: BrowserCompanionStateSnapshot;
+}

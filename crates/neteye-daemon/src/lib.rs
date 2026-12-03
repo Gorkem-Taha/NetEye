@@ -1,8 +1,10 @@
 use neteye_core::{
-    AndroidStateSnapshot, DeepNetworkInventory, FirewallStateSnapshot, LiveTrafficSnapshot,
-    NetworkOverview, PrivacyStateSnapshot,
+    AndroidStateSnapshot, BrowserCompanionStateSnapshot, DeepNetworkInventory,
+    FirewallStateSnapshot, LiveTrafficSnapshot, NetworkOverview, PrivacyStateSnapshot,
 };
-use neteye_platform::{AndroidController, FirewallController, PrivacyController};
+use neteye_platform::{
+    AndroidController, BrowserCompanionController, FirewallController, PrivacyController,
+};
 use serde::{Deserialize, Serialize};
 
 /// Runtime configuration for the NetEye background daemon.
@@ -67,6 +69,35 @@ pub fn collect_privacy_plan() -> PrivacyStateSnapshot {
 /// Loads persisted Android Shield state and returns its snapshot with `VpnService` intent plan.
 pub fn collect_android_plan() -> AndroidStateSnapshot {
     AndroidController::with_default_storage().snapshot()
+}
+
+/// Loads persisted Browser Companion state and returns its snapshot with Chrome/Firefox host manifests.
+pub fn collect_browser_plan() -> BrowserCompanionStateSnapshot {
+    BrowserCompanionController::with_default_storage().snapshot()
+}
+
+/// Runs the Chrome/Firefox Native Messaging 4-byte LE stdio loop against persisted NetEye state.
+pub fn run_native_messaging_stdio() -> Result<usize, String> {
+    let kill_switch_active = FirewallController::with_default_storage()
+        .snapshot()
+        .kill_switch_active;
+    let dns_proxy_running = PrivacyController::with_default_storage()
+        .snapshot()
+        .runtime
+        .dns_proxy_running;
+
+    let mut controller = BrowserCompanionController::with_default_storage();
+    let stdin = std::io::stdin();
+    let stdout = std::io::stdout();
+    let mut reader = stdin.lock();
+    let mut writer = stdout.lock();
+
+    controller.run_native_messaging_loop(
+        &mut reader,
+        &mut writer,
+        kill_switch_active,
+        dns_proxy_running,
+    )
 }
 
 #[cfg(test)]
@@ -163,5 +194,29 @@ mod tests {
         let parsed: AndroidStateSnapshot =
             serde_json::from_str(&json).expect("deserialize AndroidStateSnapshot");
         assert_eq!(parsed.vpn_intent_plan, plan.vpn_intent_plan);
+    }
+
+    #[test]
+    fn collect_browser_plan_emits_valid_host_manifests_and_targets() {
+        let plan = collect_browser_plan();
+        assert_eq!(plan.native_host_name, neteye_core::NATIVE_HOST_NAME);
+        assert_eq!(plan.extension_version, neteye_core::BROWSER_EXTENSION_VERSION);
+        assert_eq!(plan.firefox_extension_id, neteye_core::FIREFOX_EXTENSION_ID);
+        assert_eq!(
+            plan.stripped_params_count,
+            neteye_core::BUILTIN_TRACKING_PARAM_COUNT
+        );
+        assert_eq!(plan.native_host_targets.len(), 3);
+        assert!(plan.chrome_host_manifest_json.contains(neteye_core::NATIVE_HOST_NAME));
+        assert!(
+            plan.firefox_host_manifest_json
+                .contains(neteye_core::FIREFOX_EXTENSION_ID)
+        );
+
+        let json = serde_json::to_string(&plan).expect("serialize BrowserCompanionStateSnapshot");
+        let parsed: BrowserCompanionStateSnapshot =
+            serde_json::from_str(&json).expect("deserialize BrowserCompanionStateSnapshot");
+        assert_eq!(parsed.native_host_name, plan.native_host_name);
+        assert_eq!(parsed.stripped_params_count, plan.stripped_params_count);
     }
 }

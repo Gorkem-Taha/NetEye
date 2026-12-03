@@ -1,8 +1,9 @@
 use std::process::ExitCode;
 
 use neteye_daemon::{
-    DaemonConfig, collect_android_plan, collect_deep_inventory, collect_firewall_plan,
-    collect_live_traffic, collect_privacy_plan, collect_snapshot,
+    DaemonConfig, collect_android_plan, collect_browser_plan, collect_deep_inventory,
+    collect_firewall_plan, collect_live_traffic, collect_privacy_plan, collect_snapshot,
+    run_native_messaging_stdio,
 };
 
 fn print_json<T: serde::Serialize>(label: &str, value: &T) -> ExitCode {
@@ -28,17 +29,25 @@ fn main() -> ExitCode {
         Some("--firewall-plan") => print_json("firewall plan", &collect_firewall_plan()),
         Some("--privacy-plan") => print_json("privacy plan", &collect_privacy_plan()),
         Some("--android-plan") => print_json("android plan", &collect_android_plan()),
+        Some("--browser-plan") => print_json("browser companion plan", &collect_browser_plan()),
+        Some("--native-messaging") => match run_native_messaging_stdio() {
+            Ok(_) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("neteye-daemon: native messaging error: {error}");
+                ExitCode::FAILURE
+            }
+        },
         Some("--help" | "-h") => {
             println!("neteye-daemon {}", env!("CARGO_PKG_VERSION"));
             println!(
-                "Usage: neteye-daemon [--once-json | --inventory-json | --traffic-json | --firewall-plan | --privacy-plan | --android-plan | --help]"
+                "Usage: neteye-daemon [--once-json | --inventory-json | --traffic-json | --firewall-plan | --privacy-plan | --android-plan | --browser-plan | --native-messaging | --help]"
             );
             ExitCode::SUCCESS
         }
         Some(flag) => {
             eprintln!("neteye-daemon: unknown argument '{flag}'");
             eprintln!(
-                "Usage: neteye-daemon [--once-json | --inventory-json | --traffic-json | --firewall-plan | --privacy-plan | --android-plan | --help]"
+                "Usage: neteye-daemon [--once-json | --inventory-json | --traffic-json | --firewall-plan | --privacy-plan | --android-plan | --browser-plan | --native-messaging | --help]"
             );
             ExitCode::FAILURE
         }

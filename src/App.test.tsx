@@ -5,6 +5,8 @@ import type {
   AndroidActionResult,
   AndroidAppCategory,
   AndroidStateSnapshot,
+  BrowserActionResult,
+  BrowserCompanionStateSnapshot,
   DeepNetworkInventory,
   DnsCheckResult,
   FirewallStateSnapshot,
@@ -22,7 +24,9 @@ import type {
 } from "./types/network";
 import type {
   SetAndroidAppPolicyArgs,
+  SyncBrowserCompanionTelemetryArgs,
   UpdateAndroidVpnConfigArgs,
+  UpdateBrowserShieldSettingsArgs,
   UpdateDnsSettingsArgs,
   UpdateLeakProtectionArgs,
   UpdateTorConfigArgs,
@@ -112,6 +116,20 @@ const mockSetAndroidRootConsent =
   vi.fn<(consented: boolean) => Promise<AndroidActionResult>>();
 const mockScanAdbDevices = vi.fn<() => Promise<AndroidActionResult>>();
 
+// Phase 5 Browser Companion Shield mocks
+const mockFetchBrowserCompanionState =
+  vi.fn<() => Promise<BrowserCompanionStateSnapshot>>();
+const mockUpdateBrowserShieldSettings =
+  vi.fn<(args: UpdateBrowserShieldSettingsArgs) => Promise<BrowserActionResult>>();
+const mockAddBrowserExemptDomain =
+  vi.fn<(domain: string) => Promise<BrowserActionResult>>();
+const mockRemoveBrowserExemptDomain =
+  vi.fn<(domain: string) => Promise<BrowserActionResult>>();
+const mockSyncBrowserCompanionTelemetry =
+  vi.fn<
+    (args: SyncBrowserCompanionTelemetryArgs) => Promise<BrowserActionResult>
+  >();
+
 vi.mock("./services/network", () => ({
   fetchNetworkOverview: () => mockFetchNetworkOverview(),
   fetchDeepNetworkInventory: () => mockFetchDeepNetworkInventory(),
@@ -178,6 +196,15 @@ vi.mock("./services/network", () => ({
   setAndroidRootConsent: (consented: boolean) =>
     mockSetAndroidRootConsent(consented),
   scanAdbDevices: () => mockScanAdbDevices(),
+  fetchBrowserCompanionState: () => mockFetchBrowserCompanionState(),
+  updateBrowserShieldSettings: (args: UpdateBrowserShieldSettingsArgs) =>
+    mockUpdateBrowserShieldSettings(args),
+  addBrowserExemptDomain: (domain: string) =>
+    mockAddBrowserExemptDomain(domain),
+  removeBrowserExemptDomain: (domain: string) =>
+    mockRemoveBrowserExemptDomain(domain),
+  syncBrowserCompanionTelemetry: (args: SyncBrowserCompanionTelemetryArgs) =>
+    mockSyncBrowserCompanionTelemetry(args),
   isTauriRuntime: () => true,
 }));
 
@@ -729,6 +756,76 @@ function makeAndroidState(
   };
 }
 
+function makeBrowserCompanionState(
+  overrides: Partial<BrowserCompanionStateSnapshot> = {},
+): BrowserCompanionStateSnapshot {
+  return {
+    nativeHostName: "com.owog.neteye.companion",
+    extensionVersion: "0.1.0",
+    firefoxExtensionId: "neteye-companion@owog.dev",
+    companionConnected: true,
+    lastHeartbeatUnixMs: 1_733_220_000_000,
+    settings: {
+      webrtcLeakBlock: true,
+      fingerprintHardening: true,
+      canvasNoise: true,
+      webglMasking: true,
+      audioNoise: true,
+      trackingParamStripping: true,
+      globalPrivacyControl: true,
+      syncWithDesktopKillSwitch: true,
+      exemptDomains: ["meet.jit.si"],
+    },
+    telemetry: {
+      trackingParamsStripped: 148,
+      fingerprintAttemptsMitigated: 37,
+      webrtcLeaksBlocked: 9,
+      blockedTrackersCount: 64,
+      activeProtectedTabs: 12,
+    },
+    nativeHostTargets: [
+      {
+        browser: "chrome",
+        manifestPath:
+          "/home/user/.config/google-chrome/NativeMessagingHosts/com.owog.neteye.companion.json",
+        installed: true,
+      },
+      {
+        browser: "chromium",
+        manifestPath:
+          "/home/user/.config/chromium/NativeMessagingHosts/com.owog.neteye.companion.json",
+        installed: false,
+      },
+      {
+        browser: "firefox",
+        manifestPath:
+          "/home/user/.mozilla/native-messaging-hosts/com.owog.neteye.companion.json",
+        installed: true,
+      },
+    ],
+    chromeHostManifestJson: JSON.stringify(
+      {
+        name: "com.owog.neteye.companion",
+        type: "stdio",
+        allowed_origins: ["chrome-extension://testextensionid/"],
+      },
+      null,
+      2,
+    ),
+    firefoxHostManifestJson: JSON.stringify(
+      {
+        name: "com.owog.neteye.companion",
+        type: "stdio",
+        allowed_extensions: ["neteye-companion@owog.dev"],
+      },
+      null,
+      2,
+    ),
+    strippedParamsCount: 28,
+    ...overrides,
+  };
+}
+
 describe("App", () => {
   beforeEach(() => {
     mockFetchNetworkOverview.mockReset();
@@ -764,12 +861,20 @@ describe("App", () => {
     mockAddAndroidAppEntry.mockReset();
     mockSetAndroidRootConsent.mockReset();
     mockScanAdbDevices.mockReset();
+    mockFetchBrowserCompanionState.mockReset();
+    mockUpdateBrowserShieldSettings.mockReset();
+    mockAddBrowserExemptDomain.mockReset();
+    mockRemoveBrowserExemptDomain.mockReset();
+    mockSyncBrowserCompanionTelemetry.mockReset();
 
     mockFetchDeepNetworkInventory.mockResolvedValue(makeInventory());
     mockFetchLiveTrafficSnapshot.mockResolvedValue(makeTraffic());
     mockFetchFirewallState.mockResolvedValue(makeFirewallState());
     mockFetchPrivacyState.mockResolvedValue(makePrivacyState());
     mockFetchAndroidState.mockResolvedValue(makeAndroidState());
+    mockFetchBrowserCompanionState.mockResolvedValue(
+      makeBrowserCompanionState(),
+    );
     mockRunNetworkDiagnostics.mockImplementation(async (includeExternalIp) =>
       makeDiagnostics(includeExternalIp),
     );
@@ -1979,5 +2084,202 @@ describe("App", () => {
     expect(
       screen.getByTestId("android-adb-device-R58M1234ABC"),
     ).toHaveTextContent("R58M1234ABC");
+  });
+
+  // ==========================================================================
+  // Phase 5: Browser Companion Shield (Chrome/Firefox MV3 & Native Messaging)
+  // ==========================================================================
+
+  it("switches to Browser Shield tab and renders telemetry counters, native host targets, and manifest JSON previews", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+
+    render(<App />);
+
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+
+    // Overview roadmap strip marks Browser Companion shield as active
+    const browserShieldCard = document.querySelector('[data-shield="browser"]');
+    expect(browserShieldCard).toHaveAttribute("data-status", "active");
+
+    // Verify 8th tab shows active protected tabs badge (12)
+    const browserTabButton = screen.getByTestId("tab-browser");
+    expect(browserTabButton).toHaveTextContent("Browser Shield");
+    expect(browserTabButton).toHaveTextContent("12");
+
+    fireEvent.click(browserTabButton);
+    expect(screen.getByTestId("browser-tab")).toBeInTheDocument();
+    expect(screen.getByTestId("browser-connection-badge")).toHaveTextContent(
+      "Connected",
+    );
+    expect(screen.getByTestId("browser-kpi-tracking-params")).toHaveTextContent(
+      "148",
+    );
+    expect(screen.getByTestId("browser-kpi-fingerprint")).toHaveTextContent(
+      "37",
+    );
+    expect(screen.getByTestId("browser-kpi-webrtc")).toHaveTextContent("9");
+    expect(screen.getByTestId("browser-kpi-tabs")).toHaveTextContent("12");
+
+    // Verify Chrome, Chromium, and Firefox native host targets
+    expect(screen.getByTestId("browser-target-chrome")).toHaveTextContent(
+      "Installed",
+    );
+    expect(screen.getByTestId("browser-target-chromium")).toHaveTextContent(
+      "Not Installed",
+    );
+    expect(screen.getByTestId("browser-target-firefox")).toHaveTextContent(
+      "Installed",
+    );
+
+    // Expand Chrome & Firefox Native Host Manifest JSON previews
+    fireEvent.click(screen.getByTestId("browser-toggle-chrome-manifest"));
+    expect(screen.getByTestId("browser-chrome-manifest-json")).toHaveTextContent(
+      "allowed_origins",
+    );
+
+    fireEvent.click(screen.getByTestId("browser-toggle-firefox-manifest"));
+    expect(
+      screen.getByTestId("browser-firefox-manifest-json"),
+    ).toHaveTextContent("neteye-companion@owog.dev");
+  });
+
+  it("toggles WebRTC Leak Block and Fingerprint Hardening settings and saves via updateBrowserShieldSettings", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+    const baseState = makeBrowserCompanionState();
+
+    const updatedState = makeBrowserCompanionState({
+      settings: {
+        ...baseState.settings,
+        webrtcLeakBlock: false,
+        fingerprintHardening: false,
+        globalPrivacyControl: false,
+      },
+    });
+
+    mockUpdateBrowserShieldSettings.mockResolvedValueOnce({
+      success: true,
+      message: "Browser shield hardening settings saved",
+      state: updatedState,
+    });
+
+    render(<App />);
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("tab-browser"));
+
+    const webrtcToggle = screen.getByTestId("browser-toggle-webrtc");
+    const fingerprintToggle = screen.getByTestId("browser-toggle-fingerprint");
+    const gpcToggle = screen.getByTestId("browser-toggle-gpc");
+
+    expect(webrtcToggle).toHaveAttribute("aria-checked", "true");
+    expect(fingerprintToggle).toHaveAttribute("aria-checked", "true");
+
+    fireEvent.click(webrtcToggle);
+    fireEvent.click(fingerprintToggle);
+    fireEvent.click(gpcToggle);
+    fireEvent.click(screen.getByTestId("browser-save-settings-button"));
+
+    await waitFor(() => {
+      expect(mockUpdateBrowserShieldSettings).toHaveBeenCalledWith({
+        webrtcLeakBlock: false,
+        fingerprintHardening: false,
+        canvasNoise: true,
+        webglMasking: true,
+        audioNoise: true,
+        trackingParamStripping: true,
+        globalPrivacyControl: false,
+        syncWithDesktopKillSwitch: true,
+      });
+    });
+
+    expect(webrtcToggle).toHaveAttribute("aria-checked", "false");
+    expect(fingerprintToggle).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByTestId("action-feedback-toast")).toHaveTextContent(
+      "Browser shield hardening settings saved",
+    );
+  });
+
+  it("adds and removes an exempt domain and syncs companion heartbeat telemetry", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+    const baseState = makeBrowserCompanionState();
+
+    const stateAfterAdd = makeBrowserCompanionState({
+      settings: {
+        ...baseState.settings,
+        exemptDomains: ["meet.jit.si", "figma.com"],
+      },
+    });
+
+    const stateAfterRemove = makeBrowserCompanionState({
+      settings: {
+        ...baseState.settings,
+        exemptDomains: ["meet.jit.si"],
+      },
+    });
+
+    const stateAfterSync = makeBrowserCompanionState({
+      telemetry: {
+        ...baseState.telemetry,
+        trackingParamsStripped: 155,
+      },
+    });
+
+    mockAddBrowserExemptDomain.mockResolvedValueOnce({
+      success: true,
+      message: "Added figma.com to browser exemptions",
+      state: stateAfterAdd,
+    });
+    mockRemoveBrowserExemptDomain.mockResolvedValueOnce({
+      success: true,
+      message: "Removed figma.com from browser exemptions",
+      state: stateAfterRemove,
+    });
+    mockSyncBrowserCompanionTelemetry.mockResolvedValueOnce({
+      success: true,
+      message: "Browser companion heartbeat synchronized",
+      state: stateAfterSync,
+    });
+
+    render(<App />);
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("tab-browser"));
+
+    // Add exempt domain
+    fireEvent.change(screen.getByTestId("browser-exempt-domain-input"), {
+      target: { value: "figma.com" },
+    });
+    fireEvent.click(screen.getByTestId("browser-add-exempt-submit"));
+
+    await waitFor(() => {
+      expect(mockAddBrowserExemptDomain).toHaveBeenCalledWith("figma.com");
+    });
+    expect(
+      screen.getByTestId("browser-exempt-pill-figma.com"),
+    ).toBeInTheDocument();
+
+    // Remove exempt domain
+    fireEvent.click(screen.getByTestId("browser-remove-exempt-figma.com"));
+
+    await waitFor(() => {
+      expect(mockRemoveBrowserExemptDomain).toHaveBeenCalledWith("figma.com");
+    });
+    expect(
+      screen.queryByTestId("browser-exempt-pill-figma.com"),
+    ).not.toBeInTheDocument();
+
+    // Sync heartbeat telemetry
+    fireEvent.click(screen.getByTestId("browser-sync-heartbeat-button"));
+
+    await waitFor(() => {
+      expect(mockSyncBrowserCompanionTelemetry).toHaveBeenCalledWith({
+        trackingParamsStripped: 148,
+        fingerprintAttemptsMitigated: 37,
+        webrtcLeaksBlocked: 9,
+        blockedTrackersCount: 64,
+        activeProtectedTabs: 12,
+      });
+    });
+    expect(screen.getByTestId("browser-kpi-tracking-params")).toHaveTextContent(
+      "155",
+    );
   });
 });

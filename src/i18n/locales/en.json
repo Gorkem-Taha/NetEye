@@ -2,7 +2,7 @@
   "app": {
     "name": "NetEye",
     "subtitle": "Network Intelligence & Security",
-    "phaseBadge": "Phase 4 · Android APK & Mobile Shield",
+    "phaseBadge": "Phase 5 · Browser Companion Shield",
     "previewMode": "Browser Preview",
     "offlineFirstNote": "Offline-first telemetry · All diagnostics stay strictly on your device",
     "lastUpdated": "Last updated: {{time}}"
@@ -15,7 +15,8 @@
     "inventory": "Deep Inventory",
     "firewall": "Firewall",
     "privacy": "Privacy Shield",
-    "android": "Android APK"
+    "android": "Android APK",
+    "browser": "Browser Shield"
   },
   "actions": {
     "refresh": "Refresh",
@@ -827,6 +828,95 @@
       "blockedBadge": "{{count}} blocked",
       "allowedBadge": "{{count}} allowed",
       "disallowedBadge": "{{count}} loop-excluded"
+    }
+  },
+  "browser": {
+    "loading": "Loading Browser Companion Shield state…",
+    "hero": {
+      "title": "Browser Companion Shield",
+      "subtitle": "Chrome & Firefox MV3 extension linked over local Native Messaging for WebRTC, fingerprint, and URL tracker defense",
+      "connected": "Connected",
+      "standby": "Standby / Not Linked",
+      "lastHeartbeat": "Last heartbeat: {{time}}",
+      "neverHeartbeat": "Never",
+      "syncButton": "Sync Heartbeat",
+      "syncingButton": "Syncing…"
+    },
+    "telemetry": {
+      "trackingParams": "Tracking Params Stripped",
+      "trackingParamsSub": "{{count}} built-in parameter rules active",
+      "fingerprintMitigated": "Fingerprint Reads Mitigated",
+      "fingerprintSub": "Canvas, WebGL & Audio probes neutralized",
+      "webrtcBlocked": "WebRTC Leaks Blocked",
+      "webrtcSub": "Non-proxied UDP ICE candidates suppressed",
+      "protectedTabs": "Protected Tabs",
+      "trackersBlockedSub": "{{count}} tracker requests blocked"
+    },
+    "hardening": {
+      "title": "Web & Fingerprint Hardening Controls",
+      "subtitle": "Configure real-time browser privacy guards pushed to your Chrome and Firefox companion extension",
+      "webrtc": {
+        "label": "WebRTC IP Leak Protection",
+        "description": "Forces WebRTC traffic through the active proxy/tunnel policy so local LAN and real public IPs are never leaked over UDP."
+      },
+      "fingerprint": {
+        "label": "Fingerprint Hardening (Master)",
+        "description": "Injects deterministic per-session noise across browser fingerprinting surfaces to prevent cross-site device tracking."
+      },
+      "canvas": {
+        "label": "Canvas 2D Noise",
+        "description": "Subtle pixel perturbation on HTML5 canvas readback."
+      },
+      "webgl": {
+        "label": "WebGL Masking",
+        "description": "Masks GPU vendor & renderer strings from scripts."
+      },
+      "audio": {
+        "label": "AudioContext Noise",
+        "description": "Micro-noise on AudioBuffer / Analyser fingerprint reads."
+      },
+      "trackingParams": {
+        "label": "URL Tracking Stripper",
+        "countBadge": "{{count}} params",
+        "description": "Automatically strips utm_*, fbclid, gclid, msclkid, and referral trackers before navigation."
+      },
+      "gpc": {
+        "label": "Global Privacy Control",
+        "description": "Broadcasts the Sec-GPC: 1 header and navigator.globalPrivacyControl signal to opt out of data sales."
+      },
+      "killSwitchSync": {
+        "label": "Sync with Desktop Kill-Switch",
+        "description": "Immediately halts extension-monitored browser requests when NetEye's desktop Emergency Kill-Switch is engaged."
+      },
+      "saveButton": "Save Shield Settings",
+      "savingButton": "Saving…"
+    },
+    "exemptions": {
+      "title": "Site Exemption Allowlist",
+      "subtitle": "Bypass fingerprint hardening on trusted web apps (e.g., WebGL design tools or video conferencing)",
+      "countBadge": "{{count}} exempt",
+      "inputLabel": "Exempt domain",
+      "inputPlaceholder": "e.g., figma.com or meet.jit.si",
+      "addButton": "Add Exemption",
+      "addingButton": "Adding…",
+      "removeAria": "Remove {{domain}} from exemptions",
+      "validationInvalid": "Enter a valid hostname such as example.com (without spaces or invalid characters).",
+      "validationDuplicate": "This domain is already in the exemption allowlist.",
+      "empty": "No exempted domains. Fingerprint hardening applies across all websites."
+    },
+    "install": {
+      "title": "Chrome & Firefox MV3 Installation & Native Host Manifests",
+      "subtitle": "Local Native Messaging host registration and unpacked Manifest V3 companion setup",
+      "installedSummary": "{{installed}} / {{total}} hosts detected",
+      "installed": "Installed",
+      "notInstalled": "Not Installed",
+      "stepsTitle": "Quick Unpacked Extension Setup (3 Steps)",
+      "step1": "Verify or copy the Native Messaging host manifest JSON below into your browser's NativeMessagingHosts folder.",
+      "step2": "Open chrome://extensions (Developer Mode → Load unpacked) or Firefox about:debugging (Load Temporary Add-on) and pick extensions/browser-companion/.",
+      "step3": "Open a tab and click Sync Heartbeat above to confirm the Connected badge and live telemetry counters.",
+      "firefoxIdLabel": "Firefox Add-on ID",
+      "chromeManifestTitle": "Chrome / Chromium Native Host Manifest JSON",
+      "firefoxManifestTitle": "Firefox Native Host Manifest JSON"
     }
   }
 }
