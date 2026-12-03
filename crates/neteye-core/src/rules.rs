@@ -1,3 +1,5 @@
+use std::net::IpAddr;
+
 use serde::{Deserialize, Serialize};
 
 /// Action taken when a firewall rule matches a connection.
@@ -119,9 +121,55 @@ fn matches_target(
     match target {
         RuleTarget::App(expected) => app.is_some_and(|actual| actual.eq_ignore_ascii_case(expected)),
         RuleTarget::Domain(pattern) => domain.is_some_and(|actual| matches_domain(pattern, actual)),
-        RuleTarget::Ip(expected) => ip.is_some_and(|actual| actual.trim() == expected.trim()),
+        RuleTarget::Ip(expected) => ip.is_some_and(|actual| matches_ip_or_cidr(expected, actual)),
         RuleTarget::Port(expected) => port == Some(*expected),
     }
+}
+
+fn matches_ip_or_cidr(expected: &str, actual: &str) -> bool {
+    let expected = expected.trim();
+    let actual = actual.trim();
+
+    if expected == actual {
+        return true;
+    }
+
+    let Ok(actual_ip) = actual.parse::<IpAddr>() else {
+        return false;
+    };
+
+    if let Some((net_str, prefix_str)) = expected.split_once('/') {
+        let Ok(net_ip) = net_str.trim().parse::<IpAddr>() else {
+            return false;
+        };
+        let Ok(prefix) = prefix_str.trim().parse::<u8>() else {
+            return false;
+        };
+
+        return match (net_ip, actual_ip) {
+            (IpAddr::V4(net), IpAddr::V4(act)) if prefix <= 32 => {
+                let mask = if prefix == 0 {
+                    0_u32
+                } else {
+                    u32::MAX << (32 - prefix)
+                };
+                (u32::from(net) & mask) == (u32::from(act) & mask)
+            }
+            (IpAddr::V6(net), IpAddr::V6(act)) if prefix <= 128 => {
+                let mask = if prefix == 0 {
+                    0_u128
+                } else {
+                    u128::MAX << (128 - prefix)
+                };
+                (u128::from(net) & mask) == (u128::from(act) & mask)
+            }
+            _ => false,
+        };
+    }
+
+    expected
+        .parse::<IpAddr>()
+        .is_ok_and(|expected_ip| expected_ip == actual_ip)
 }
 
 fn matches_domain(pattern: &str, actual: &str) -> bool {
@@ -236,6 +284,39 @@ mod tests {
         assert_eq!(
             engine.evaluate(None, Some("example.com"), None, None),
             RuleAction::Block
+        );
+    }
+
+    #[test]
+    fn ip_rules_match_ipv4_and_ipv6_cidrs() {
+        let engine = RuleEngine::new(vec![
+            rule(
+                "r1",
+                RuleTarget::Ip("198.51.100.0/24".to_string()),
+                RuleAction::Block,
+            ),
+            rule(
+                "r2",
+                RuleTarget::Ip("2001:db8::/32".to_string()),
+                RuleAction::Block,
+            ),
+        ]);
+
+        assert_eq!(
+            engine.evaluate(None, None, Some("198.51.100.42"), None),
+            RuleAction::Block
+        );
+        assert_eq!(
+            engine.evaluate(None, None, Some("198.51.101.42"), None),
+            RuleAction::Ask
+        );
+        assert_eq!(
+            engine.evaluate(None, None, Some("2001:db8:abcd::1"), None),
+            RuleAction::Block
+        );
+        assert_eq!(
+            engine.evaluate(None, None, Some("2001:db9::1"), None),
+            RuleAction::Ask
         );
     }
 }

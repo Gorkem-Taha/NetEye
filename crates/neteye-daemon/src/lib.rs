@@ -1,4 +1,7 @@
-use neteye_core::{DeepNetworkInventory, LiveTrafficSnapshot, NetworkOverview};
+use neteye_core::{
+    DeepNetworkInventory, FirewallStateSnapshot, LiveTrafficSnapshot, NetworkOverview,
+};
+use neteye_platform::FirewallController;
 use serde::{Deserialize, Serialize};
 
 /// Runtime configuration for the NetEye background daemon.
@@ -50,6 +53,11 @@ pub fn collect_live_traffic() -> LiveTrafficSnapshot {
     neteye_platform::default_inspector().collect_live_traffic()
 }
 
+/// Loads persisted firewall policy state and returns its snapshot with atomic nftables plan.
+pub fn collect_firewall_plan() -> FirewallStateSnapshot {
+    FirewallController::with_default_storage().snapshot()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -94,5 +102,18 @@ mod tests {
         let config = DaemonConfig::default();
         assert!(!config.socket_path.is_empty());
         assert!(config.poll_interval_ms > 0);
+    }
+
+    #[test]
+    fn collect_firewall_plan_emits_atomic_nftables_preview() {
+        let plan = collect_firewall_plan();
+        assert!(plan.nftables_preview.contains("add table inet neteye"));
+        assert!(plan.nftables_preview.contains("table inet neteye {"));
+        assert!(!plan.capabilities.backend_name.is_empty());
+
+        let json = serde_json::to_string(&plan).expect("serialize FirewallStateSnapshot");
+        let parsed: FirewallStateSnapshot =
+            serde_json::from_str(&json).expect("deserialize FirewallStateSnapshot");
+        assert_eq!(parsed.nftables_preview, plan.nftables_preview);
     }
 }

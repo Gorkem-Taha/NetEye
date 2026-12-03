@@ -2,7 +2,7 @@
   "app": {
     "name": "NetEye",
     "subtitle": "Ağ İstihbaratı ve Güvenliği",
-    "phaseBadge": "Faz 1 · Trafik ve Envanter",
+    "phaseBadge": "Faz 2 · İnteraktif Güvenlik Duvarı",
     "previewMode": "Tarayıcı Önizlemesi",
     "offlineFirstNote": "Çevrimdışı-öncelikli telemetri · Tüm tanılama verileri yalnızca cihazınızda kalır",
     "lastUpdated": "Son güncelleme: {{time}}"
@@ -12,7 +12,8 @@
     "overview": "Genel Bakış",
     "traffic": "Canlı Trafik",
     "ports": "Açık Portlar",
-    "inventory": "Derin Ağ"
+    "inventory": "Derin Ağ",
+    "firewall": "Güvenlik Duvarı"
   },
   "actions": {
     "refresh": "Yenile",
@@ -74,7 +75,14 @@
       "exposed_listening_port": "Port tüm arayüzlere (0.0.0.0 / ::) bağlı ve ağdan erişilebilir durumda.",
       "local_only_port": "Port yalnızca yerel makineye (localhost) kapalı şekilde dinliyor.",
       "encrypted_known_service": "Tanınan standart bir servis portuna şifreli bağlantı.",
-      "local_network_peer": "Karşı uç yerel özel ağ üzerinde bulunuyor."
+      "local_network_peer": "Karşı uç yerel özel ağ üzerinde bulunuyor.",
+      "new_outbound": "Onaylanmamış bir uygulamadan ilk kez giden bağlantı isteği.",
+      "inbound_connection": "Uzak bir cihazdan gelen bağlantı girişimi.",
+      "threat_match": "Bağlantı yerel tehdit istihbaratı veritabanındaki zararlı bir imzayla eşleşti.",
+      "exfiltration_spike": "Giden yükleme hızı veri sızdırma eşiğinizi aştı.",
+      "binary_hash_changed": "Çalıştırılabilir dosyanın SHA-256 parmak izi son onaydan bu yana değişti.",
+      "arp_spoof": "Yinelenen MAC adresi anomalisi yerel ağda olası ARP sahteciliğine işaret ediyor.",
+      "insecure_wifi": "Bağlı kablosuz ağ zayıf veya şifresiz koruma kullanıyor."
     },
     "unknownReason": "Tanılama uyarısı: {{code}}"
   },
@@ -100,7 +108,7 @@
       "daemon": {
         "standalone": {
           "label": "Bağımsız Mod",
-          "description": "Yerel canlı trafik ve derin ağ izleme aktif (engelleme servisi Faz 2'de eklenecek)."
+          "description": "Yerel canlı trafik, envanter ve interaktif güvenlik duvarı kuralları aktif (çekirdek uygulaması için yetkili neteye-daemon isteğe bağlı)."
         },
         "connected": {
           "label": "Daemon Bağlı",
@@ -191,7 +199,16 @@
       "process": "Süreç ve Kimlik",
       "protocolState": "Protokol / Durum",
       "endpoints": "Yerel → Uzak Uç Nokta",
-      "reasons": "Risk Nedenleri ve Sinyaller"
+      "reasons": "Risk Nedenleri ve Sinyaller",
+      "actions": "Tek Tık İşlemler"
+    },
+    "quickActions": {
+      "cutApp": "Uygulamayı Kes",
+      "blockIp": "IP'yi Kes",
+      "allow": "İzin Ver",
+      "appBlocked": "Uygulama Engelli",
+      "appAllowed": "Uygulama İzinli",
+      "ipBlocked": "IP Engelli"
     },
     "promptTrigger": "Onay Tetikleyici",
     "encrypted": "Şifreli port",
@@ -223,7 +240,12 @@
       "portService": "Port ve Servis",
       "exposure": "Erişilebilirlik",
       "process": "Süreç",
-      "risk": "Risk ve Nedenler"
+      "risk": "Risk ve Nedenler",
+      "actions": "İşlemler"
+    },
+    "quickActions": {
+      "blockPort": "Portu Kes",
+      "portBlocked": "Port Engelli"
     },
     "empty": "Dinleyen TCP veya UDP soketi tespit edilmedi."
   },
@@ -292,8 +314,9 @@
     }
   },
   "shields": {
-    "title": "Gelecek NetEye Kalkanları (Faz 2–5)",
-    "subtitle": "Aynı Rust çekirdeği ve Yeşil / Sarı / Kırmızı risk motoruyla güçlenen yol haritası modülleri",
+    "title": "NetEye Güvenlik Kalkanları (Faz 2–5)",
+    "subtitle": "Aynı Rust çekirdeği ve Yeşil / Sarı / Kırmızı risk motoruyla güçlenen aktif ve yol haritası modülleri",
+    "statusActive": "Aktif",
     "statusPlanned": "Planlandı",
     "items": {
       "firewall": {
@@ -322,5 +345,167 @@
     "loading": "Canlı ağ telemetrisi toplanıyor…",
     "errorTitle": "Ağ özeti yüklenemedi",
     "errorFallback": "Sistem ağ durumu sorgulanırken beklenmeyen bir hata oluştu."
+  },
+  "killSwitch": {
+    "buttonInactive": "Kill-Switch",
+    "buttonActive": "Kill-Switch AKTİF",
+    "tooltip": "Acil Panik Kill-Switch — Loopback dışındaki tüm ağ trafiğini anında kes (Ctrl+Shift+K)",
+    "bannerTitle": "Acil Kill-Switch Aktif",
+    "bannerDescription": "Loopback dışındaki tüm gelen ve giden ağ trafiği engellendi. Yalnızca yerel makine (lo) erişilebilir.",
+    "restoreButton": "Ağı Geri Aç"
+  },
+  "prompt": {
+    "pendingButton": "{{count}} Onay Bekliyor",
+    "pendingButton_other": "{{count}} Onay Bekliyor",
+    "modalTitle": "Bu İşlemi Sen mi Yapıyorsun?",
+    "modalSubtitle": "NetEye doğrulanmamış veya yüksek riskli bir ağ hareketi yakaladı ve kararınızı bekliyor.",
+    "queueCounter": "Uyarı {{current}} / {{total}}",
+    "prevPrompt": "Önceki",
+    "nextPrompt": "Sonraki",
+    "decideLater": "Sonra Karar Ver",
+    "closeModal": "Güvenlik uyarısını kapat",
+    "processSection": "Süreç ve Dosya Kimliği",
+    "endpointSection": "Uzak Uç Nokta ve Trafik",
+    "reasonsSection": "Tespit Nedenleri",
+    "uploadRate": "Tahmini Yükleme Hızı",
+    "uploadRateValue": "{{kbps}} KB/sn",
+    "hashMismatchTitle": "Dosya SHA-256 Uyuşmazlığı Tespit Edildi",
+    "expectedHash": "Beklenen Güvenilen SHA-256",
+    "currentHash": "Gözlemlenen Güncel SHA-256",
+    "triggers": {
+      "new_outbound": "Yeni Giden Bağlantı",
+      "inbound_connection": "Gelen Erişim Girişimi",
+      "threat_match": "Tehdit İstihbaratı Eşleşmesi",
+      "exfiltration_spike": "Veri Sızdırma Artışı",
+      "binary_hash_changed": "Dosya Hash'i Değişti",
+      "arp_spoof": "ARP Sahteciliği Uyarısı",
+      "insecure_wifi": "Güvensiz Wi-Fi Uyarısı"
+    },
+    "decisions": {
+      "allow_once": "Tek Seferlik İzin Ver",
+      "allow_always": "Her Zaman İzin Ver & Hash'e Güven",
+      "block_always": "Ben Değilim — Her Zaman Engelle",
+      "block_and_kill": "Engelle ve Süreci Sonlandır",
+      "noPidHint": "Sonlandırılabilecek PID bilgisi yok"
+    }
+  },
+  "firewall": {
+    "title": "İnteraktif Güvenlik Duvarı & Veri Sızdırma Kalkanı",
+    "subtitle": "Uygulama, alan adı, IP ve port kurallarını yönetin, dosya hash'lerini doğrulayın ve atomik nftables planlarını denetleyin",
+    "interactiveMode": "İnteraktif Mod",
+    "interactiveModeHint": "Bilinmeyen veya şüpheli bağlantılarda sor",
+    "exfiltrationThreshold": "Veri Sızdırma Uyarı Eşiği",
+    "exfiltrationThresholdUnit": "KB/sn",
+    "saveSettings": "Eşiği Kaydet",
+    "savingSettings": "Kaydediliyor…",
+    "scanNow": "Şimdi Tara",
+    "scanningNow": "Taranıyor…",
+    "capabilities": {
+      "backend": "Altyapı: {{name}}",
+      "enforced": "Uygulanıyor",
+      "dry_run": "Önizleme (Dry-Run) · Yetki Gerekli",
+      "unsupported": "Desteklenmeyen Altyapı",
+      "elevationHintTitle": "Çekirdek Uygulama İpucu"
+    },
+    "pendingSection": {
+      "title": "Onay Bekleyen Güvenlik Uyarıları",
+      "subtitle": "Kalıcı ağ erişimi vermeden önce işaretlenen bağlantıları inceleyin ve karar verin",
+      "reviewButton": "İncele ve Karar Ver",
+      "killProcessButton": "PID {{pid}} Sonlandır"
+    },
+    "addRule": {
+      "title": "Güvenlik Duvarı Kuralı Ekle",
+      "subtitle": "Bir uygulama, alan adı, IP/CIDR veya port için açık engelleme, izin veya sorma kuralı oluşturun",
+      "targetType": "Hedef Türü",
+      "targetValue": "Hedef Değeri",
+      "action": "Eylem",
+      "note": "Not (İsteğe Bağlı)",
+      "notePlaceholder": "örn. Şüpheli telemetri bağlantısı",
+      "submitButton": "Kural Ekle",
+      "submitting": "Ekleniyor…",
+      "placeholders": {
+        "app": "örn. curl veya rogue-bin",
+        "domain": "örn. tracker.example.com",
+        "ip": "örn. 198.51.100.66 veya 198.51.100.0/24",
+        "port": "örn. 4444"
+      },
+      "validation": {
+        "emptyTarget": "Lütfen bir hedef değeri girin.",
+        "invalidPort": "Port 1 ile 65535 arasında bir tam sayı olmalıdır.",
+        "invalidTarget": "Hedef değeri boşluk içeremez."
+      }
+    },
+    "targetTypes": {
+      "app": "Uygulama",
+      "domain": "Alan Adı",
+      "ip": "IP / CIDR",
+      "port": "Port"
+    },
+    "actions": {
+      "block": "Engelle",
+      "allow": "İzin Ver",
+      "ask": "Sor"
+    },
+    "rulesTable": {
+      "title": "Yönetilen Güvenlik Duvarı Kuralları",
+      "subtitle": "Canlı trafiğe ve nftables çıktısına uygulanan sıralı koruma politikaları",
+      "empty": "Henüz güvenlik duvarı kuralı eklenmedi. Yukarıdaki formu veya Canlı Trafik tek tık düğmelerini kullanın.",
+      "columns": {
+        "type": "Tür",
+        "target": "Hedef",
+        "action": "Eylem",
+        "status": "Durum",
+        "note": "Not",
+        "manage": "Sil"
+      },
+      "enabled": "Aktif",
+      "disabled": "Duraklatıldı",
+      "toggleLabel": "{{target}} kuralını değiştir",
+      "deleteLabel": "{{target}} kuralını sil"
+    },
+    "integrity": {
+      "title": "Süreç Bütünlük Kaydı (SHA-256)",
+      "subtitle": "Beklenmeyen dosya değişikliklerine karşı izlenen onaylı parmak izleri",
+      "empty": "Henüz güvenilen süreç hash kaydı yok. Bir uyarıyı \"Her Zaman İzin Ver & Hash'e Güven\" ile onayladığınızda burada listelenir.",
+      "columns": {
+        "process": "Süreç",
+        "path": "Dosya Yolu",
+        "sha256": "Güvenilen SHA-256",
+        "approvedAt": "Onay Zamanı",
+        "manage": "Güven"
+      },
+      "revokeTrust": "Güveni Kaldır"
+    },
+    "nftables": {
+      "title": "Atomik nftables Kural Planı Önizlemesi",
+      "subtitle": "Aktif kurallarınızdan ve Kill-Switch durumundan üretilen tam çekirdek kural setini denetleyin",
+      "showPlan": "Kural Planını Göster",
+      "hidePlan": "Kural Planını Gizle",
+      "lastSynced": "Son eşitleme: {{time}}"
+    },
+    "events": {
+      "title": "Güvenlik Olay Günlüğü",
+      "subtitle": "Engellemeler, onay kararları, süreç sonlandırmaları ve Kill-Switch geçişlerinin kronolojik kaydı",
+      "empty": "Henüz güvenlik olayı kaydedilmedi.",
+      "kinds": {
+        "rule_added": "Kural Eklendi",
+        "rule_removed": "Kural Silindi",
+        "rule_toggled": "Kural Değiştirildi",
+        "prompt_allowed_once": "Tek Seferlik İzin",
+        "prompt_allowed_always": "Güvenildi ve İzin Verildi",
+        "prompt_blocked": "Uyarı Engellendi",
+        "process_terminated": "Süreç Sonlandırıldı",
+        "kill_switch_enabled": "Kill-Switch Açıldı",
+        "kill_switch_disabled": "Kill-Switch Kapatıldı",
+        "hash_mismatch_detected": "Hash Uyuşmazlığı",
+        "exfiltration_detected": "Veri Sızdırma Artışı",
+        "arp_spoof_alert": "ARP Sahteciliği",
+        "insecure_wifi_alert": "Güvensiz Wi-Fi"
+      }
+    }
+  },
+  "toast": {
+    "dismiss": "Bildirimi kapat",
+    "processKilled": "Süreç sonlandırıldı"
   }
 }

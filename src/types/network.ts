@@ -24,7 +24,14 @@ export type StandardRiskReason =
   | "exposed_listening_port"
   | "local_only_port"
   | "encrypted_known_service"
-  | "local_network_peer";
+  | "local_network_peer"
+  | "new_outbound"
+  | "inbound_connection"
+  | "threat_match"
+  | "exfiltration_spike"
+  | "binary_hash_changed"
+  | "arp_spoof"
+  | "insecure_wifi";
 
 export interface NetworkInterfaceSummary {
   name: string;
@@ -189,4 +196,113 @@ export interface NetworkDiagnostics {
   externalIpError: string | null;
   dnsServersObserved: string[];
   ranAtUnixMs: number;
+}
+
+export type RuleAction = "allow" | "block" | "ask";
+export type RuleTargetType = "app" | "domain" | "ip" | "port";
+
+export interface ManagedFirewallRule {
+  id: string;
+  targetType: RuleTargetType;
+  targetValue: string;
+  action: RuleAction;
+  enabled: boolean;
+  note: string | null;
+  createdAtUnixMs: number;
+}
+
+export interface ProcessIntegrityRecord {
+  processName: string;
+  executablePath: string;
+  trustedSha256: string;
+  approvedAtUnixMs: number;
+}
+
+export type PromptTrigger =
+  | "new_outbound"
+  | "inbound_connection"
+  | "threat_match"
+  | "exfiltration_spike"
+  | "binary_hash_changed"
+  | "arp_spoof"
+  | "insecure_wifi";
+
+export interface PendingPrompt {
+  id: string;
+  trigger: PromptTrigger;
+  riskLevel: RiskLevel;
+  processName: string | null;
+  pid: number | null;
+  processPath: string | null;
+  processSha256: string | null;
+  expectedSha256: string | null;
+  remoteAddress: string;
+  remotePort: number;
+  remoteHost: string | null;
+  direction: TrafficDirection;
+  protocol: TransportProtocol;
+  estimatedUploadKbps: number | null;
+  reasons: string[];
+  createdAtUnixMs: number;
+}
+
+export type PromptDecision =
+  | "allow_once"
+  | "allow_always"
+  | "block_always"
+  | "block_and_kill";
+
+export type SecurityEventKind =
+  | "rule_added"
+  | "rule_removed"
+  | "rule_toggled"
+  | "prompt_allowed_once"
+  | "prompt_allowed_always"
+  | "prompt_blocked"
+  | "process_terminated"
+  | "kill_switch_enabled"
+  | "kill_switch_disabled"
+  | "hash_mismatch_detected"
+  | "exfiltration_detected"
+  | "arp_spoof_alert"
+  | "insecure_wifi_alert";
+
+export interface SecurityEvent {
+  id: string;
+  kind: SecurityEventKind;
+  severity: RiskLevel;
+  summary: string;
+  detail: string | null;
+  timestampUnixMs: number;
+}
+
+export type FirewallEnforcementMode = "enforced" | "dry_run" | "unsupported";
+
+export interface FirewallCapabilities {
+  backendName: string;
+  hasPrivilege: boolean;
+  backendToolAvailable: boolean;
+  enforcementMode: FirewallEnforcementMode;
+  elevationHint: string;
+}
+
+export interface FirewallStateSnapshot {
+  killSwitchActive: boolean;
+  interactiveModeEnabled: boolean;
+  exfiltrationThresholdKbps: number;
+  rules: ManagedFirewallRule[];
+  trustedProcesses: ProcessIntegrityRecord[];
+  pendingPrompts: PendingPrompt[];
+  recentEvents: SecurityEvent[];
+  capabilities: FirewallCapabilities;
+  nftablesPreview: string;
+  lastSyncedAtUnixMs: number | null;
+}
+
+export interface QuickActionResult {
+  success: boolean;
+  message: string;
+  enforcementMode: FirewallEnforcementMode;
+  processKilled: boolean;
+  state: FirewallStateSnapshot;
 }

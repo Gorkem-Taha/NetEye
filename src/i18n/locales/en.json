@@ -2,7 +2,7 @@
   "app": {
     "name": "NetEye",
     "subtitle": "Network Intelligence & Security",
-    "phaseBadge": "Phase 1 · Traffic & Inventory",
+    "phaseBadge": "Phase 2 · Interactive Firewall",
     "previewMode": "Browser Preview",
     "offlineFirstNote": "Offline-first telemetry · All diagnostics stay strictly on your device",
     "lastUpdated": "Last updated: {{time}}"
@@ -12,7 +12,8 @@
     "overview": "Overview",
     "traffic": "Live Traffic",
     "ports": "Listening Ports",
-    "inventory": "Deep Inventory"
+    "inventory": "Deep Inventory",
+    "firewall": "Firewall"
   },
   "actions": {
     "refresh": "Refresh",
@@ -74,7 +75,14 @@
       "exposed_listening_port": "Port is bound to all interfaces (0.0.0.0 / ::) and reachable from the network.",
       "local_only_port": "Port is restricted to localhost loopback only.",
       "encrypted_known_service": "Encrypted connection to a recognized standard service port.",
-      "local_network_peer": "Peer resides on the local private network."
+      "local_network_peer": "Peer resides on the local private network.",
+      "new_outbound": "First-time outbound connection from an unapproved application.",
+      "inbound_connection": "Incoming connection attempt from a remote host.",
+      "threat_match": "Connection matched a malicious signature in the local threat intelligence database.",
+      "exfiltration_spike": "Outbound upload throughput exceeded your data exfiltration threshold.",
+      "binary_hash_changed": "Executable SHA-256 fingerprint changed since it was last trusted.",
+      "arp_spoof": "Duplicate MAC address anomaly indicates potential ARP spoofing on the local network.",
+      "insecure_wifi": "Connected wireless network uses weak or open encryption."
     },
     "unknownReason": "Diagnostic flag: {{code}}"
   },
@@ -100,7 +108,7 @@
       "daemon": {
         "standalone": {
           "label": "Standalone",
-          "description": "Local live traffic & inventory telemetry active (enforcement daemon arrives in Phase 2)."
+          "description": "Local live traffic, inventory & interactive firewall rules active (elevated neteye-daemon optional for kernel enforcement)."
         },
         "connected": {
           "label": "Daemon Connected",
@@ -191,7 +199,16 @@
       "process": "Process & Identity",
       "protocolState": "Protocol / State",
       "endpoints": "Local → Remote Endpoint",
-      "reasons": "Risk Reasons & Signals"
+      "reasons": "Risk Reasons & Signals",
+      "actions": "One-Click Actions"
+    },
+    "quickActions": {
+      "cutApp": "Cut App",
+      "blockIp": "Block IP",
+      "allow": "Allow",
+      "appBlocked": "App Blocked",
+      "appAllowed": "App Allowed",
+      "ipBlocked": "IP Blocked"
     },
     "promptTrigger": "Prompt Trigger",
     "encrypted": "Encrypted port",
@@ -223,7 +240,12 @@
       "portService": "Port & Service",
       "exposure": "Exposure",
       "process": "Process",
-      "risk": "Risk & Reasons"
+      "risk": "Risk & Reasons",
+      "actions": "Actions"
+    },
+    "quickActions": {
+      "blockPort": "Block Port",
+      "portBlocked": "Port Blocked"
     },
     "empty": "No listening TCP or UDP sockets detected."
   },
@@ -292,8 +314,9 @@
     }
   },
   "shields": {
-    "title": "Upcoming NetEye Shields (Phases 2–5)",
-    "subtitle": "Roadmap modules powered by the same Rust core and Green / Yellow / Red risk engine",
+    "title": "NetEye Security Shields (Phases 2–5)",
+    "subtitle": "Active and roadmap modules powered by the same Rust core and Green / Yellow / Red risk engine",
+    "statusActive": "Active",
     "statusPlanned": "Planned",
     "items": {
       "firewall": {
@@ -322,5 +345,167 @@
     "loading": "Collecting live network telemetry…",
     "errorTitle": "Unable to load network overview",
     "errorFallback": "An unexpected error occurred while querying the system network state."
+  },
+  "killSwitch": {
+    "buttonInactive": "Kill-Switch",
+    "buttonActive": "Kill-Switch ACTIVE",
+    "tooltip": "Emergency Panic Kill-Switch — Cut all non-loopback network traffic (Ctrl+Shift+K)",
+    "bannerTitle": "Emergency Kill-Switch Active",
+    "bannerDescription": "All non-loopback inbound and outbound network traffic is blocked. Only localhost (lo) remains reachable.",
+    "restoreButton": "Restore Network"
+  },
+  "prompt": {
+    "pendingButton": "{{count}} Prompt Pending",
+    "pendingButton_other": "{{count}} Prompts Pending",
+    "modalTitle": "Was This Action Initiated By You?",
+    "modalSubtitle": "NetEye flagged an unverified or high-risk network action and awaits your decision.",
+    "queueCounter": "Alert {{current}} / {{total}}",
+    "prevPrompt": "Previous",
+    "nextPrompt": "Next",
+    "decideLater": "Decide Later",
+    "closeModal": "Close security prompt",
+    "processSection": "Process & Binary Identity",
+    "endpointSection": "Remote Endpoint & Traffic",
+    "reasonsSection": "Detection Reasons",
+    "uploadRate": "Estimated Upload Rate",
+    "uploadRateValue": "{{kbps}} KB/s",
+    "hashMismatchTitle": "Binary SHA-256 Mismatch Detected",
+    "expectedHash": "Expected Trusted SHA-256",
+    "currentHash": "Observed Current SHA-256",
+    "triggers": {
+      "new_outbound": "New Outbound Connection",
+      "inbound_connection": "Inbound Access Attempt",
+      "threat_match": "Threat Intelligence Match",
+      "exfiltration_spike": "Data Exfiltration Spike",
+      "binary_hash_changed": "Binary Hash Changed",
+      "arp_spoof": "ARP Spoofing Alert",
+      "insecure_wifi": "Insecure Wi-Fi Alert"
+    },
+    "decisions": {
+      "allow_once": "Allow Once",
+      "allow_always": "Allow Always & Trust Hash",
+      "block_always": "Not Me — Block Always",
+      "block_and_kill": "Block & Kill Process",
+      "noPidHint": "Process PID unavailable"
+    }
+  },
+  "firewall": {
+    "title": "Interactive Firewall & Exfiltration Shield",
+    "subtitle": "Manage app, domain, IP, and port rules, verify binary hashes, and audit atomic nftables plans",
+    "interactiveMode": "Interactive Mode",
+    "interactiveModeHint": "Ask on unknown or suspicious connections",
+    "exfiltrationThreshold": "Exfiltration Alert Threshold",
+    "exfiltrationThresholdUnit": "KB/s",
+    "saveSettings": "Save Threshold",
+    "savingSettings": "Saving…",
+    "scanNow": "Scan Now",
+    "scanningNow": "Scanning…",
+    "capabilities": {
+      "backend": "Backend: {{name}}",
+      "enforced": "Enforced",
+      "dry_run": "Dry-Run · Elevation Needed",
+      "unsupported": "Unsupported Backend",
+      "elevationHintTitle": "Kernel Enforcement Hint"
+    },
+    "pendingSection": {
+      "title": "Pending Interactive Security Prompts",
+      "subtitle": "Review and decide on flagged connections before granting permanent network access",
+      "reviewButton": "Inspect & Decide",
+      "killProcessButton": "Kill PID {{pid}}"
+    },
+    "addRule": {
+      "title": "Add Firewall Rule",
+      "subtitle": "Create an explicit block, allow, or ask policy for an application, domain, IP/CIDR, or port",
+      "targetType": "Target Type",
+      "targetValue": "Target Value",
+      "action": "Action",
+      "note": "Note (Optional)",
+      "notePlaceholder": "e.g., Suspicious telemetry beacon",
+      "submitButton": "Add Rule",
+      "submitting": "Adding…",
+      "placeholders": {
+        "app": "e.g., curl or rogue-bin",
+        "domain": "e.g., tracker.example.com",
+        "ip": "e.g., 198.51.100.66 or 198.51.100.0/24",
+        "port": "e.g., 4444"
+      },
+      "validation": {
+        "emptyTarget": "Please enter a target value.",
+        "invalidPort": "Port must be a whole number between 1 and 65535.",
+        "invalidTarget": "Target value cannot contain whitespace."
+      }
+    },
+    "targetTypes": {
+      "app": "App",
+      "domain": "Domain",
+      "ip": "IP / CIDR",
+      "port": "Port"
+    },
+    "actions": {
+      "block": "Block",
+      "allow": "Allow",
+      "ask": "Ask"
+    },
+    "rulesTable": {
+      "title": "Managed Firewall Rules",
+      "subtitle": "Ordered enforcement policies applied to live traffic and nftables output",
+      "empty": "No firewall rules configured yet. Use the form above or one-click actions in Live Traffic.",
+      "columns": {
+        "type": "Type",
+        "target": "Target",
+        "action": "Action",
+        "status": "Enabled",
+        "note": "Note",
+        "manage": "Remove"
+      },
+      "enabled": "Active",
+      "disabled": "Paused",
+      "toggleLabel": "Toggle rule for {{target}}",
+      "deleteLabel": "Delete rule for {{target}}"
+    },
+    "integrity": {
+      "title": "Process Integrity Registry (SHA-256)",
+      "subtitle": "Approved executable fingerprints monitored for unexpected binary tampering",
+      "empty": "No trusted process hashes stored yet. Approving a prompt with \"Allow Always & Trust Hash\" registers it here.",
+      "columns": {
+        "process": "Process",
+        "path": "Executable Path",
+        "sha256": "Trusted SHA-256",
+        "approvedAt": "Approved",
+        "manage": "Trust"
+      },
+      "revokeTrust": "Revoke Trust"
+    },
+    "nftables": {
+      "title": "Atomic nftables Rule Plan Preview",
+      "subtitle": "Inspect the exact kernel ruleset generated from your active policies and Kill-Switch state",
+      "showPlan": "Show Rule Plan",
+      "hidePlan": "Hide Rule Plan",
+      "lastSynced": "Last synced: {{time}}"
+    },
+    "events": {
+      "title": "Security Event Log",
+      "subtitle": "Chronological audit trail of blocks, prompt decisions, process kills, and Kill-Switch toggles",
+      "empty": "No security events recorded yet.",
+      "kinds": {
+        "rule_added": "Rule Added",
+        "rule_removed": "Rule Removed",
+        "rule_toggled": "Rule Toggled",
+        "prompt_allowed_once": "Allowed Once",
+        "prompt_allowed_always": "Trusted & Allowed",
+        "prompt_blocked": "Prompt Blocked",
+        "process_terminated": "Process Killed",
+        "kill_switch_enabled": "Kill-Switch Enabled",
+        "kill_switch_disabled": "Kill-Switch Disabled",
+        "hash_mismatch_detected": "Hash Mismatch",
+        "exfiltration_detected": "Exfiltration Spike",
+        "arp_spoof_alert": "ARP Spoof Alert",
+        "insecure_wifi_alert": "Insecure Wi-Fi"
+      }
+    }
+  },
+  "toast": {
+    "dismiss": "Dismiss notification",
+    "processKilled": "Process terminated"
   }
 }

@@ -2,39 +2,70 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertOctagon,
+  BellRing,
+  CheckCircle2,
   Eye,
+  Flame,
   LayoutDashboard,
   Network,
+  Power,
   Radar,
   RefreshCw,
   Server,
   Shield,
+  ShieldAlert,
   Wifi,
   WifiOff,
+  X,
 } from "lucide-react";
 import { DeepInventoryTab } from "./components/DeepInventoryTab";
+import { FirewallTab } from "./components/FirewallTab";
 import { ListeningPortsTab } from "./components/ListeningPortsTab";
 import { LiveTrafficTab } from "./components/LiveTrafficTab";
 import { OverviewTab } from "./components/OverviewTab";
 import { RiskIcon } from "./components/RiskIcons";
+import { SecurityPromptModal } from "./components/SecurityPromptModal";
 import { setAppLanguage, type SupportedLanguage } from "./i18n";
 import {
+  addFirewallRule,
   fetchDeepNetworkInventory,
+  fetchFirewallState,
   fetchLiveTrafficSnapshot,
   fetchNetworkOverview,
   isTauriRuntime,
+  removeFirewallRule,
+  removeTrustedProcess,
+  resolveSecurityPrompt,
   runNetworkDiagnostics,
+  scanAndEvaluatePrompts,
+  setFirewallSettings,
+  setKillSwitch,
+  terminateFlaggedProcess,
+  toggleFirewallRule,
 } from "./services/network";
 import type {
   DeepNetworkInventory,
+  FirewallEnforcementMode,
+  FirewallStateSnapshot,
   LiveTrafficSnapshot,
   NetworkDiagnostics,
   NetworkOverview,
+  PromptDecision,
+  QuickActionResult,
+  RuleAction,
+  RuleTargetType,
 } from "./types/network";
 import { formatTimestamp } from "./utils/format";
 import { RISK_STYLES } from "./utils/risk";
 
-type ActiveTab = "overview" | "traffic" | "ports" | "inventory";
+type ActiveTab = "overview" | "traffic" | "ports" | "inventory" | "firewall";
+
+interface ActionToast {
+  message: string;
+  enforcementMode: FirewallEnforcementMode;
+  success: boolean;
+  processKilled: boolean;
+}
 
 export function App() {
   const { t, i18n } = useTranslation();
@@ -42,9 +73,17 @@ export function App() {
   const [overview, setOverview] = useState<NetworkOverview | null>(null);
   const [inventory, setInventory] = useState<DeepNetworkInventory | null>(null);
   const [traffic, setTraffic] = useState<LiveTrafficSnapshot | null>(null);
+  const [firewall, setFirewall] = useState<FirewallStateSnapshot | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Phase 2 interactive firewall state
+  const [firewallBusy, setFirewallBusy] = useState<boolean>(false);
+  const [firewallScanning, setFirewallScanning] = useState<boolean>(false);
+  const [promptModalOpen, setPromptModalOpen] = useState<boolean>(false);
+  const [activePromptIndex, setActivePromptIndex] = useState<number>(0);
+  const [actionToast, setActionToast] = useState<ActionToast | null>(null);
 
   // Live traffic auto-refresh (2s polling while on traffic tab)
   const [autoRefreshTraffic, setAutoRefreshTraffic] = useState<boolean>(true);
@@ -64,12 +103,37 @@ export function App() {
   const locale = currentLang === "tr" ? "tr-TR" : "en-US";
   const inTauri = isTauriRuntime();
 
+  const applyQuickActionResult = useCallback((result: QuickActionResult) => {
+    setFirewall(result.state);
+    setActionToast({
+      message: result.message,
+      enforcementMode: result.enforcementMode,
+      success: result.success,
+      processKilled: result.processKilled,
+    });
+    if (result.state.pendingPrompts.length === 0) {
+      setPromptModalOpen(false);
+    }
+  }, []);
+
+  // Auto-dismiss action feedback toast after 6 seconds
+  useEffect(() => {
+    if (!actionToast) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setActionToast(null);
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [actionToast]);
+
   const loadAllTelemetry = useCallback(async () => {
-    const [overviewResult, inventoryResult, trafficResult] =
+    const [overviewResult, inventoryResult, trafficResult, firewallResult] =
       await Promise.allSettled([
         fetchNetworkOverview(),
         fetchDeepNetworkInventory(),
         fetchLiveTrafficSnapshot(),
+        fetchFirewallState(),
       ]);
 
     if (overviewResult.status === "fulfilled") {
@@ -88,6 +152,10 @@ export function App() {
     if (trafficResult.status === "fulfilled") {
       setTraffic(trafficResult.value);
     }
+
+    if (firewallResult.status === "fulfilled") {
+      setFirewall(firewallResult.value);
+    }
   }, []);
 
   useEffect(() => {
@@ -95,11 +163,12 @@ export function App() {
 
     const runInitialLoad = async () => {
       try {
-        const [overviewResult, inventoryResult, trafficResult] =
+        const [overviewResult, inventoryResult, trafficResult, firewallResult] =
           await Promise.allSettled([
             fetchNetworkOverview(),
             fetchDeepNetworkInventory(),
             fetchLiveTrafficSnapshot(),
+            fetchFirewallState(),
           ]);
 
         if (!active) return;
@@ -120,6 +189,10 @@ export function App() {
 
         if (trafficResult.status === "fulfilled") {
           setTraffic(trafficResult.value);
+        }
+
+        if (firewallResult.status === "fulfilled") {
+          setFirewall(firewallResult.value);
         }
       } finally {
         if (active) {
@@ -168,6 +241,200 @@ export function App() {
     };
   }, [activeTab, autoRefreshTraffic, overview]);
 
+  const killSwitchActive = firewall?.killSwitchActive ?? false;
+
+  const handleToggleKillSwitch = useCallback(
+    async (nextActive?: boolean) => {
+      if (firewallBusy) return;
+      const targetState =
+        typeof nextActive === "boolean" ? nextActive : !killSwitchActive;
+      setFirewallBusy(true);
+      try {
+        const result = await setKillSwitch(targetState);
+        applyQuickActionResult(result);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        setActionToast({
+          message,
+          enforcementMode:
+            firewall?.capabilities.enforcementMode ?? "dry_run",
+          success: false,
+          processKilled: false,
+        });
+      } finally {
+        setFirewallBusy(false);
+      }
+    },
+    [applyQuickActionResult, firewall, firewallBusy, killSwitchActive],
+  );
+
+  // Global keyboard shortcut: Ctrl+Shift+K toggles Emergency Kill-Switch
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.ctrlKey &&
+        event.shiftKey &&
+        !event.altKey &&
+        event.key.toLowerCase() === "k"
+      ) {
+        event.preventDefault();
+        void handleToggleKillSwitch();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [handleToggleKillSwitch]);
+
+  const handleAddFirewallRule = useCallback(
+    async (
+      targetType: RuleTargetType,
+      targetValue: string,
+      action: RuleAction,
+      note: string | null = null,
+    ) => {
+      setFirewallBusy(true);
+      try {
+        const result = await addFirewallRule(
+          targetType,
+          targetValue,
+          action,
+          note,
+        );
+        applyQuickActionResult(result);
+      } finally {
+        setFirewallBusy(false);
+      }
+    },
+    [applyQuickActionResult],
+  );
+
+  const handleQuickRule = useCallback(
+    (
+      targetType: RuleTargetType,
+      targetValue: string,
+      action: RuleAction,
+      note: string | null = null,
+    ) => {
+      void handleAddFirewallRule(targetType, targetValue, action, note).catch(
+        (err: unknown) => {
+          const message = err instanceof Error ? err.message : String(err);
+          setActionToast({
+            message,
+            enforcementMode:
+              firewall?.capabilities.enforcementMode ?? "dry_run",
+            success: false,
+            processKilled: false,
+          });
+        },
+      );
+    },
+    [firewall, handleAddFirewallRule],
+  );
+
+  const handleToggleFirewallRule = useCallback(
+    async (ruleId: string, enabled: boolean) => {
+      setFirewallBusy(true);
+      try {
+        const result = await toggleFirewallRule(ruleId, enabled);
+        applyQuickActionResult(result);
+      } finally {
+        setFirewallBusy(false);
+      }
+    },
+    [applyQuickActionResult],
+  );
+
+  const handleRemoveFirewallRule = useCallback(
+    async (ruleId: string) => {
+      setFirewallBusy(true);
+      try {
+        const result = await removeFirewallRule(ruleId);
+        applyQuickActionResult(result);
+      } finally {
+        setFirewallBusy(false);
+      }
+    },
+    [applyQuickActionResult],
+  );
+
+  const handleUpdateFirewallSettings = useCallback(
+    async (
+      interactiveModeEnabled: boolean,
+      exfiltrationThresholdKbps: number,
+    ) => {
+      setFirewallBusy(true);
+      try {
+        const nextState = await setFirewallSettings(
+          interactiveModeEnabled,
+          exfiltrationThresholdKbps,
+        );
+        setFirewall(nextState);
+      } finally {
+        setFirewallBusy(false);
+      }
+    },
+    [],
+  );
+
+  const handleScanPrompts = useCallback(async () => {
+    setFirewallScanning(true);
+    try {
+      const nextState = await scanAndEvaluatePrompts();
+      setFirewall(nextState);
+    } finally {
+      setFirewallScanning(false);
+    }
+  }, []);
+
+  const handleRemoveTrustedProcess = useCallback(
+    async (processName: string) => {
+      setFirewallBusy(true);
+      try {
+        const nextState = await removeTrustedProcess(processName);
+        setFirewall(nextState);
+      } finally {
+        setFirewallBusy(false);
+      }
+    },
+    [],
+  );
+
+  const handleResolvePrompt = useCallback(
+    async (promptId: string, decision: PromptDecision) => {
+      setFirewallBusy(true);
+      try {
+        const result = await resolveSecurityPrompt(promptId, decision);
+        applyQuickActionResult(result);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        setActionToast({
+          message,
+          enforcementMode:
+            firewall?.capabilities.enforcementMode ?? "dry_run",
+          success: false,
+          processKilled: false,
+        });
+      } finally {
+        setFirewallBusy(false);
+      }
+    },
+    [applyQuickActionResult, firewall],
+  );
+
+  const handleTerminateProcess = useCallback(
+    async (pid: number, processName: string) => {
+      setFirewallBusy(true);
+      try {
+        const result = await terminateFlaggedProcess(pid, processName);
+        applyQuickActionResult(result);
+      } finally {
+        setFirewallBusy(false);
+      }
+    },
+    [applyQuickActionResult],
+  );
+
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     setError(null);
@@ -198,6 +465,10 @@ export function App() {
   }, [includeExternalIp]);
 
   const riskStyle = overview ? RISK_STYLES[overview.overallRisk] : RISK_STYLES.safe;
+  const pendingPrompts = firewall?.pendingPrompts ?? [];
+  const activeBlockRulesCount = firewall
+    ? firewall.rules.filter((r) => r.enabled && r.action === "block").length
+    : null;
 
   const tabs: {
     id: ActiveTab;
@@ -246,19 +517,32 @@ export function App() {
         : null,
       alertDot: inventory?.arpSpoofSuspected ? "danger" : null,
     },
+    {
+      id: "firewall",
+      label: t("tabs.firewall"),
+      icon: Flame,
+      count: activeBlockRulesCount,
+      alertDot:
+        pendingPrompts.length > 0 || killSwitchActive ? "danger" : null,
+    },
   ];
 
   const lastUpdatedMs = Math.max(
     overview?.collectedAtUnixMs ?? 0,
     traffic?.collectedAtUnixMs ?? 0,
     inventory?.collectedAtUnixMs ?? 0,
+    firewall?.lastSyncedAtUnixMs ?? 0,
   );
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       {/* Subtle top glow */}
       <div
-        className="pointer-events-none fixed inset-x-0 top-0 h-64 bg-gradient-to-b from-cyan-500/10 via-slate-950/0 to-transparent"
+        className={`pointer-events-none fixed inset-x-0 top-0 h-64 bg-gradient-to-b ${
+          killSwitchActive
+            ? "from-rose-600/20 via-slate-950/0 to-transparent"
+            : "from-cyan-500/10 via-slate-950/0 to-transparent"
+        }`}
         aria-hidden="true"
       />
 
@@ -295,6 +579,52 @@ export function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {/* Pending Security Prompts Alert Badge Button */}
+            {pendingPrompts.length > 0 && (
+              <button
+                type="button"
+                data-testid="pending-prompts-button"
+                onClick={() => {
+                  setActivePromptIndex(0);
+                  setPromptModalOpen(true);
+                }}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-amber-500/55 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-200 shadow-[0_0_22px_-6px_rgba(245,158,11,0.85)] transition hover:bg-amber-500/25"
+              >
+                <BellRing
+                  className="h-3.5 w-3.5 animate-pulse text-amber-300"
+                  aria-hidden="true"
+                />
+                <span>
+                  {t("prompt.pendingButton", { count: pendingPrompts.length })}
+                </span>
+              </button>
+            )}
+
+            {/* Emergency Kill-Switch (Panic Button) */}
+            <button
+              type="button"
+              data-testid="kill-switch-button"
+              aria-pressed={killSwitchActive}
+              title={t("killSwitch.tooltip")}
+              disabled={firewallBusy}
+              onClick={() => void handleToggleKillSwitch()}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                killSwitchActive
+                  ? "border-rose-400 bg-rose-600 text-white shadow-[0_0_24px_-4px_rgba(244,63,94,0.95)] hover:bg-rose-500"
+                  : "border-rose-500/45 bg-rose-950/50 text-rose-200 hover:border-rose-400/70 hover:bg-rose-900/55"
+              }`}
+            >
+              <Power
+                className={`h-3.5 w-3.5 ${killSwitchActive ? "animate-pulse" : ""}`}
+                aria-hidden="true"
+              />
+              <span>
+                {killSwitchActive
+                  ? t("killSwitch.buttonActive")
+                  : t("killSwitch.buttonInactive")}
+              </span>
+            </button>
+
             {overview && (
               <>
                 {/* Online / Offline badge */}
@@ -381,6 +711,92 @@ export function App() {
             </div>
           </div>
         </header>
+
+        {/* Full-Width Emergency Kill-Switch Active Banner */}
+        {killSwitchActive && (
+          <section
+            role="alert"
+            data-testid="kill-switch-banner"
+            className="flex flex-col items-start justify-between gap-3 rounded-2xl border-2 border-rose-500/75 bg-rose-950/75 px-5 py-4 shadow-[0_0_32px_-8px_rgba(244,63,94,0.75)] sm:flex-row sm:items-center"
+          >
+            <div className="flex items-start gap-3">
+              <div className="mt-0.5 rounded-lg border border-rose-400/50 bg-rose-500/25 p-2 text-rose-200">
+                <ShieldAlert
+                  className="h-5 w-5 animate-pulse"
+                  aria-hidden="true"
+                />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold uppercase tracking-wide text-rose-100 sm:text-base">
+                  {t("killSwitch.bannerTitle")}
+                </h2>
+                <p className="mt-0.5 text-xs text-rose-200/90">
+                  {t("killSwitch.bannerDescription")}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={firewallBusy}
+              data-testid="restore-network-button"
+              onClick={() => void handleToggleKillSwitch(false)}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-rose-300/60 bg-rose-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Power className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("killSwitch.restoreButton")}
+            </button>
+          </section>
+        )}
+
+        {/* Action Feedback Toast / Banner */}
+        {actionToast && (
+          <div
+            role="status"
+            data-testid="action-feedback-toast"
+            className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs ${
+              actionToast.success
+                ? "border-cyan-500/40 bg-slate-900/95 text-slate-100"
+                : "border-rose-500/50 bg-rose-950/60 text-rose-100"
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              {actionToast.success ? (
+                <CheckCircle2
+                  className="h-4 w-4 shrink-0 text-emerald-400"
+                  aria-hidden="true"
+                />
+              ) : (
+                <AlertOctagon
+                  className="h-4 w-4 shrink-0 text-rose-400"
+                  aria-hidden="true"
+                />
+              )}
+              <span className="font-medium">{actionToast.message}</span>
+              <span
+                className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                  actionToast.enforcementMode === "enforced"
+                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+                    : "border-amber-500/40 bg-amber-500/15 text-amber-200"
+                }`}
+              >
+                {t(`firewall.capabilities.${actionToast.enforcementMode}`)}
+              </span>
+              {actionToast.processKilled && (
+                <span className="rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-rose-200">
+                  {t("toast.processKilled")}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setActionToast(null)}
+              aria-label={t("toast.dismiss")}
+              className="cursor-pointer rounded-md p-1 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
 
         {/* Tab Navigation Bar */}
         {overview && (
@@ -506,20 +922,48 @@ export function App() {
             {activeTab === "traffic" && (
               <LiveTrafficTab
                 snapshot={traffic}
+                rules={firewall?.rules ?? []}
                 autoRefresh={autoRefreshTraffic}
+                actionBusy={firewallBusy}
                 locale={locale}
                 onToggleAutoRefresh={() =>
                   setAutoRefreshTraffic((prev) => !prev)
                 }
+                onQuickRule={handleQuickRule}
               />
             )}
 
             {activeTab === "ports" && (
-              <ListeningPortsTab ports={traffic?.listeningPorts ?? []} />
+              <ListeningPortsTab
+                ports={traffic?.listeningPorts ?? []}
+                rules={firewall?.rules ?? []}
+                actionBusy={firewallBusy}
+                onQuickRule={handleQuickRule}
+              />
             )}
 
             {activeTab === "inventory" && (
               <DeepInventoryTab inventory={inventory} locale={locale} />
+            )}
+
+            {activeTab === "firewall" && (
+              <FirewallTab
+                firewall={firewall}
+                busy={firewallBusy}
+                scanning={firewallScanning}
+                locale={locale}
+                onAddRule={handleAddFirewallRule}
+                onToggleRule={handleToggleFirewallRule}
+                onRemoveRule={handleRemoveFirewallRule}
+                onUpdateSettings={handleUpdateFirewallSettings}
+                onScanPrompts={handleScanPrompts}
+                onRemoveTrustedProcess={handleRemoveTrustedProcess}
+                onOpenPromptModal={(index) => {
+                  setActivePromptIndex(index);
+                  setPromptModalOpen(true);
+                }}
+                onTerminateProcess={handleTerminateProcess}
+              />
             )}
           </main>
         )}
@@ -536,6 +980,21 @@ export function App() {
           )}
         </footer>
       </div>
+
+      {/* Interactive "Was That You?" Security Prompt Modal */}
+      {promptModalOpen && pendingPrompts.length > 0 && (
+        <SecurityPromptModal
+          prompts={pendingPrompts}
+          activeIndex={activePromptIndex}
+          busy={firewallBusy}
+          locale={locale}
+          onSelectIndex={setActivePromptIndex}
+          onResolve={(promptId, decision) =>
+            void handleResolvePrompt(promptId, decision)
+          }
+          onClose={() => setPromptModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

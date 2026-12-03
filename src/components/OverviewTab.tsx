@@ -101,25 +101,29 @@ export function OverviewTab({
   const riskStyle = RISK_STYLES[overview.overallRisk];
   const daemonStyle = DAEMON_STYLES[overview.daemonStatus];
 
-  const upcomingShields = [
+  const roadmapShields = [
     {
       key: "firewall",
       icon: ShieldAlert,
-      accent: "text-amber-400 border-amber-500/20 bg-amber-500/10",
+      active: true,
+      accent: "text-emerald-400 border-emerald-500/30 bg-emerald-500/15",
     },
     {
       key: "privacy",
       icon: Lock,
+      active: false,
       accent: "text-emerald-400 border-emerald-500/20 bg-emerald-500/10",
     },
     {
       key: "android",
       icon: Smartphone,
+      active: false,
       accent: "text-sky-400 border-sky-500/20 bg-sky-500/10",
     },
     {
       key: "intelligence",
       icon: FileSearch,
+      active: false,
       accent: "text-cyan-400 border-cyan-500/20 bg-cyan-500/10",
     },
   ] as const;
@@ -623,19 +627,33 @@ export function OverviewTab({
         </div>
 
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-          {upcomingShields.map(({ key, icon: Icon, accent }) => (
+          {roadmapShields.map(({ key, icon: Icon, active, accent }) => (
             <article
               key={key}
-              className="flex flex-col justify-between rounded-xl border border-slate-800/80 bg-slate-900/50 p-4"
+              data-shield={key}
+              data-status={active ? "active" : "planned"}
+              className={`flex flex-col justify-between rounded-xl border p-4 ${
+                active
+                  ? "border-emerald-500/35 bg-emerald-950/20"
+                  : "border-slate-800/80 bg-slate-900/50"
+              }`}
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <div className={`rounded-lg border p-2 ${accent}`}>
                     <Icon className="h-4 w-4" aria-hidden="true" />
                   </div>
-                  <span className="rounded-full border border-slate-700/90 bg-slate-950/80 px-2.5 py-0.5 text-[11px] font-medium text-slate-400">
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                      active
+                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+                        : "border-slate-700/90 bg-slate-950/80 text-slate-400"
+                    }`}
+                  >
                     {t(`shields.items.${key}.phase`)} ·{" "}
-                    {t("shields.statusPlanned")}
+                    {active
+                      ? t("shields.statusActive")
+                      : t("shields.statusPlanned")}
                   </span>
                 </div>
                 <h3 className="mt-3 text-sm font-semibold text-slate-100">

@@ -23,6 +23,13 @@ export const STANDARD_RISK_REASONS = new Set<string>([
   "local_only_port",
   "encrypted_known_service",
   "local_network_peer",
+  "new_outbound",
+  "inbound_connection",
+  "threat_match",
+  "exfiltration_spike",
+  "binary_hash_changed",
+  "arp_spoof",
+  "insecure_wifi",
 ] satisfies StandardRiskReason[]);
 
 export const RISK_STYLES: Record<

@@ -1,3 +1,4 @@
+pub mod firewall;
 pub mod inventory;
 pub mod models;
 pub mod risk;
@@ -5,6 +6,13 @@ pub mod rules;
 pub mod threat_intel;
 pub mod traffic;
 
+pub use firewall::{
+    DEFAULT_EXFILTRATION_THRESHOLD_KBPS, FirewallCapabilities, FirewallEnforcementMode,
+    FirewallPolicyState, FirewallStateSnapshot, MAX_PENDING_PROMPTS, MAX_RECENT_EVENTS,
+    ManagedFirewallRule, PendingPrompt, ProcessIntegrityRecord, PromptDecision, PromptTrigger,
+    QuickActionResult, RuleTargetType, SecurityEvent, SecurityEventKind,
+    evaluate_snapshot_for_prompts, prompt_dedup_key, validate_rule_target,
+};
 pub use inventory::{
     ArpNeighbor, DeepNetworkInventory, InterfaceDetailedStats, RouteEntry, WifiDetails,
 };

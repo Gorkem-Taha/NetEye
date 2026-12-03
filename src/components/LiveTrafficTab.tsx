@@ -3,7 +3,9 @@ import { useTranslation } from "react-i18next";
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Ban,
   BellRing,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Database,
@@ -12,12 +14,17 @@ import {
   Play,
   Radar,
   Search,
+  ShieldBan,
+  ShieldCheck,
   Unlock,
 } from "lucide-react";
 import type {
   LiveConnection,
   LiveTrafficSnapshot,
+  ManagedFirewallRule,
   RiskLevel,
+  RuleAction,
+  RuleTargetType,
 } from "../types/network";
 import { formatNumber, truncateHash } from "../utils/format";
 import { RISK_STYLES, translateRiskReason } from "../utils/risk";
@@ -28,9 +35,28 @@ type DirectionFilter = "all" | "outbound" | "inbound";
 
 interface LiveTrafficTabProps {
   snapshot: LiveTrafficSnapshot | null;
+  rules: ManagedFirewallRule[];
   autoRefresh: boolean;
+  actionBusy?: boolean;
   locale: string;
   onToggleAutoRefresh: () => void;
+  onQuickRule: (
+    targetType: RuleTargetType,
+    targetValue: string,
+    action: RuleAction,
+    note: string | null,
+  ) => void;
+}
+
+function isLoopbackAddress(address: string): boolean {
+  const normalized = address.trim().toLowerCase();
+  return (
+    normalized === "::1" ||
+    normalized === "localhost" ||
+    normalized === "0.0.0.0" ||
+    normalized === "::" ||
+    normalized.startsWith("127.")
+  );
 }
 
 const RISK_PRIORITY: Record<RiskLevel, number> = {
@@ -59,9 +85,12 @@ function matchesQuery(conn: LiveConnection, normalizedQuery: string): boolean {
 
 export function LiveTrafficTab({
   snapshot,
+  rules,
   autoRefresh,
+  actionBusy = false,
   locale,
   onToggleAutoRefresh,
+  onQuickRule,
 }: LiveTrafficTabProps) {
   const { t } = useTranslation();
   const [riskFilter, setRiskFilter] = useState<RiskFilter>("all");
@@ -71,6 +100,18 @@ export function LiveTrafficTab({
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const connections = useMemo(() => snapshot?.connections ?? [], [snapshot]);
+
+  const activeRulesIndex = useMemo(() => {
+    const map = new Map<string, RuleAction>();
+    for (const rule of rules) {
+      if (!rule.enabled) continue;
+      map.set(
+        `${rule.targetType}:${rule.targetValue.toLowerCase()}`,
+        rule.action,
+      );
+    }
+    return map;
+  }, [rules]);
 
   const filteredConnections = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -297,7 +338,7 @@ export function LiveTrafficTab({
           <div className="overflow-x-auto">
             <table
               data-testid="live-traffic-table"
-              className="w-full min-w-[960px] border-collapse text-left text-sm"
+              className="w-full min-w-[1080px] border-collapse text-left text-sm"
             >
               <thead>
                 <tr className="border-b border-slate-800/80 bg-slate-950/60 text-xs font-semibold uppercase tracking-wider text-slate-400">
@@ -309,6 +350,9 @@ export function LiveTrafficTab({
                   </th>
                   <th className="px-4 py-3">{t("traffic.columns.endpoints")}</th>
                   <th className="px-4 py-3">{t("traffic.columns.reasons")}</th>
+                  <th className="px-4 py-3 text-right">
+                    {t("traffic.columns.actions")}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70">
@@ -516,6 +560,125 @@ export function LiveTrafficTab({
                             </li>
                           ))}
                         </ul>
+                      </td>
+
+                      {/* One-Click Firewall Actions */}
+                      <td className="px-4 py-3.5 text-right align-top">
+                        {(() => {
+                          const appRule = conn.processName
+                            ? activeRulesIndex.get(
+                                `app:${conn.processName.toLowerCase()}`,
+                              )
+                            : undefined;
+                          const ipRule = activeRulesIndex.get(
+                            `ip:${conn.remoteAddress.toLowerCase()}`,
+                          );
+                          const remoteIsLoopback = isLoopbackAddress(
+                            conn.remoteAddress,
+                          );
+
+                          return (
+                            <div className="flex flex-wrap justify-end gap-1.5">
+                              {conn.processName &&
+                                (appRule === "block" ? (
+                                  <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/15 px-2 py-1 text-[11px] font-semibold text-rose-200">
+                                    <ShieldBan
+                                      className="h-3 w-3"
+                                      aria-hidden="true"
+                                    />
+                                    {t("traffic.quickActions.appBlocked")}
+                                  </span>
+                                ) : appRule === "allow" ? (
+                                  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-200">
+                                    <ShieldCheck
+                                      className="h-3 w-3"
+                                      aria-hidden="true"
+                                    />
+                                    {t("traffic.quickActions.appAllowed")}
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={actionBusy}
+                                    data-testid={`cut-app-${conn.id}`}
+                                    onClick={() =>
+                                      onQuickRule(
+                                        "app",
+                                        conn.processName!,
+                                        "block",
+                                        null,
+                                      )
+                                    }
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-rose-500/45 bg-rose-500/15 px-2 py-1 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    <ShieldBan
+                                      className="h-3 w-3"
+                                      aria-hidden="true"
+                                    />
+                                    {t("traffic.quickActions.cutApp")}
+                                  </button>
+                                ))}
+
+                              {!remoteIsLoopback &&
+                                (ipRule === "block" ? (
+                                  <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/15 px-2 py-1 text-[11px] font-semibold text-rose-200">
+                                    <Ban className="h-3 w-3" aria-hidden="true" />
+                                    {t("traffic.quickActions.ipBlocked")}
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={actionBusy}
+                                    data-testid={`block-ip-${conn.id}`}
+                                    onClick={() =>
+                                      onQuickRule(
+                                        "ip",
+                                        conn.remoteAddress,
+                                        "block",
+                                        null,
+                                      )
+                                    }
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-amber-500/45 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    <Ban className="h-3 w-3" aria-hidden="true" />
+                                    {t("traffic.quickActions.blockIp")}
+                                  </button>
+                                ))}
+
+                              {conn.riskLevel !== "safe" &&
+                                appRule !== "allow" &&
+                                ipRule !== "allow" && (
+                                  <button
+                                    type="button"
+                                    disabled={actionBusy}
+                                    data-testid={`allow-conn-${conn.id}`}
+                                    onClick={() =>
+                                      conn.processName
+                                        ? onQuickRule(
+                                            "app",
+                                            conn.processName,
+                                            "allow",
+                                            null,
+                                          )
+                                        : onQuickRule(
+                                            "ip",
+                                            conn.remoteAddress,
+                                            "allow",
+                                            null,
+                                          )
+                                    }
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                                  >
+                                    <CheckCircle2
+                                      className="h-3 w-3"
+                                      aria-hidden="true"
+                                    />
+                                    {t("traffic.quickActions.allow")}
+                                  </button>
+                                )}
+                            </div>
+                          );
+                        })()}
                       </td>
                     </tr>
                   );

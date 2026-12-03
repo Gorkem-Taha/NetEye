@@ -1,12 +1,26 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Globe, Lock, Server, ShieldAlert } from "lucide-react";
-import type { ListeningPort, RiskLevel } from "../types/network";
+import { Globe, Lock, Server, ShieldAlert, ShieldBan } from "lucide-react";
+import type {
+  ListeningPort,
+  ManagedFirewallRule,
+  RiskLevel,
+  RuleAction,
+  RuleTargetType,
+} from "../types/network";
 import { RISK_STYLES, translateRiskReason } from "../utils/risk";
 import { RiskIcon } from "./RiskIcons";
 
 interface ListeningPortsTabProps {
   ports: ListeningPort[];
+  rules: ManagedFirewallRule[];
+  actionBusy?: boolean;
+  onQuickRule: (
+    targetType: RuleTargetType,
+    targetValue: string,
+    action: RuleAction,
+    note: string | null,
+  ) => void;
 }
 
 const RISK_PRIORITY: Record<RiskLevel, number> = {
@@ -15,8 +29,27 @@ const RISK_PRIORITY: Record<RiskLevel, number> = {
   safe: 2,
 };
 
-export function ListeningPortsTab({ ports }: ListeningPortsTabProps) {
+export function ListeningPortsTab({
+  ports,
+  rules,
+  actionBusy = false,
+  onQuickRule,
+}: ListeningPortsTabProps) {
   const { t } = useTranslation();
+
+  const blockedPorts = useMemo(() => {
+    const set = new Set<string>();
+    for (const rule of rules) {
+      if (
+        rule.enabled &&
+        rule.targetType === "port" &&
+        rule.action === "block"
+      ) {
+        set.add(rule.targetValue.trim());
+      }
+    }
+    return set;
+  }, [rules]);
 
   const sortedPorts = useMemo(
     () =>
@@ -124,6 +157,9 @@ export function ListeningPortsTab({ ports }: ListeningPortsTabProps) {
                   <th className="px-4 py-3">{t("ports.columns.exposure")}</th>
                   <th className="px-4 py-3">{t("ports.columns.process")}</th>
                   <th className="px-4 py-3">{t("ports.columns.risk")}</th>
+                  <th className="px-4 py-3 text-right">
+                    {t("ports.columns.actions")}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70">
@@ -224,6 +260,28 @@ export function ListeningPortsTab({ ports }: ListeningPortsTabProps) {
                             </ul>
                           )}
                         </div>
+                      </td>
+
+                      <td className="px-4 py-3.5 text-right align-top">
+                        {blockedPorts.has(String(port.port)) ? (
+                          <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-xs font-semibold text-rose-200">
+                            <ShieldBan className="h-3.5 w-3.5" aria-hidden="true" />
+                            {t("ports.quickActions.portBlocked")}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={actionBusy}
+                            data-testid={`block-port-${port.port}`}
+                            onClick={() =>
+                              onQuickRule("port", String(port.port), "block", null)
+                            }
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-rose-500/45 bg-rose-500/15 px-2.5 py-1 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <ShieldBan className="h-3.5 w-3.5" aria-hidden="true" />
+                            {t("ports.quickActions.blockPort")}
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );
