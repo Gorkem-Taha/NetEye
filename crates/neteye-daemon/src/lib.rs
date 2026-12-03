@@ -1,7 +1,8 @@
 use neteye_core::{
     DeepNetworkInventory, FirewallStateSnapshot, LiveTrafficSnapshot, NetworkOverview,
+    PrivacyStateSnapshot,
 };
-use neteye_platform::FirewallController;
+use neteye_platform::{FirewallController, PrivacyController};
 use serde::{Deserialize, Serialize};
 
 /// Runtime configuration for the NetEye background daemon.
@@ -56,6 +57,11 @@ pub fn collect_live_traffic() -> LiveTrafficSnapshot {
 /// Loads persisted firewall policy state and returns its snapshot with atomic nftables plan.
 pub fn collect_firewall_plan() -> FirewallStateSnapshot {
     FirewallController::with_default_storage().snapshot()
+}
+
+/// Loads persisted Privacy Shield state and returns its snapshot with atomic privacy nftables plan.
+pub fn collect_privacy_plan() -> PrivacyStateSnapshot {
+    PrivacyController::with_default_storage().snapshot()
 }
 
 #[cfg(test)]
@@ -115,5 +121,24 @@ mod tests {
         let parsed: FirewallStateSnapshot =
             serde_json::from_str(&json).expect("deserialize FirewallStateSnapshot");
         assert_eq!(parsed.nftables_preview, plan.nftables_preview);
+    }
+
+    #[test]
+    fn collect_privacy_plan_emits_atomic_privacy_nftables_preview() {
+        let plan = collect_privacy_plan();
+        assert!(
+            plan.privacy_nftables_preview
+                .contains("add table inet neteye_privacy")
+        );
+        assert!(
+            plan.privacy_nftables_preview
+                .contains("table inet neteye_privacy {")
+        );
+        assert!(plan.total_blocklist_entries >= 50);
+
+        let json = serde_json::to_string(&plan).expect("serialize PrivacyStateSnapshot");
+        let parsed: PrivacyStateSnapshot =
+            serde_json::from_str(&json).expect("deserialize PrivacyStateSnapshot");
+        assert_eq!(parsed.privacy_nftables_preview, plan.privacy_nftables_preview);
     }
 }

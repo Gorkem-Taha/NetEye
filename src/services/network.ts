@@ -1,18 +1,31 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  ActiveTunnelKind,
+  BlocklistCategory,
   DeepNetworkInventory,
+  DnsCheckResult,
+  DnsProtocol,
+  DnsProviderPreset,
   FirewallStateSnapshot,
+  LeakAuditCheck,
+  LeakAuditReport,
   LiveTrafficSnapshot,
   ManagedFirewallRule,
   NetworkDiagnostics,
   NetworkOverview,
   PendingPrompt,
+  PrivacyActionResult,
+  PrivacyStateSnapshot,
   PromptDecision,
   QuickActionResult,
+  RiskLevel,
   RuleAction,
   RuleTargetType,
   SecurityEvent,
   SecurityEventKind,
+  SplitTunnelMode,
+  TorRoutingMode,
+  WireGuardProfileSummary,
 } from "../types/network";
 
 export function isTauriRuntime(): boolean {
@@ -1138,5 +1151,971 @@ export async function terminateFlaggedProcess(
     enforcementMode: previewFirewallState.capabilities.enforcementMode,
     processKilled: true,
     state: clonePreviewFirewallState(),
+  };
+}
+
+// ============================================================================
+// Phase 3: Privacy & Anonymity Shield (Encrypted DNS, WireGuard, Tor & Leaks)
+// ============================================================================
+
+export interface UpdateDnsSettingsArgs {
+  enabled: boolean;
+  protocol: DnsProtocol;
+  provider: DnsProviderPreset;
+  customEndpoint: string | null;
+  listenPort: number;
+  enabledCategories: BlocklistCategory[];
+}
+
+export interface UpdateTorConfigArgs {
+  enabled: boolean;
+  routingMode: TorRoutingMode;
+  socksPort: number;
+  exitCountry: string | null;
+  useBridges: boolean;
+  routedApps: string[];
+}
+
+export interface UpdateLeakProtectionArgs {
+  strictTunnelKillSwitch: boolean;
+  blockPlainDns: boolean;
+  blockIpv6Leaks: boolean;
+}
+
+const PREVIEW_BLOCKLIST: Record<BlocklistCategory, string[]> = {
+  ads: [
+    "doubleclick.net",
+    "googlesyndication.com",
+    "adservice.google.com",
+    "ads.twitter.com",
+    "pagead2.googlesyndication.com",
+  ],
+  trackers: [
+    "google-analytics.com",
+    "connect.facebook.net",
+    "pixel.facebook.com",
+    "mixpanel.com",
+    "segment.io",
+  ],
+  telemetry: [
+    "telemetry.microsoft.com",
+    "vortex.data.microsoft.com",
+    "metrics.icloud.com",
+    "incoming.telemetry.mozilla.org",
+    "diagnostics.ubuntu.com",
+  ],
+  malware: [
+    "malware-drop.example.invalid",
+    "c2-node.example.invalid",
+    "evil-payload.test",
+  ],
+  phishing: [
+    "login-verify-bank.example.invalid",
+    "secure-account-reset.test",
+  ],
+};
+
+function resolvePreviewUpstreamEndpoint(
+  protocol: DnsProtocol,
+  provider: DnsProviderPreset,
+  customEndpoint: string | null,
+): string {
+  if (protocol === "system") {
+    return "system-resolver";
+  }
+  if (provider === "custom") {
+    return customEndpoint?.trim() || "https://dns.quad9.net/dns-query";
+  }
+  const dohMap: Record<Exclude<DnsProviderPreset, "custom">, string> = {
+    cloudflare: "https://cloudflare-dns.com/dns-query",
+    quad9: "https://dns.quad9.net/dns-query",
+    mullvad: "https://dns.mullvad.net/dns-query",
+    adguard: "https://dns.adguard-dns.com/dns-query",
+  };
+  const dotMap: Record<Exclude<DnsProviderPreset, "custom">, string> = {
+    cloudflare: "tls://1.1.1.1:853",
+    quad9: "tls://9.9.9.9:853",
+    mullvad: "tls://dns.mullvad.net:853",
+    adguard: "tls://dns.adguard-dns.com:853",
+  };
+  return protocol === "dot" ? dotMap[provider] : dohMap[provider];
+}
+
+function normalizePreviewDomain(raw: string): string {
+  return raw.trim().toLowerCase().replace(/^\.+|\.+$/g, "");
+}
+
+function matchesDomainOrSubdomain(candidate: string, rule: string): boolean {
+  return candidate === rule || candidate.endsWith(`.${rule}`);
+}
+
+function buildPreviewPrivacyNftables(state: PrivacyStateSnapshot): string {
+  const activeWg = state.wireguardProfiles.find((p) => p.active);
+  const lines: string[] = [
+    "#!/usr/sbin/nft -f",
+    "# NetEye Phase 3 — Privacy & Leak Protection Plan (preview)",
+    "table inet neteye_privacy {",
+    "  chain output {",
+    "    type filter hook output priority -10; policy accept;",
+    "    oifname \"lo\" accept",
+  ];
+
+  if (state.leakProtection.blockPlainDns) {
+    lines.push(
+      `    # Block unencrypted port 53 DNS leaks (local proxy: 127.0.0.1:${state.dns.listenPort})`,
+    );
+    lines.push("    udp dport 53 reject comment \"neteye_privacy:block_plain_dns\"");
+    lines.push("    tcp dport 53 reject comment \"neteye_privacy:block_plain_dns\"");
+  }
+
+  if (state.leakProtection.blockIpv6Leaks) {
+    lines.push("    # Block IPv6 leak vectors outside loopback");
+    lines.push(
+      "    meta nfproto ipv6 oifname != \"lo\" drop comment \"neteye_privacy:block_ipv6\"",
+    );
+  }
+
+  if (state.leakProtection.strictTunnelKillSwitch) {
+    if (activeWg) {
+      lines.push(
+        `    # Strict Tunnel Kill-Switch bound to WireGuard profile: ${activeWg.name}`,
+      );
+      lines.push("    oifname \"wg*\" accept");
+      lines.push(
+        "    drop comment \"neteye_privacy:strict_tunnel_kill_switch\"",
+      );
+    } else if (state.tor.enabled) {
+      lines.push(
+        `    # Strict Tunnel Kill-Switch bound to Tor SOCKS5 127.0.0.1:${state.tor.socksPort}`,
+      );
+      lines.push(`    tcp dport ${state.tor.socksPort} ip daddr 127.0.0.1 accept`);
+      lines.push(
+        "    drop comment \"neteye_privacy:strict_tor_kill_switch\"",
+      );
+    } else {
+      lines.push(
+        "    # Strict Tunnel Kill-Switch armed (waiting for active WireGuard/Tor tunnel)",
+      );
+    }
+  }
+
+  lines.push("  }");
+  lines.push("}");
+  return lines.join("\n");
+}
+
+function computePreviewLeakAudit(state: PrivacyStateSnapshot): LeakAuditReport {
+  const encryptedDnsOk = state.dns.enabled && state.dns.protocol !== "system";
+  const dnsProxyOk = state.runtime.dnsProxyRunning;
+  const plainDnsBlocked = state.leakProtection.blockPlainDns;
+  const ipv6Guarded = state.leakProtection.blockIpv6Leaks;
+  const activeWg = state.wireguardProfiles.find((p) => p.active);
+  const activeTunnelKind: ActiveTunnelKind = activeWg
+    ? "wireguard"
+    : state.tor.enabled
+      ? "tor"
+      : "none";
+  const tunnelActive = activeTunnelKind !== "none";
+  const strictKillSwitchOk =
+    state.leakProtection.strictTunnelKillSwitch && tunnelActive;
+
+  const checks: LeakAuditCheck[] = [
+    {
+      id: "encrypted_dns",
+      passed: encryptedDnsOk,
+      severity: encryptedDnsOk ? "safe" : "suspicious",
+      summary: encryptedDnsOk
+        ? `Encrypted DNS active (${state.dns.protocol.toUpperCase()} · ${state.dns.provider})`
+        : "System plaintext DNS in use",
+      detail: encryptedDnsOk
+        ? `Upstream endpoint: ${resolvePreviewUpstreamEndpoint(state.dns.protocol, state.dns.provider, state.dns.customEndpoint)}`
+        : "Switch DNS protocol to DoH or DoT to prevent ISP/LAN query observation.",
+    },
+    {
+      id: "dns_proxy_running",
+      passed: dnsProxyOk,
+      severity: dnsProxyOk ? "safe" : "suspicious",
+      summary: dnsProxyOk
+        ? `Local DNS filter proxy listening on ${state.runtime.dnsProxyAddress ?? `127.0.0.1:${state.dns.listenPort}`}`
+        : "Local DNS filter proxy is stopped",
+      detail: dnsProxyOk
+        ? `${state.dns.enabledCategories.length} blocklist categories active (${state.totalBlocklistEntries} domains).`
+        : "Start the local DNS proxy to actively filter ads, trackers, and malware domains.",
+    },
+    {
+      id: "block_plain_dns",
+      passed: plainDnsBlocked,
+      severity: plainDnsBlocked ? "safe" : "danger",
+      summary: plainDnsBlocked
+        ? "Port 53 plaintext DNS egress blocked"
+        : "Port 53 plaintext DNS is still permitted",
+      detail: plainDnsBlocked
+        ? "Applications cannot bypass encrypted DNS via direct UDP/TCP port 53 queries."
+        : "Enable Block Plain DNS to stop apps from bypassing your encrypted resolver.",
+    },
+    {
+      id: "ipv6_leak_guard",
+      passed: ipv6Guarded,
+      severity: ipv6Guarded ? "safe" : "suspicious",
+      summary: ipv6Guarded
+        ? "IPv6 leak protection rules active"
+        : "IPv6 egress is unguarded",
+      detail: ipv6Guarded
+        ? "Non-loopback IPv6 packets are dropped when tunneling IPv4-only profiles."
+        : "Enable Block IPv6 Leaks to prevent dual-stack identity exposure.",
+    },
+    {
+      id: "active_tunnel",
+      passed: tunnelActive,
+      severity: tunnelActive ? "safe" : "suspicious",
+      summary:
+        activeTunnelKind === "wireguard"
+          ? `WireGuard tunnel active (${activeWg?.name ?? "profile"})`
+          : activeTunnelKind === "tor"
+            ? `Tor anonymity routing active (SOCKS5 :${state.tor.socksPort})`
+            : "No active WireGuard or Tor tunnel",
+      detail: tunnelActive
+        ? "External traffic is routed through an encrypted privacy tunnel."
+        : "Activate a WireGuard profile or enable Tor Mode to shield your public IP.",
+    },
+    {
+      id: "strict_kill_switch",
+      passed: strictKillSwitchOk,
+      severity: strictKillSwitchOk
+        ? "safe"
+        : state.leakProtection.strictTunnelKillSwitch
+          ? "suspicious"
+          : "danger",
+      summary: strictKillSwitchOk
+        ? "Strict tunnel kill-switch protecting active tunnel"
+        : "Strict tunnel kill-switch not enforcing an active tunnel",
+      detail: strictKillSwitchOk
+        ? "Direct egress outside the tunnel is blocked at nftables level."
+        : "Enable Strict Tunnel Kill-Switch alongside WireGuard or Tor to prevent drop leaks.",
+    },
+  ];
+
+  const weights = [20, 15, 20, 15, 15, 15];
+  const privacyScore = checks.reduce(
+    (sum, check, idx) => sum + (check.passed ? weights[idx] : 0),
+    0,
+  );
+
+  const dnsLeakRisk: RiskLevel =
+    encryptedDnsOk && plainDnsBlocked
+      ? "safe"
+      : encryptedDnsOk || plainDnsBlocked
+        ? "suspicious"
+        : "danger";
+  const ipv6LeakRisk: RiskLevel = ipv6Guarded ? "safe" : "suspicious";
+  const overallRisk: RiskLevel =
+    privacyScore >= 75
+      ? "safe"
+      : privacyScore >= 40
+        ? "suspicious"
+        : "danger";
+
+  return {
+    privacyScore,
+    overallRisk,
+    dnsLeakRisk,
+    ipv6LeakRisk,
+    activeTunnelKind,
+    checks,
+    auditedAtUnixMs: Date.now(),
+  };
+}
+
+function createInitialPreviewPrivacyState(): PrivacyStateSnapshot {
+  const now = Date.now();
+  const state: PrivacyStateSnapshot = {
+    dns: {
+      enabled: true,
+      protocol: "doh",
+      provider: "quad9",
+      customEndpoint: null,
+      listenPort: 5354,
+      enabledCategories: [
+        "ads",
+        "trackers",
+        "telemetry",
+        "malware",
+        "phishing",
+      ],
+      customBlockedDomains: ["beacon.evil-tracker.test"],
+      customAllowedDomains: ["updates.trusted-vendor.example"],
+    },
+    blockedQueriesCount: 142,
+    allowedQueriesCount: 1894,
+    totalBlocklistEntries: 64_820,
+    recentDnsQueries: [
+      {
+        domain: "telemetry.microsoft.com",
+        blocked: true,
+        category: "telemetry",
+        reason: "Matched offline telemetry blocklist",
+        timestampUnixMs: now - 14_000,
+      },
+      {
+        domain: "doubleclick.net",
+        blocked: true,
+        category: "ads",
+        reason: "Matched offline ads blocklist",
+        timestampUnixMs: now - 42_000,
+      },
+      {
+        domain: "github.com",
+        blocked: false,
+        category: null,
+        reason: "Clean domain — forwarded via DoH (quad9)",
+        timestampUnixMs: now - 65_000,
+      },
+    ],
+    wireguardProfiles: [
+      {
+        id: "wg-preview-1",
+        name: "Home-WireGuard-EU",
+        interfaceAddresses: ["10.14.0.2/32"],
+        dnsServers: ["9.9.9.9"],
+        mtu: 1420,
+        endpoint: "wg-eu.example.net:51820",
+        peerPublicKeyPreview: "xTIBA5rboUvn…kL9pQ2=",
+        allowedIps: ["0.0.0.0/0", "::/0"],
+        persistentKeepalive: 25,
+        hasPresharedKey: true,
+        active: false,
+        splitTunnelMode: "exclude_apps",
+        splitTunnelApps: ["steam"],
+        importedAtUnixMs: now - 600_000,
+      },
+    ],
+    tor: {
+      enabled: false,
+      routingMode: "selected_apps",
+      socksPort: 9050,
+      exitCountry: null,
+      useBridges: false,
+      routedApps: ["firefox"],
+    },
+    leakProtection: {
+      strictTunnelKillSwitch: false,
+      blockPlainDns: true,
+      blockIpv6Leaks: true,
+      webrtcGuardPlanned: true,
+    },
+    runtime: {
+      dnsProxyRunning: true,
+      dnsProxyAddress: "127.0.0.1:5354",
+      activeWireguardProfileId: null,
+      wireguardBackend: "wg-quick (preview)",
+      wireguardToolAvailable: true,
+      torSocksReachable: false,
+      torBackend: "tor-socks5 (preview)",
+      enforcementMode: "dry_run",
+      elevationHint:
+        "Browser preview mode — run via Tauri desktop app with neteye-daemon / CAP_NET_ADMIN for live nftables & WireGuard enforcement.",
+    },
+    privacyNftablesPreview: "",
+    lastLeakAudit: null,
+  };
+
+  state.privacyNftablesPreview = buildPreviewPrivacyNftables(state);
+  state.lastLeakAudit = computePreviewLeakAudit(state);
+  return state;
+}
+
+const previewPrivacyState: PrivacyStateSnapshot =
+  createInitialPreviewPrivacyState();
+
+function clonePreviewPrivacyState(): PrivacyStateSnapshot {
+  return {
+    ...previewPrivacyState,
+    dns: {
+      ...previewPrivacyState.dns,
+      enabledCategories: [...previewPrivacyState.dns.enabledCategories],
+      customBlockedDomains: [...previewPrivacyState.dns.customBlockedDomains],
+      customAllowedDomains: [...previewPrivacyState.dns.customAllowedDomains],
+    },
+    recentDnsQueries: previewPrivacyState.recentDnsQueries.map((q) => ({ ...q })),
+    wireguardProfiles: previewPrivacyState.wireguardProfiles.map((p) => ({
+      ...p,
+      interfaceAddresses: [...p.interfaceAddresses],
+      dnsServers: [...p.dnsServers],
+      allowedIps: [...p.allowedIps],
+      splitTunnelApps: [...p.splitTunnelApps],
+    })),
+    tor: {
+      ...previewPrivacyState.tor,
+      routedApps: [...previewPrivacyState.tor.routedApps],
+    },
+    leakProtection: { ...previewPrivacyState.leakProtection },
+    runtime: { ...previewPrivacyState.runtime },
+    lastLeakAudit: previewPrivacyState.lastLeakAudit
+      ? {
+          ...previewPrivacyState.lastLeakAudit,
+          checks: previewPrivacyState.lastLeakAudit.checks.map((c) => ({ ...c })),
+        }
+      : null,
+  };
+}
+
+function syncPreviewPrivacyNftables(): void {
+  previewPrivacyState.privacyNftablesPreview =
+    buildPreviewPrivacyNftables(previewPrivacyState);
+}
+
+function parsePreviewWireGuardConf(
+  name: string,
+  configText: string,
+): WireGuardProfileSummary {
+  const trimmedName = name.trim();
+  if (!trimmedName) {
+    throw new Error("Profile name cannot be empty.");
+  }
+  const lines = configText.split(/\r?\n/);
+  let section: "interface" | "peer" | null = null;
+  const interfaceAddresses: string[] = [];
+  const dnsServers: string[] = [];
+  let mtu: number | null = null;
+  let hasPrivateKey = false;
+  let endpoint = "";
+  let peerPublicKey = "";
+  const allowedIps: string[] = [];
+  let persistentKeepalive: number | null = null;
+  let hasPresharedKey = false;
+
+  for (const rawLine of lines) {
+    const clean = rawLine.split("#")[0].trim();
+    if (!clean) continue;
+    const lower = clean.toLowerCase();
+    if (lower === "[interface]") {
+      section = "interface";
+      continue;
+    }
+    if (lower === "[peer]") {
+      section = "peer";
+      continue;
+    }
+    const eqIndex = clean.indexOf("=");
+    if (eqIndex <= 0) continue;
+    const key = clean.slice(0, eqIndex).trim().toLowerCase();
+    const val = clean.slice(eqIndex + 1).trim();
+    if (!val) continue;
+
+    if (section === "interface") {
+      if (key === "privatekey") {
+        hasPrivateKey = true;
+      } else if (key === "address") {
+        interfaceAddresses.push(
+          ...val
+            .split(",")
+            .map((v) => v.trim())
+            .filter(Boolean),
+        );
+      } else if (key === "dns") {
+        dnsServers.push(
+          ...val
+            .split(",")
+            .map((v) => v.trim())
+            .filter(Boolean),
+        );
+      } else if (key === "mtu") {
+        const parsed = Number.parseInt(val, 10);
+        if (Number.isFinite(parsed) && parsed > 0) {
+          mtu = parsed;
+        }
+      }
+    } else if (section === "peer") {
+      if (key === "publickey") {
+        peerPublicKey = val;
+      } else if (key === "endpoint") {
+        endpoint = val;
+      } else if (key === "allowedips") {
+        allowedIps.push(
+          ...val
+            .split(",")
+            .map((v) => v.trim())
+            .filter(Boolean),
+        );
+      } else if (key === "persistentkeepalive") {
+        const parsed = Number.parseInt(val, 10);
+        if (Number.isFinite(parsed) && parsed >= 0) {
+          persistentKeepalive = parsed;
+        }
+      } else if (key === "presharedkey") {
+        hasPresharedKey = true;
+      }
+    }
+  }
+
+  if (!hasPrivateKey || !peerPublicKey || !endpoint) {
+    throw new Error(
+      "WireGuard .conf must contain [Interface] PrivateKey and [Peer] PublicKey & Endpoint.",
+    );
+  }
+
+  const peerPublicKeyPreview =
+    peerPublicKey.length > 16
+      ? `${peerPublicKey.slice(0, 10)}…${peerPublicKey.slice(-6)}`
+      : `${peerPublicKey.slice(0, 6)}…`;
+
+  return {
+    id: nextPreviewId("wg"),
+    name: trimmedName,
+    interfaceAddresses:
+      interfaceAddresses.length > 0 ? interfaceAddresses : ["10.0.0.2/32"],
+    dnsServers,
+    mtu,
+    endpoint,
+    peerPublicKeyPreview,
+    allowedIps: allowedIps.length > 0 ? allowedIps : ["0.0.0.0/0"],
+    persistentKeepalive,
+    hasPresharedKey,
+    active: false,
+    splitTunnelMode: "all_traffic",
+    splitTunnelApps: [],
+    importedAtUnixMs: Date.now(),
+  };
+}
+
+export async function fetchPrivacyState(): Promise<PrivacyStateSnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<PrivacyStateSnapshot>("get_privacy_state");
+  }
+
+  return clonePreviewPrivacyState();
+}
+
+export async function updateDnsSettings(
+  args: UpdateDnsSettingsArgs,
+): Promise<PrivacyActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<PrivacyActionResult>("update_dns_settings", {
+      enabled: args.enabled,
+      protocol: args.protocol,
+      provider: args.provider,
+      customEndpoint: args.customEndpoint,
+      listenPort: args.listenPort,
+      enabledCategories: args.enabledCategories,
+    });
+  }
+
+  previewPrivacyState.dns = {
+    ...previewPrivacyState.dns,
+    enabled: args.enabled,
+    protocol: args.protocol,
+    provider: args.provider,
+    customEndpoint:
+      args.customEndpoint && args.customEndpoint.trim().length > 0
+        ? args.customEndpoint.trim()
+        : null,
+    listenPort: Math.min(65535, Math.max(1024, Math.round(args.listenPort))),
+    enabledCategories: [...args.enabledCategories],
+  };
+
+  if (previewPrivacyState.runtime.dnsProxyRunning) {
+    previewPrivacyState.runtime.dnsProxyAddress = `127.0.0.1:${previewPrivacyState.dns.listenPort}`;
+  }
+  syncPreviewPrivacyNftables();
+
+  return {
+    success: true,
+    message: `DNS settings updated (${args.protocol.toUpperCase()} · ${args.provider})`,
+    enforcementMode: previewPrivacyState.runtime.enforcementMode,
+    state: clonePreviewPrivacyState(),
+  };
+}
+
+export async function setDnsProxyRunning(
+  running: boolean,
+): Promise<PrivacyActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<PrivacyActionResult>("set_dns_proxy_running", { running });
+  }
+
+  previewPrivacyState.runtime.dnsProxyRunning = running;
+  previewPrivacyState.runtime.dnsProxyAddress = running
+    ? `127.0.0.1:${previewPrivacyState.dns.listenPort}`
+    : null;
+  syncPreviewPrivacyNftables();
+
+  return {
+    success: true,
+    message: running
+      ? `Local DNS proxy started on 127.0.0.1:${previewPrivacyState.dns.listenPort}`
+      : "Local DNS proxy stopped",
+    enforcementMode: previewPrivacyState.runtime.enforcementMode,
+    state: clonePreviewPrivacyState(),
+  };
+}
+
+export async function addDnsCustomDomain(
+  domain: string,
+  blocked: boolean,
+): Promise<PrivacyActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<PrivacyActionResult>("add_dns_custom_domain", {
+      domain,
+      blocked,
+    });
+  }
+
+  const normalized = normalizePreviewDomain(domain);
+  if (!normalized || /\s/.test(normalized)) {
+    throw new Error("Please enter a valid domain name.");
+  }
+
+  if (blocked) {
+    if (!previewPrivacyState.dns.customBlockedDomains.includes(normalized)) {
+      previewPrivacyState.dns.customBlockedDomains = [
+        normalized,
+        ...previewPrivacyState.dns.customBlockedDomains,
+      ];
+    }
+    previewPrivacyState.dns.customAllowedDomains =
+      previewPrivacyState.dns.customAllowedDomains.filter(
+        (d) => d !== normalized,
+      );
+  } else {
+    if (!previewPrivacyState.dns.customAllowedDomains.includes(normalized)) {
+      previewPrivacyState.dns.customAllowedDomains = [
+        normalized,
+        ...previewPrivacyState.dns.customAllowedDomains,
+      ];
+    }
+    previewPrivacyState.dns.customBlockedDomains =
+      previewPrivacyState.dns.customBlockedDomains.filter(
+        (d) => d !== normalized,
+      );
+  }
+
+  return {
+    success: true,
+    message: blocked
+      ? `Added ${normalized} to custom blocklist`
+      : `Added ${normalized} to custom allowlist`,
+    enforcementMode: previewPrivacyState.runtime.enforcementMode,
+    state: clonePreviewPrivacyState(),
+  };
+}
+
+export async function removeDnsCustomDomain(
+  domain: string,
+  blocked: boolean,
+): Promise<PrivacyActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<PrivacyActionResult>("remove_dns_custom_domain", {
+      domain,
+      blocked,
+    });
+  }
+
+  const normalized = normalizePreviewDomain(domain);
+  if (blocked) {
+    previewPrivacyState.dns.customBlockedDomains =
+      previewPrivacyState.dns.customBlockedDomains.filter(
+        (d) => d !== normalized,
+      );
+  } else {
+    previewPrivacyState.dns.customAllowedDomains =
+      previewPrivacyState.dns.customAllowedDomains.filter(
+        (d) => d !== normalized,
+      );
+  }
+
+  return {
+    success: true,
+    message: `Removed ${normalized} from custom ${blocked ? "blocklist" : "allowlist"}`,
+    enforcementMode: previewPrivacyState.runtime.enforcementMode,
+    state: clonePreviewPrivacyState(),
+  };
+}
+
+export async function testDnsDomain(domain: string): Promise<DnsCheckResult> {
+  if (isTauriRuntime()) {
+    return invoke<DnsCheckResult>("test_dns_domain", { domain });
+  }
+
+  const normalized = normalizePreviewDomain(domain);
+  if (!normalized || /\s/.test(normalized)) {
+    throw new Error("Please enter a valid domain name.");
+  }
+
+  const { dns } = previewPrivacyState;
+  const upstreamEndpoint = resolvePreviewUpstreamEndpoint(
+    dns.protocol,
+    dns.provider,
+    dns.customEndpoint,
+  );
+
+  let blocked = false;
+  let category: string | null = null;
+  let reason = `Clean domain — forwarded via ${dns.protocol.toUpperCase()} (${dns.provider})`;
+
+  if (!dns.enabled) {
+    reason = "DNS filtering disabled — forwarded directly";
+  } else if (
+    dns.customAllowedDomains.some((rule) =>
+      matchesDomainOrSubdomain(normalized, rule),
+    )
+  ) {
+    blocked = false;
+    reason = "Explicitly permitted by custom allowlist";
+  } else if (
+    dns.customBlockedDomains.some((rule) =>
+      matchesDomainOrSubdomain(normalized, rule),
+    )
+  ) {
+    blocked = true;
+    category = "custom";
+    reason = "Blocked by custom domain rule";
+  } else {
+    for (const cat of dns.enabledCategories) {
+      const entries = PREVIEW_BLOCKLIST[cat];
+      if (entries.some((rule) => matchesDomainOrSubdomain(normalized, rule))) {
+        blocked = true;
+        category = cat;
+        reason = `Matched offline ${cat} blocklist`;
+        break;
+      }
+    }
+  }
+
+  if (blocked) {
+    previewPrivacyState.blockedQueriesCount += 1;
+  } else {
+    previewPrivacyState.allowedQueriesCount += 1;
+  }
+  previewPrivacyState.recentDnsQueries = [
+    {
+      domain: normalized,
+      blocked,
+      category,
+      reason,
+      timestampUnixMs: Date.now(),
+    },
+    ...previewPrivacyState.recentDnsQueries,
+  ].slice(0, 30);
+
+  return {
+    domain: normalized,
+    blocked,
+    category,
+    reason,
+    upstreamEndpoint,
+    protocol: dns.protocol,
+  };
+}
+
+export async function importWireguardProfile(
+  name: string,
+  configText: string,
+): Promise<PrivacyActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<PrivacyActionResult>("import_wireguard_profile", {
+      name,
+      configText,
+    });
+  }
+
+  const profile = parsePreviewWireGuardConf(name, configText);
+  previewPrivacyState.wireguardProfiles = [
+    profile,
+    ...previewPrivacyState.wireguardProfiles,
+  ];
+  syncPreviewPrivacyNftables();
+
+  return {
+    success: true,
+    message: `Imported WireGuard profile "${profile.name}" (private key stripped from UI)`,
+    enforcementMode: previewPrivacyState.runtime.enforcementMode,
+    state: clonePreviewPrivacyState(),
+  };
+}
+
+export async function setWireguardProfileActive(
+  profileId: string,
+  active: boolean,
+): Promise<PrivacyActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<PrivacyActionResult>("set_wireguard_profile_active", {
+      profileId,
+      active,
+    });
+  }
+
+  const target = previewPrivacyState.wireguardProfiles.find(
+    (p) => p.id === profileId,
+  );
+  if (!target) {
+    throw new Error("WireGuard profile not found.");
+  }
+
+  for (const profile of previewPrivacyState.wireguardProfiles) {
+    profile.active = active && profile.id === profileId;
+  }
+  previewPrivacyState.runtime.activeWireguardProfileId = active
+    ? profileId
+    : null;
+  if (active && previewPrivacyState.tor.enabled) {
+    previewPrivacyState.tor.enabled = false;
+  }
+  syncPreviewPrivacyNftables();
+
+  return {
+    success: true,
+    message: active
+      ? `WireGuard profile "${target.name}" activated (preview dry-run)`
+      : `WireGuard profile "${target.name}" disconnected (preview dry-run)`,
+    enforcementMode: previewPrivacyState.runtime.enforcementMode,
+    state: clonePreviewPrivacyState(),
+  };
+}
+
+export async function updateWireguardSplitTunnel(
+  profileId: string,
+  mode: SplitTunnelMode,
+  apps: string[],
+): Promise<PrivacyActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<PrivacyActionResult>("update_wireguard_split_tunnel", {
+      profileId,
+      mode,
+      apps,
+    });
+  }
+
+  const target = previewPrivacyState.wireguardProfiles.find(
+    (p) => p.id === profileId,
+  );
+  if (!target) {
+    throw new Error("WireGuard profile not found.");
+  }
+
+  target.splitTunnelMode = mode;
+  target.splitTunnelApps = apps.map((a) => a.trim()).filter(Boolean);
+  syncPreviewPrivacyNftables();
+
+  return {
+    success: true,
+    message: `Updated split tunneling for "${target.name}"`,
+    enforcementMode: previewPrivacyState.runtime.enforcementMode,
+    state: clonePreviewPrivacyState(),
+  };
+}
+
+export async function removeWireguardProfile(
+  profileId: string,
+): Promise<PrivacyActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<PrivacyActionResult>("remove_wireguard_profile", {
+      profileId,
+    });
+  }
+
+  const target = previewPrivacyState.wireguardProfiles.find(
+    (p) => p.id === profileId,
+  );
+  previewPrivacyState.wireguardProfiles =
+    previewPrivacyState.wireguardProfiles.filter((p) => p.id !== profileId);
+  if (previewPrivacyState.runtime.activeWireguardProfileId === profileId) {
+    previewPrivacyState.runtime.activeWireguardProfileId = null;
+  }
+  syncPreviewPrivacyNftables();
+
+  return {
+    success: Boolean(target),
+    message: target
+      ? `Removed WireGuard profile "${target.name}"`
+      : "Profile not found",
+    enforcementMode: previewPrivacyState.runtime.enforcementMode,
+    state: clonePreviewPrivacyState(),
+  };
+}
+
+export async function updateTorConfig(
+  args: UpdateTorConfigArgs,
+): Promise<PrivacyActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<PrivacyActionResult>("update_tor_config", {
+      enabled: args.enabled,
+      routingMode: args.routingMode,
+      socksPort: args.socksPort,
+      exitCountry: args.exitCountry,
+      useBridges: args.useBridges,
+      routedApps: args.routedApps,
+    });
+  }
+
+  previewPrivacyState.tor = {
+    enabled: args.enabled,
+    routingMode: args.routingMode,
+    socksPort: Math.min(65535, Math.max(1024, Math.round(args.socksPort))),
+    exitCountry:
+      args.exitCountry && args.exitCountry.trim().length > 0
+        ? args.exitCountry.trim().toUpperCase()
+        : null,
+    useBridges: args.useBridges,
+    routedApps: args.routedApps.map((a) => a.trim()).filter(Boolean),
+  };
+
+  if (args.enabled) {
+    for (const profile of previewPrivacyState.wireguardProfiles) {
+      profile.active = false;
+    }
+    previewPrivacyState.runtime.activeWireguardProfileId = null;
+  }
+  syncPreviewPrivacyNftables();
+
+  return {
+    success: true,
+    message: args.enabled
+      ? `Tor routing enabled (${args.routingMode}) on SOCKS5 :${previewPrivacyState.tor.socksPort}`
+      : "Tor routing disabled",
+    enforcementMode: previewPrivacyState.runtime.enforcementMode,
+    state: clonePreviewPrivacyState(),
+  };
+}
+
+export async function updateLeakProtection(
+  args: UpdateLeakProtectionArgs,
+): Promise<PrivacyActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<PrivacyActionResult>("update_leak_protection", {
+      strictTunnelKillSwitch: args.strictTunnelKillSwitch,
+      blockPlainDns: args.blockPlainDns,
+      blockIpv6Leaks: args.blockIpv6Leaks,
+    });
+  }
+
+  previewPrivacyState.leakProtection = {
+    ...previewPrivacyState.leakProtection,
+    strictTunnelKillSwitch: args.strictTunnelKillSwitch,
+    blockPlainDns: args.blockPlainDns,
+    blockIpv6Leaks: args.blockIpv6Leaks,
+  };
+  syncPreviewPrivacyNftables();
+
+  return {
+    success: true,
+    message: "Leak protection policies updated (preview dry-run)",
+    enforcementMode: previewPrivacyState.runtime.enforcementMode,
+    state: clonePreviewPrivacyState(),
+  };
+}
+
+export async function runPrivacyLeakAudit(): Promise<PrivacyActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<PrivacyActionResult>("run_privacy_leak_audit");
+  }
+
+  previewPrivacyState.lastLeakAudit =
+    computePreviewLeakAudit(previewPrivacyState);
+
+  return {
+    success: true,
+    message: `Leak audit completed — Privacy Score ${previewPrivacyState.lastLeakAudit.privacyScore}/100`,
+    enforcementMode: previewPrivacyState.runtime.enforcementMode,
+    state: clonePreviewPrivacyState(),
   };
 }

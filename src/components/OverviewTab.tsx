@@ -111,8 +111,8 @@ export function OverviewTab({
     {
       key: "privacy",
       icon: Lock,
-      active: false,
-      accent: "text-emerald-400 border-emerald-500/20 bg-emerald-500/10",
+      active: true,
+      accent: "text-emerald-400 border-emerald-500/30 bg-emerald-500/15",
     },
     {
       key: "android",

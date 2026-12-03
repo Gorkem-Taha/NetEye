@@ -2,7 +2,7 @@
   "app": {
     "name": "NetEye",
     "subtitle": "Ağ İstihbaratı ve Güvenliği",
-    "phaseBadge": "Faz 2 · İnteraktif Güvenlik Duvarı",
+    "phaseBadge": "Faz 3 · Gizlilik ve Anonimlik Kalkanı",
     "previewMode": "Tarayıcı Önizlemesi",
     "offlineFirstNote": "Çevrimdışı-öncelikli telemetri · Tüm tanılama verileri yalnızca cihazınızda kalır",
     "lastUpdated": "Son güncelleme: {{time}}"
@@ -13,7 +13,8 @@
     "traffic": "Canlı Trafik",
     "ports": "Açık Portlar",
     "inventory": "Derin Ağ",
-    "firewall": "Güvenlik Duvarı"
+    "firewall": "Güvenlik Duvarı",
+    "privacy": "Gizlilik Kalkanı"
   },
   "actions": {
     "refresh": "Yenile",
@@ -63,7 +64,7 @@
       "clean": "Ağ yapılandırması temiz — aktif bağlantı, ağ geçidi ve DNS çözümleyicileri tutarlı görünüyor.",
       "offline": "Aktif bir dış ağ bağlantısı tespit edilmedi; cihaz çevrimdışı görünüyor.",
       "no_dns": "Yapılandırılmış DNS sunucusu bulunamadı; alan adı çözümlemesi başarısız olabilir.",
-      "plain_dns": "Şifresiz standart DNS sunucuları tespit edildi — DNS sorguları yerel ağda izlenebilir (DoH/DoT kalkanı Faz 3'te eklenecek).",
+      "plain_dns": "Şifresiz standart DNS sunucuları tespit edildi — DNS sorguları yerel ağda izlenebilir. Gizlilik Kalkanı'ndan Şifreli DNS'i (DoH/DoT) etkinleştirin.",
       "multiple_active_uplinks": "Aynı anda birden fazla aktif dış ağ arayüzü tespit edildi; beklenmeyen trafik yollarını önlemek için yönlendirmeyi kontrol edin.",
       "blocklisted_ip": "Uzak IP adresi yerel çevrimdışı tehdit istihbaratı kara listesiyle eşleşiyor.",
       "blocklisted_domain": "Uzak alan adı bilinen zararlı veya komuta-kontrol (C2) alan adıyla eşleşiyor.",
@@ -507,5 +508,182 @@
   "toast": {
     "dismiss": "Bildirimi kapat",
     "processKilled": "Süreç sonlandırıldı"
+  },
+  "privacy": {
+    "title": "Gizlilik ve Anonimlik Kalkanı",
+    "subtitle": "Şifreli DoH/DoT DNS filtresi, kendi WireGuard profilinle bölünmüş tünel, yerleşik Tor yönlendirmesi ve katı sızıntı koruması",
+    "audit": {
+      "title": "Gizlilik Puanı ve Sızıntı Denetimi",
+      "subtitle": "DNS şifrelemesi, port 53 çıkışı, IPv6 sızıntıları ve tünel Kill-Switch koruması için isteğe bağlı denetim",
+      "runButton": "Sızıntı Denetimi Çalıştır",
+      "runningButton": "Sızıntılar Denetleniyor…",
+      "scoreLabel": "Gizlilik Puanı",
+      "scoreOutOf": "/ 100",
+      "notAudited": "Henüz denetlenmedi",
+      "notAuditedHint": "DNS, IPv6 ve tünel sızıntı korumalarını doğrulamak için \"Sızıntı Denetimi Çalıştır\" düğmesine tıklayın.",
+      "activeTunnel": "Aktif Tünel",
+      "dnsLeakRisk": "DNS Sızıntı Riski",
+      "ipv6LeakRisk": "IPv6 Sızıntı Riski",
+      "auditedAt": "Denetim: {{time}}",
+      "checksTitle": "Sızıntı Denetim Kontrolleri ({{passed}}/{{total}} geçti)",
+      "showChecks": "Denetim Kontrollerini Göster",
+      "hideChecks": "Denetim Kontrollerini Gizle",
+      "tunnels": {
+        "wireguard": "WireGuard",
+        "tor": "Tor",
+        "none": "Doğrudan (Tünel Yok)"
+      }
+    },
+    "dns": {
+      "title": "Şifreli DNS (DoH / DoT) ve İzleyici Engelleyici",
+      "subtitle": "DNS sorgularını TLS/HTTPS üzerinden şifreleyin ve reklam, izleyici, telemetri, zararlı ve oltalama alan adlarını yerelde engelleyin",
+      "proxyRunning": "DNS Proxy Aktif",
+      "proxyStopped": "DNS Proxy Durduruldu",
+      "proxyToggleLabel": "Yerel şifreli DNS proxy'sini aç/kapat",
+      "blockedQueries": "Engellenen",
+      "allowedQueries": "İzin Verilen",
+      "blocklistEntries": "{{count}} çevrimdışı kural",
+      "filterEnabled": "DNS Filtreleme Aktif",
+      "filterEnabledHint": "Yerel sorgulara kategori kara listelerini ve özel alan adı kurallarını uygula",
+      "protocolLabel": "DNS Protokolü",
+      "protocols": {
+        "doh": "DoH (HTTPS)",
+        "dot": "DoT (TLS)",
+        "system": "Sistem"
+      },
+      "providerLabel": "Üst DNS Sağlayıcı",
+      "providers": {
+        "cloudflare": "Cloudflare",
+        "quad9": "Quad9",
+        "mullvad": "Mullvad",
+        "adguard": "AdGuard",
+        "custom": "Özel"
+      },
+      "customEndpointLabel": "Özel DoH/DoT Adresi",
+      "customEndpointPlaceholder": "https://dns.example.org/dns-query veya tls://dns.example.org:853",
+      "listenPortLabel": "Yerel Dinleme Portu",
+      "saveSettings": "DNS Ayarlarını Kaydet",
+      "savingSettings": "Kaydediliyor…",
+      "categoriesTitle": "Çevrimdışı Kara Liste Kategorileri",
+      "categories": {
+        "ads": "Reklamlar",
+        "trackers": "İzleyiciler",
+        "telemetry": "Telemetri",
+        "malware": "Zararlı Yazılım",
+        "phishing": "Oltalama"
+      },
+      "tester": {
+        "title": "Canlı Alan Adı Testi",
+        "subtitle": "Bir alan adının aktif filtre kurallarınızla engellenip engellenmediğini anında kontrol edin",
+        "inputLabel": "Test edilecek alan adı",
+        "placeholder": "örn. doubleclick.net veya github.com",
+        "submitButton": "Alan Adını Test Et",
+        "testingButton": "Test Ediliyor…",
+        "blockedBadge": "Engellendi",
+        "allowedBadge": "İzin Verildi",
+        "upstreamLabel": "Üst Çözümleyici",
+        "validationEmpty": "Lütfen test etmek için bir alan adı girin."
+      },
+      "customLists": {
+        "blockedTitle": "Özel Engellenen Alan Adları",
+        "allowedTitle": "Özel İzin Verilen Alan Adları",
+        "blockedPlaceholder": "örn. ads.example.com",
+        "allowedPlaceholder": "örn. trusted.example.com",
+        "addBlocked": "Engelle",
+        "addAllowed": "İzin Ver",
+        "emptyBlocked": "Özel engellenen alan adı yok.",
+        "emptyAllowed": "Özel izin verilen alan adı yok.",
+        "removeLabel": "{{domain}} kaydını kaldır"
+      },
+      "recentLog": {
+        "title": "Son DNS Sorgu Günlüğü",
+        "empty": "Henüz DNS sorgusu kaydedilmedi. Filtrelemeyi incelemek için yukarıdaki Canlı Alan Adı Testini kullanın.",
+        "columns": {
+          "domain": "Alan Adı",
+          "verdict": "Karar",
+          "category": "Kategori",
+          "reason": "Neden",
+          "time": "Zaman"
+        }
+      }
+    },
+    "wireguard": {
+      "title": "WireGuard Profil Yöneticisi ve Bölünmüş Tünel",
+      "subtitle": "Kendi .conf profillerinizi uygulama bazlı bölünmüş tünelleme ile içe aktarın — sağlayıcı bağımlılığı yok",
+      "toolAvailable": "Araç Hazır",
+      "toolMissing": "Araç Bulunamadı",
+      "importToggleShow": ".conf Profili İçe Aktar",
+      "importToggleHide": "İçe Aktarma Formunu Gizle",
+      "importTitle": "WireGuard .conf Profili İçe Aktar",
+      "privateKeyNote": "Özel anahtarlar yalnızca cihazınızda saklanır ve arayüzde asla görüntülenmez.",
+      "nameLabel": "Profil Adı",
+      "namePlaceholder": "örn. Ev-WireGuard-AB",
+      "configLabel": "WireGuard .conf İçeriği",
+      "configPlaceholder": "[Interface]\nPrivateKey = ...\nAddress = 10.14.0.2/32\n\n[Peer]\nPublicKey = ...\nEndpoint = vpn.example.net:51820\nAllowedIPs = 0.0.0.0/0",
+      "importButton": "Profili İçe Aktar",
+      "importingButton": "İçe Aktarılıyor…",
+      "validationName": "Lütfen bir profil adı girin.",
+      "validationConfig": "Lütfen WireGuard .conf yapılandırmasını yapıştırın.",
+      "empty": "Henüz WireGuard profili içe aktarılmadı. Başlamak için yukarıya standart bir .conf dosyası yapıştırın.",
+      "activeBadge": "Bağlı",
+      "inactiveBadge": "Hazır",
+      "connectButton": "Bağlan",
+      "disconnectButton": "Bağlantıyı Kes",
+      "deleteButton": "Kaldır",
+      "endpointLabel": "Uç Nokta",
+      "addressLabel": "Arayüz IP",
+      "peerKeyLabel": "Eş Genel Anahtarı",
+      "dnsLabel": "DNS",
+      "mtuLabel": "MTU",
+      "presharedKeyBadge": "PSK",
+      "splitTunnel": {
+        "title": "Bölünmüş Tünelleme (Split Tunnel)",
+        "modeLabel": "Yönlendirme Modu",
+        "modes": {
+          "all_traffic": "Tüm Trafik",
+          "exclude_apps": "Uygulamaları Hariç Tut",
+          "include_apps": "Yalnızca Seçili Uygulamalar"
+        },
+        "appsLabel": "Uygulamalar (virgülle ayrılmış)",
+        "appsPlaceholder": "örn. steam, firefox, curl",
+        "saveButton": "Bölünmüş Tüneli Kaydet"
+      }
+    },
+    "tor": {
+      "title": "Yerleşik Tor Anonimlik Modu",
+      "subtitle": "Seçili uygulamaları veya tüm sistem trafiğini yerel Tor SOCKS5 servisi üzerinden yönlendirin",
+      "enableLabel": "Tor Modu",
+      "enableHint": "Tor soğan yönlendirme politikasını etkinleştir",
+      "reachable": "SOCKS5 Erişilebilir",
+      "notDetected": "Tor Servisi Algılanmadı",
+      "routingModeLabel": "Yönlendirme Kapsamı",
+      "modes": {
+        "selected_apps": "Seçili Uygulamalar",
+        "system_wide": "Sistem Geneli"
+      },
+      "socksPortLabel": "SOCKS5 Portu",
+      "exitCountryLabel": "Çıkış Ülkesi (İsteğe Bağlı ISO-2)",
+      "exitCountryPlaceholder": "örn. CH, DE, NL",
+      "useBridgesLabel": "obfs4 / Snowflake Köprülerini Kullan",
+      "useBridgesHint": "Kısıtlı ağlarda Tor bağlantılarını gizle",
+      "routedAppsLabel": "Yönlendirilen Uygulamalar (virgülle ayrılmış)",
+      "routedAppsPlaceholder": "örn. firefox, curl, signal-desktop",
+      "saveButton": "Tor Ayarlarını Kaydet",
+      "savingButton": "Kaydediliyor…"
+    },
+    "leakProtection": {
+      "title": "Katı Sızıntı Koruması ve Atomik nftables",
+      "subtitle": "Şifresiz DNS geçişlerini, IPv6 çift yığın sızıntılarını ve beklenmeyen açık trafik çıkışlarını engelleyin",
+      "strictKillSwitch": "Katı Tünel Kill-Switch",
+      "strictKillSwitchHint": "Aktif WireGuard veya Tor tüneli düşerse loopback dışındaki tüm trafiği kes",
+      "blockPlainDns": "Şifresiz DNS'i Engelle (Port 53)",
+      "blockPlainDnsHint": "Uygulamaların şifreli DNS'i atlamasını önlemek için doğrudan UDP/TCP port 53 çıkışını reddet",
+      "blockIpv6Leaks": "IPv6 Sızıntılarını Engelle",
+      "blockIpv6LeaksHint": "Yalnızca IPv4 VPN profilleri kullanılırken dış IPv6 paketlerini düşür",
+      "webrtcPlanned": "WebRTC Tarayıcı Sızıntı Kalkanı — Planlandı",
+      "nftablesTitle": "Gizlilik nftables Planı (table inet neteye_privacy)",
+      "showNftables": "Gizlilik Planını Göster",
+      "hideNftables": "Gizlilik Planını Gizle"
+    }
   }
 }
