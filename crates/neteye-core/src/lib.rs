@@ -1,3 +1,4 @@
+pub mod android;
 pub mod firewall;
 pub mod inventory;
 pub mod models;
@@ -7,6 +8,15 @@ pub mod rules;
 pub mod threat_intel;
 pub mod traffic;
 
+pub use android::{
+    AdbDeviceInfo, AndroidActionResult, AndroidAppCategory, AndroidAppPolicy, AndroidPolicyState,
+    AndroidRootDiagnostics, AndroidStateSnapshot, AndroidUpstreamExit, AndroidVpnIntentPlan,
+    AndroidVpnMode, AndroidVpnTunnelConfig, DEFAULT_ANDROID_DNS_SERVER,
+    DEFAULT_ANDROID_TUNNEL_IPV4, DEFAULT_ANDROID_TUNNEL_IPV6, DEFAULT_ANDROID_VPN_MTU,
+    HIGH_BACKGROUND_TX_BYTES, NETEYE_ANDROID_PACKAGE, assess_android_app_risk,
+    build_android_vpn_plan, default_android_app_catalog, validate_android_package_name,
+    validate_dns_server,
+};
 pub use firewall::{
     DEFAULT_EXFILTRATION_THRESHOLD_KBPS, FirewallCapabilities, FirewallEnforcementMode,
     FirewallPolicyState, FirewallStateSnapshot, MAX_PENDING_PROMPTS, MAX_RECENT_EVENTS,

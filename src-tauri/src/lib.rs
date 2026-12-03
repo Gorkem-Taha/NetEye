@@ -1,16 +1,18 @@
 use std::sync::Mutex;
 
 use neteye_core::{
-    BlocklistCategory, DeepNetworkInventory, DnsCheckResult, DnsProtocol, DnsProviderPreset,
-    FirewallStateSnapshot, LiveTrafficSnapshot, NetworkDiagnostics, NetworkOverview,
-    PrivacyActionResult, PrivacyStateSnapshot, PromptDecision, QuickActionResult, RuleAction,
-    RuleTargetType, SplitTunnelMode, TorRoutingMode,
+    AndroidActionResult, AndroidAppCategory, AndroidStateSnapshot, AndroidUpstreamExit,
+    AndroidVpnMode, BlocklistCategory, DeepNetworkInventory, DnsCheckResult, DnsProtocol,
+    DnsProviderPreset, FirewallStateSnapshot, LiveTrafficSnapshot, NetworkDiagnostics,
+    NetworkOverview, PrivacyActionResult, PrivacyStateSnapshot, PromptDecision, QuickActionResult,
+    RuleAction, RuleTargetType, SplitTunnelMode, TorRoutingMode,
 };
-use neteye_platform::{FirewallController, PrivacyController};
+use neteye_platform::{AndroidController, FirewallController, PrivacyController};
 use tauri::State;
 
 type FirewallState = Mutex<FirewallController>;
 type PrivacyState = Mutex<PrivacyController>;
+type AndroidState = Mutex<AndroidController>;
 
 fn lock_firewall<'a>(
     state: &'a FirewallState,
@@ -26,6 +28,14 @@ fn lock_privacy<'a>(
     state
         .lock()
         .map_err(|_| "Privacy controller state lock was poisoned.".to_string())
+}
+
+fn lock_android<'a>(
+    state: &'a AndroidState,
+) -> Result<std::sync::MutexGuard<'a, AndroidController>, String> {
+    state
+        .lock()
+        .map_err(|_| "Android controller state lock was poisoned.".to_string())
 }
 
 /// Collects a snapshot of host network interfaces, routing, DNS, and risk posture.
@@ -529,12 +539,172 @@ fn run_privacy_leak_audit_impl(state: &PrivacyState) -> Result<PrivacyActionResu
     Ok(controller.run_leak_audit_with_overview(&overview))
 }
 
+// ============================================================================
+// Phase 4: Android APK Shield (VPN Policy Engine, ADB Bridge & Root Consent)
+// ============================================================================
+
+/// Returns the current Android Shield policy snapshot, `VpnService` intent plan, and ADB state.
+#[tauri::command]
+fn get_android_state(state: State<'_, AndroidState>) -> Result<AndroidStateSnapshot, String> {
+    get_android_state_impl(state.inner())
+}
+
+fn get_android_state_impl(state: &AndroidState) -> Result<AndroidStateSnapshot, String> {
+    let controller = lock_android(state)?;
+    Ok(controller.snapshot())
+}
+
+/// Validates and updates Android `VpnService` tunnel and lockdown configuration.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn update_android_vpn_config(
+    state: State<'_, AndroidState>,
+    enabled: bool,
+    mode: AndroidVpnMode,
+    upstream_exit: AndroidUpstreamExit,
+    dns_server: String,
+    block_ads_trackers: bool,
+    block_background_by_default: bool,
+    strict_lockdown: bool,
+    notify_new_app_connections: bool,
+) -> Result<AndroidActionResult, String> {
+    update_android_vpn_config_impl(
+        state.inner(),
+        enabled,
+        mode,
+        upstream_exit,
+        dns_server,
+        block_ads_trackers,
+        block_background_by_default,
+        strict_lockdown,
+        notify_new_app_connections,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn update_android_vpn_config_impl(
+    state: &AndroidState,
+    enabled: bool,
+    mode: AndroidVpnMode,
+    upstream_exit: AndroidUpstreamExit,
+    dns_server: String,
+    block_ads_trackers: bool,
+    block_background_by_default: bool,
+    strict_lockdown: bool,
+    notify_new_app_connections: bool,
+) -> Result<AndroidActionResult, String> {
+    let mut controller = lock_android(state)?;
+    controller.update_vpn_config(
+        enabled,
+        mode,
+        upstream_exit,
+        dns_server,
+        block_ads_trackers,
+        block_background_by_default,
+        strict_lockdown,
+        notify_new_app_connections,
+    )
+}
+
+/// Updates per-app firewall, Wi-Fi/cellular, background, and upstream exit routing policies.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn set_android_app_policy(
+    state: State<'_, AndroidState>,
+    package_name: String,
+    blocked: bool,
+    allow_wifi: bool,
+    allow_cellular: bool,
+    allow_background: bool,
+    route_via_exit: AndroidUpstreamExit,
+) -> Result<AndroidActionResult, String> {
+    set_android_app_policy_impl(
+        state.inner(),
+        package_name,
+        blocked,
+        allow_wifi,
+        allow_cellular,
+        allow_background,
+        route_via_exit,
+    )
+}
+
+fn set_android_app_policy_impl(
+    state: &AndroidState,
+    package_name: String,
+    blocked: bool,
+    allow_wifi: bool,
+    allow_cellular: bool,
+    allow_background: bool,
+    route_via_exit: AndroidUpstreamExit,
+) -> Result<AndroidActionResult, String> {
+    let mut controller = lock_android(state)?;
+    controller.set_app_policy(
+        package_name,
+        blocked,
+        allow_wifi,
+        allow_cellular,
+        allow_background,
+        route_via_exit,
+    )
+}
+
+/// Validates and adds a new Android package entry to the policy catalog.
+#[tauri::command]
+fn add_android_app_entry(
+    state: State<'_, AndroidState>,
+    package_name: String,
+    app_name: String,
+    category: AndroidAppCategory,
+) -> Result<AndroidActionResult, String> {
+    add_android_app_entry_impl(state.inner(), package_name, app_name, category)
+}
+
+fn add_android_app_entry_impl(
+    state: &AndroidState,
+    package_name: String,
+    app_name: String,
+    category: AndroidAppCategory,
+) -> Result<AndroidActionResult, String> {
+    let mut controller = lock_android(state)?;
+    controller.add_app_entry(package_name, app_name, category)
+}
+
+/// Updates explicit user consent for optional root-assisted Android diagnostics.
+#[tauri::command]
+fn set_android_root_consent(
+    state: State<'_, AndroidState>,
+    consented: bool,
+) -> Result<AndroidActionResult, String> {
+    set_android_root_consent_impl(state.inner(), consented)
+}
+
+fn set_android_root_consent_impl(
+    state: &AndroidState,
+    consented: bool,
+) -> Result<AndroidActionResult, String> {
+    let mut controller = lock_android(state)?;
+    Ok(controller.set_root_consent(consented))
+}
+
+/// Probes connected Android devices/emulators via `adb devices -l`.
+#[tauri::command]
+fn scan_adb_devices(state: State<'_, AndroidState>) -> Result<AndroidActionResult, String> {
+    scan_adb_devices_impl(state.inner())
+}
+
+fn scan_adb_devices_impl(state: &AndroidState) -> Result<AndroidActionResult, String> {
+    let mut controller = lock_android(state)?;
+    Ok(controller.scan_adb_devices())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(Mutex::new(FirewallController::with_default_storage()))
         .manage(Mutex::new(PrivacyController::with_default_storage()))
+        .manage(Mutex::new(AndroidController::with_default_storage()))
         .invoke_handler(tauri::generate_handler![
             get_network_overview,
             get_deep_network_inventory,
@@ -562,7 +732,13 @@ pub fn run() {
             remove_wireguard_profile,
             update_tor_config,
             update_leak_protection,
-            run_privacy_leak_audit
+            run_privacy_leak_audit,
+            get_android_state,
+            update_android_vpn_config,
+            set_android_app_policy,
+            add_android_app_entry,
+            set_android_root_consent,
+            scan_adb_devices
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -768,5 +944,119 @@ AllowedIPs = 0.0.0.0/0\n";
 
         let stopped = set_dns_proxy_running_impl(&state, false).expect("stop dns proxy");
         assert!(!stopped.state.runtime.dns_proxy_running);
+    }
+
+    #[test]
+    fn phase4_android_commands_manage_vpn_apps_root_consent_and_adb() {
+        let state = Mutex::new(AndroidController::new_in_memory());
+
+        let initial = get_android_state_impl(&state).expect("initial android state");
+        assert!(!initial.vpn_config.enabled);
+        assert_eq!(initial.vpn_config.mode, AndroidVpnMode::RootlessVpn);
+        assert!(!initial.root_diagnostics.root_mode_consented);
+        assert!(initial.total_apps_count >= 6);
+        assert!(
+            initial
+                .vpn_intent_plan
+                .disallowed_from_vpn_packages
+                .contains(&neteye_core::NETEYE_ANDROID_PACKAGE.to_string())
+        );
+
+        // RootAssisted must fail before explicit root consent.
+        assert!(
+            update_android_vpn_config_impl(
+                &state,
+                true,
+                AndroidVpnMode::RootAssisted,
+                AndroidUpstreamExit::Wireguard,
+                "9.9.9.9".to_string(),
+                true,
+                true,
+                false,
+                true,
+            )
+            .is_err()
+        );
+
+        let consented = set_android_root_consent_impl(&state, true).expect("grant root consent");
+        assert!(consented.success);
+        assert!(consented.state.root_diagnostics.root_mode_consented);
+
+        let updated_vpn = update_android_vpn_config_impl(
+            &state,
+            true,
+            AndroidVpnMode::RootAssisted,
+            AndroidUpstreamExit::Wireguard,
+            "https://dns.quad9.net/dns-query".to_string(),
+            true,
+            true,
+            false,
+            true,
+        )
+        .expect("update android vpn config");
+        assert!(updated_vpn.success);
+        assert!(updated_vpn.state.vpn_config.enabled);
+        assert_eq!(updated_vpn.state.vpn_config.mode, AndroidVpnMode::RootAssisted);
+        assert_eq!(
+            updated_vpn.state.vpn_config.dns_server,
+            "https://dns.quad9.net/dns-query"
+        );
+
+        let added = add_android_app_entry_impl(
+            &state,
+            "com.protonvpn.android".to_string(),
+            "Proton VPN".to_string(),
+            AndroidAppCategory::User,
+        )
+        .expect("add android app entry");
+        assert!(added.success);
+        assert!(
+            added
+                .state
+                .apps
+                .iter()
+                .any(|app| app.package_name == "com.protonvpn.android")
+        );
+
+        let updated_app = set_android_app_policy_impl(
+            &state,
+            "com.protonvpn.android".to_string(),
+            true,
+            false,
+            false,
+            false,
+            AndroidUpstreamExit::Tor,
+        )
+        .expect("set android app policy");
+        assert!(updated_app.success);
+        assert!(
+            updated_app
+                .state
+                .vpn_intent_plan
+                .blocked_packages
+                .contains(&"com.protonvpn.android".to_string())
+        );
+
+        // Self-block guard prevents blocking NetEye itself.
+        assert!(
+            set_android_app_policy_impl(
+                &state,
+                neteye_core::NETEYE_ANDROID_PACKAGE.to_string(),
+                true,
+                true,
+                true,
+                true,
+                AndroidUpstreamExit::DirectFiltered,
+            )
+            .is_err()
+        );
+
+        let scanned = scan_adb_devices_impl(&state).expect("scan adb devices");
+        assert!(scanned.success);
+        assert!(!scanned.message.is_empty());
+
+        let revoked = set_android_root_consent_impl(&state, false).expect("revoke root consent");
+        assert!(!revoked.state.root_diagnostics.root_mode_consented);
+        assert_eq!(revoked.state.vpn_config.mode, AndroidVpnMode::RootlessVpn);
     }
 }

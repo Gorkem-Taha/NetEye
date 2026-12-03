@@ -2,7 +2,7 @@
   "app": {
     "name": "NetEye",
     "subtitle": "Ağ İstihbaratı ve Güvenliği",
-    "phaseBadge": "Faz 3 · Gizlilik ve Anonimlik Kalkanı",
+    "phaseBadge": "Faz 4 · Android APK ve Mobil Kalkan",
     "previewMode": "Tarayıcı Önizlemesi",
     "offlineFirstNote": "Çevrimdışı-öncelikli telemetri · Tüm tanılama verileri yalnızca cihazınızda kalır",
     "lastUpdated": "Son güncelleme: {{time}}"
@@ -14,7 +14,8 @@
     "ports": "Açık Portlar",
     "inventory": "Derin Ağ",
     "firewall": "Güvenlik Duvarı",
-    "privacy": "Gizlilik Kalkanı"
+    "privacy": "Gizlilik Kalkanı",
+    "android": "Android APK"
   },
   "actions": {
     "refresh": "Yenile",
@@ -83,7 +84,12 @@
       "exfiltration_spike": "Giden yükleme hızı veri sızdırma eşiğinizi aştı.",
       "binary_hash_changed": "Çalıştırılabilir dosyanın SHA-256 parmak izi son onaydan bu yana değişti.",
       "arp_spoof": "Yinelenen MAC adresi anomalisi yerel ağda olası ARP sahteciliğine işaret ediyor.",
-      "insecure_wifi": "Bağlı kablosuz ağ zayıf veya şifresiz koruma kullanıyor."
+      "insecure_wifi": "Bağlı kablosuz ağ zayıf veya şifresiz koruma kullanıyor.",
+      "high_background_upload": "Uygulama arka plandayken yüksek miktarda veri yüklemesi tespit edildi.",
+      "tracker_sdk_package": "Paket bilinen reklam veya analiz izleyici SDK'ları içeriyor.",
+      "unrestricted_background_access": "Uygulamanın kısıtlamasız arka plan ağ erişimi bulunuyor.",
+      "blocked_by_policy": "İnternet erişimi NetEye uygulama bazlı kuralınız tarafından engellendi.",
+      "routed_via_tunnel": "Uygulama trafiği şifreli bir üst tünel (WireGuard / Tor) üzerinden yönlendiriliyor."
     },
     "unknownReason": "Tanılama uyarısı: {{code}}"
   },
@@ -335,10 +341,10 @@
         "title": "Android APK Kalkanı",
         "description": "Root gerektirmeyen VpnService güvenlik duvarı, uygulama bazlı internet kesme, şifreli DNS ve mobil risk renklendirmesi."
       },
-      "intelligence": {
+      "browser": {
         "phase": "Faz 5",
-        "title": "Adli Zaman Çizelgesi ve Yerel SIEM Dışa Aktarımı",
-        "description": "Geçmiş trafik tekrar oynatma, imzalı çevrimdışı tehdit beslemeleri, olay anlık görüntüleri ve gizlilik dostu JSON/CSV denetim raporları."
+        "title": "Tarayıcı Eşlikçi Eklentisi",
+        "description": "WebRTC sızıntı koruması, sekme bazlı izleyici görünürlüğü, oltalama uyarıları ve tarayıcıyla eşzamanlı şifreli DNS koruması."
       }
     }
   },
@@ -684,6 +690,143 @@
       "nftablesTitle": "Gizlilik nftables Planı (table inet neteye_privacy)",
       "showNftables": "Gizlilik Planını Göster",
       "hideNftables": "Gizlilik Planını Gizle"
+    }
+  },
+  "android": {
+    "title": "Android APK ve Mobil Kalkan",
+    "subtitle": "Root gerektirmeyen Android VpnService güvenlik duvarı, birleşik WireGuard/Tor çıkış tüneli, uygulama bazlı internet kesme ve ADB köprüsü",
+    "loading": "Android mobil kalkan durumu yükleniyor…",
+    "platform": {
+      "androidDevice": "Android Cihaz",
+      "desktopStaging": "Masaüstü Hazırlık / ADB Köprüsü",
+      "runtimeLabel": "Çalışma Ortamı: {{platform}}"
+    },
+    "vpn": {
+      "title": "Android VpnService Tünel Kontrolü",
+      "subtitle": "Tek birleşik yerel VPN tüneli — Android'de harici VPN çakışması olmadan uygulama bazlı filtreleme ve WireGuard veya Tor çıkışı sağlar",
+      "activeLabel": "Root'suz VpnService",
+      "activeState": "Tünel Aktif",
+      "inactiveState": "Tünel Duraklatıldı",
+      "toggleLabel": "Android VpnService tünelini aç/kapat",
+      "modeLabel": "Güvenlik Duvarı Modu",
+      "modes": {
+        "rootless_vpn": "Root'suz VpnService (Varsayılan)",
+        "root_assisted": "Root Destekli Tanılama"
+      },
+      "exitLabel": "Birleşik Tek Tünel Çıkış Seçici",
+      "exitConflictNote": "Android aynı anda yalnızca tek bir VpnService'e izin verir — NetEye filtreleme ile WireGuard veya Tor çıkışını tek tünelde birleştirir, harici VPN çakışması yaratmaz.",
+      "exits": {
+        "direct_filtered": "Doğrudan Filtreli",
+        "wireguard": "WireGuard Tüneli",
+        "tor": "Tor Ağı"
+      },
+      "dnsLabel": "Şifreli DNS / Çözümleyici",
+      "dnsPlaceholder": "örn. 9.9.9.9 veya https://dns.quad9.net/dns-query",
+      "toggles": {
+        "blockAdsTrackers": "Reklam ve İzleyici Engelleme",
+        "blockAdsTrackersHint": "Bilinen mobil reklam ve izleyici SDK alan adlarını VPN tüneli içinde filtrele",
+        "blockBackgroundByDefault": "Varsayılan Olarak Arka Planı Engelle",
+        "blockBackgroundByDefaultHint": "Yeni eklenen uygulamaların arka planda veri göndermesini kısıtla",
+        "strictLockdown": "Katı Kilitleme (Kill-Switch)",
+        "strictLockdownHint": "NetEye VpnService tüneli kesilirse tüm mobil trafiği durdur",
+        "notifyNewAppConnections": "Yeni Uygulama Bağlantılarını Bildir",
+        "notifyNewAppConnectionsHint": "Yeni yüklenen bir uygulama internete erişmek istediğinde anında uyar"
+      },
+      "saveButton": "Tünel Ayarlarını Kaydet",
+      "savingButton": "Kaydediliyor…",
+      "validationDns": "Lütfen bir DNS sunucu IP'si veya DoH/DoT adresi girin.",
+      "counters": {
+        "totalApps": "Toplam Uygulama",
+        "blockedApps": "Engellenen Uygulama",
+        "tunnelMtu": "Tünel MTU",
+        "tunnelAddresses": "Yerel Tünel IPv4 / IPv6"
+      }
+    },
+    "apps": {
+      "title": "Uygulama Bazlı Android Güvenlik Duvarı",
+      "subtitle": "İnterneti tamamen kesin veya paket bazında Wi-Fi, Hücresel, Arka Plan verisi ve çıkış tünelini yönetin",
+      "searchPlaceholder": "Uygulama veya paket adı ara (örn. com.instagram)…",
+      "searchLabel": "Android uygulamalarında ara",
+      "showingCount": "{{total}} yönetilen paketten {{visible}} tanesi gösteriliyor",
+      "filters": {
+        "all": "Tümü",
+        "blocked": "Engelli",
+        "user": "Kullanıcı",
+        "system": "Sistem",
+        "flagged": "Riskli"
+      },
+      "categories": {
+        "user": "Kullanıcı",
+        "system": "Sistem"
+      },
+      "addForm": {
+        "title": "Paket Kuralı Ekle",
+        "packageLabel": "Paket Adı",
+        "packagePlaceholder": "örn. com.example.tracker",
+        "nameLabel": "Uygulama Adı",
+        "namePlaceholder": "örn. Örnek Uygulama",
+        "categoryLabel": "Kategori",
+        "submitButton": "Paket Ekle",
+        "submitting": "Ekleniyor…",
+        "validationEmpty": "Hem geçerli bir paket adı hem de uygulama adı girin.",
+        "validationFormat": "Paket adı boşluksuz ve noktalı biçimde olmalıdır (örn. com.example.app)."
+      },
+      "controls": {
+        "blockInternet": "İnterneti Kes",
+        "allowInternet": "İnternete İzin Ver",
+        "selfProtected": "Öz Korumalı",
+        "wifi": "Wi-Fi",
+        "cellular": "Hücresel",
+        "background": "Arka Plan",
+        "exitRouteLabel": "Çıkış Yolu",
+        "uid": "UID {{uid}}",
+        "rx": "İndirme",
+        "tx": "Yükleme"
+      },
+      "empty": "Mevcut arama veya filtreyle eşleşen Android paketi bulunamadı."
+    },
+    "root": {
+      "title": "İsteğe Bağlı Root Tanılaması",
+      "subtitle": "Root yetkili cihazlar için açık onaylı salt okunur çekirdek ve netfilter incelemesi",
+      "warningBanner": "NetEye varsayılan olarak Android VpnService ile %100 root'suz çalışır. Bu anahtar yalnızca açık onayınızla salt okunur root tanılaması çalıştırır — sistem bölümlerinde değişiklik yapmaz.",
+      "consentLabel": "İsteğe Bağlı Root Tanılamasını Etkinleştir",
+      "consentHint": "Varsayılan KAPALI · Yalnızca onay verirseniz su/SELinux/iptables/nft denetler",
+      "consentedBadge": "Onaylı (Salt Okunur)",
+      "disabledBadge": "Kapalı (Root'suz Varsayılan)",
+      "fields": {
+        "rootDetected": "Root İkilisi",
+        "suPath": "su Yolu",
+        "selinux": "SELinux",
+        "kernel": "Çekirdek",
+        "netfilter": "iptables / nft",
+        "sockets": "Aktif Soket"
+      },
+      "detected": "Tespit Edildi",
+      "notDetected": "Tespit Edilmedi",
+      "available": "Mevcut",
+      "unavailable": "Yok",
+      "notesTitle": "Tanılama Notları"
+    },
+    "adb": {
+      "title": "ADB Cihaz Köprüsü",
+      "subtitle": "Masaüstü hazırlık modunda USB ile bağlı Android telefonları ve emülatörleri inceleyin",
+      "adbReady": "ADB Hazır",
+      "adbMissing": "ADB Bulunamadı",
+      "scanButton": "ADB Cihazlarını Tara",
+      "scanningButton": "ADB Taranıyor…",
+      "empty": "USB/ADB üzerinden bağlı Android cihazı bulunamadı. USB Hata Ayıklama açık bir cihaz bağlayıp ADB Cihazlarını Tara düğmesine tıklayın.",
+      "modelUnknown": "Bilinmeyen Model",
+      "deviceLabel": "Cihaz",
+      "transportLabel": "Aktarım"
+    },
+    "vpnPlan": {
+      "title": "NetEyeVpnService Politika JSON Önizlemesi",
+      "subtitle": "Android Kotlin NetEyeVpnService tarafından doğrudan tüketilen serileştirilmiş politika planı",
+      "showButton": "JSON Planını Göster",
+      "hideButton": "JSON Planını Gizle",
+      "blockedBadge": "{{count}} engelli",
+      "allowedBadge": "{{count}} izinli",
+      "disallowedBadge": "{{count}} döngü-hariç"
     }
   }
 }

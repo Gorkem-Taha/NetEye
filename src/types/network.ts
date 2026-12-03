@@ -31,7 +31,12 @@ export type StandardRiskReason =
   | "exfiltration_spike"
   | "binary_hash_changed"
   | "arp_spoof"
-  | "insecure_wifi";
+  | "insecure_wifi"
+  | "high_background_upload"
+  | "tracker_sdk_package"
+  | "unrestricted_background_access"
+  | "blocked_by_policy"
+  | "routed_via_tunnel";
 
 export interface NetworkInterfaceSummary {
   name: string;
@@ -225,7 +230,12 @@ export type PromptTrigger =
   | "exfiltration_spike"
   | "binary_hash_changed"
   | "arp_spoof"
-  | "insecure_wifi";
+  | "insecure_wifi"
+  | "high_background_upload"
+  | "tracker_sdk_package"
+  | "unrestricted_background_access"
+  | "blocked_by_policy"
+  | "routed_via_tunnel";
 
 export interface PendingPrompt {
   id: string;
@@ -441,4 +451,98 @@ export interface PrivacyActionResult {
   message: string;
   enforcementMode: FirewallEnforcementMode;
   state: PrivacyStateSnapshot;
+}
+
+// ============================================================================
+// Phase 4: Android APK & Mobile Shield (Rootless VpnService & ADB Bridge)
+// ============================================================================
+
+export type AndroidVpnMode = "rootless_vpn" | "root_assisted";
+export type AndroidUpstreamExit = "direct_filtered" | "wireguard" | "tor";
+export type AndroidAppCategory = "user" | "system";
+
+export interface AndroidAppPolicy {
+  packageName: string;
+  appName: string;
+  uid: number;
+  category: AndroidAppCategory;
+  hasInternetPermission: boolean;
+  allowWifi: boolean;
+  allowCellular: boolean;
+  allowBackground: boolean;
+  routeViaExit: AndroidUpstreamExit;
+  blocked: boolean;
+  riskLevel: RiskLevel;
+  riskReasons: string[];
+  lastSeenRxBytes: number;
+  lastSeenTxBytes: number;
+}
+
+export interface AndroidVpnTunnelConfig {
+  enabled: boolean;
+  mode: AndroidVpnMode;
+  upstreamExit: AndroidUpstreamExit;
+  localTunnelIpv4: string;
+  localTunnelIpv6: string;
+  dnsServer: string;
+  blockAdsTrackers: boolean;
+  blockBackgroundByDefault: boolean;
+  strictLockdown: boolean;
+  notifyNewAppConnections: boolean;
+  rootDiagnosticsEnabled: boolean;
+}
+
+export interface AndroidVpnIntentPlan {
+  tunnelIpv4: string;
+  tunnelIpv6: string;
+  mtu: number;
+  dnsServers: string[];
+  upstreamExit: AndroidUpstreamExit;
+  strictLockdown: boolean;
+  blockAdsTrackers: boolean;
+  blockedPackages: string[];
+  allowedPackages: string[];
+  disallowedFromVpnPackages: string[];
+  blockedCount: number;
+}
+
+export interface AndroidRootDiagnostics {
+  rootDetected: boolean;
+  suBinaryPath: string | null;
+  rootModeConsented: boolean;
+  selinuxMode: string | null;
+  kernelVersion: string | null;
+  iptablesAvailable: boolean;
+  nftAvailable: boolean;
+  socketCount: number | null;
+  notes: string[];
+}
+
+export interface AdbDeviceInfo {
+  serial: string;
+  state: string;
+  model: string | null;
+  device: string | null;
+  transportId: string | null;
+}
+
+export interface AndroidStateSnapshot {
+  runtimePlatform: string;
+  isRunningOnAndroid: boolean;
+  adbAvailable: boolean;
+  adbDevices: AdbDeviceInfo[];
+  vpnConfig: AndroidVpnTunnelConfig;
+  apps: AndroidAppPolicy[];
+  vpnIntentPlan: AndroidVpnIntentPlan;
+  vpnPlanJsonPreview: string;
+  rootDiagnostics: AndroidRootDiagnostics;
+  blockedAppsCount: number;
+  totalAppsCount: number;
+  lastUpdatedUnixMs: number;
+}
+
+export interface AndroidActionResult {
+  success: boolean;
+  message: string;
+  state: AndroidStateSnapshot;
 }

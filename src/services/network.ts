@@ -1,6 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   ActiveTunnelKind,
+  AdbDeviceInfo,
+  AndroidActionResult,
+  AndroidAppCategory,
+  AndroidAppPolicy,
+  AndroidStateSnapshot,
+  AndroidUpstreamExit,
+  AndroidVpnIntentPlan,
+  AndroidVpnMode,
+  AndroidVpnTunnelConfig,
   BlocklistCategory,
   DeepNetworkInventory,
   DnsCheckResult,
@@ -2117,5 +2126,474 @@ export async function runPrivacyLeakAudit(): Promise<PrivacyActionResult> {
     message: `Leak audit completed — Privacy Score ${previewPrivacyState.lastLeakAudit.privacyScore}/100`,
     enforcementMode: previewPrivacyState.runtime.enforcementMode,
     state: clonePreviewPrivacyState(),
+  };
+}
+
+// ============================================================================
+// Phase 4: Android APK & Mobile Shield (Rootless VpnService & ADB Bridge)
+// ============================================================================
+
+export interface UpdateAndroidVpnConfigArgs {
+  enabled: boolean;
+  mode: AndroidVpnMode;
+  upstreamExit: AndroidUpstreamExit;
+  dnsServer: string;
+  blockAdsTrackers: boolean;
+  blockBackgroundByDefault: boolean;
+  strictLockdown: boolean;
+  notifyNewAppConnections: boolean;
+}
+
+export interface SetAndroidAppPolicyArgs {
+  packageName: string;
+  blocked: boolean;
+  allowWifi: boolean;
+  allowCellular: boolean;
+  allowBackground: boolean;
+  routeViaExit: AndroidUpstreamExit;
+}
+
+const NETEYE_ANDROID_PACKAGE = "com.owog.neteye";
+
+function computePreviewAndroidVpnPlan(
+  vpnConfig: AndroidVpnTunnelConfig,
+  apps: AndroidAppPolicy[],
+): AndroidVpnIntentPlan {
+  const blockedPackages = apps
+    .filter((app) => app.blocked && app.packageName !== NETEYE_ANDROID_PACKAGE)
+    .map((app) => app.packageName);
+  const allowedPackages = apps
+    .filter((app) => !app.blocked && app.packageName !== NETEYE_ANDROID_PACKAGE)
+    .map((app) => app.packageName);
+  const disallowedFromVpnPackages = [NETEYE_ANDROID_PACKAGE];
+  const dnsServers = vpnConfig.dnsServer
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+  return {
+    tunnelIpv4: vpnConfig.localTunnelIpv4,
+    tunnelIpv6: vpnConfig.localTunnelIpv6,
+    mtu: vpnConfig.upstreamExit === "wireguard" ? 1280 : 1500,
+    dnsServers: dnsServers.length > 0 ? dnsServers : ["9.9.9.9"],
+    upstreamExit: vpnConfig.upstreamExit,
+    strictLockdown: vpnConfig.strictLockdown,
+    blockAdsTrackers: vpnConfig.blockAdsTrackers,
+    blockedPackages,
+    allowedPackages,
+    disallowedFromVpnPackages,
+    blockedCount: blockedPackages.length,
+  };
+}
+
+function createInitialPreviewAndroidState(): AndroidStateSnapshot {
+  const vpnConfig: AndroidVpnTunnelConfig = {
+    enabled: true,
+    mode: "rootless_vpn",
+    upstreamExit: "direct_filtered",
+    localTunnelIpv4: "10.215.0.1/32",
+    localTunnelIpv6: "fd00:215::1/128",
+    dnsServer: "9.9.9.9",
+    blockAdsTrackers: true,
+    blockBackgroundByDefault: true,
+    strictLockdown: false,
+    notifyNewAppConnections: true,
+    rootDiagnosticsEnabled: false,
+  };
+
+  const apps: AndroidAppPolicy[] = [
+    {
+      packageName: "com.zhiliaoapp.musically",
+      appName: "TikTok",
+      uid: 10248,
+      category: "user",
+      hasInternetPermission: true,
+      allowWifi: false,
+      allowCellular: false,
+      allowBackground: false,
+      routeViaExit: "direct_filtered",
+      blocked: true,
+      riskLevel: "danger",
+      riskReasons: [
+        "high_background_upload",
+        "tracker_sdk_package",
+        "blocked_by_policy",
+      ],
+      lastSeenRxBytes: 428_910_080,
+      lastSeenTxBytes: 94_371_840,
+    },
+    {
+      packageName: "com.instagram.android",
+      appName: "Instagram",
+      uid: 10231,
+      category: "user",
+      hasInternetPermission: true,
+      allowWifi: true,
+      allowCellular: true,
+      allowBackground: false,
+      routeViaExit: "direct_filtered",
+      blocked: false,
+      riskLevel: "suspicious",
+      riskReasons: ["tracker_sdk_package", "unrestricted_background_access"],
+      lastSeenRxBytes: 312_489_984,
+      lastSeenTxBytes: 41_943_040,
+    },
+    {
+      packageName: "com.google.android.gms",
+      appName: "Google Play Services",
+      uid: 10112,
+      category: "system",
+      hasInternetPermission: true,
+      allowWifi: true,
+      allowCellular: true,
+      allowBackground: true,
+      routeViaExit: "direct_filtered",
+      blocked: false,
+      riskLevel: "suspicious",
+      riskReasons: ["unrestricted_background_access", "tracker_sdk_package"],
+      lastSeenRxBytes: 86_507_520,
+      lastSeenTxBytes: 18_874_368,
+    },
+    {
+      packageName: "org.mozilla.firefox",
+      appName: "Firefox",
+      uid: 10205,
+      category: "user",
+      hasInternetPermission: true,
+      allowWifi: true,
+      allowCellular: true,
+      allowBackground: true,
+      routeViaExit: "wireguard",
+      blocked: false,
+      riskLevel: "safe",
+      riskReasons: ["encrypted_known_service", "routed_via_tunnel"],
+      lastSeenRxBytes: 198_180_864,
+      lastSeenTxBytes: 14_680_064,
+    },
+    {
+      packageName: "com.whatsapp",
+      appName: "WhatsApp",
+      uid: 10219,
+      category: "user",
+      hasInternetPermission: true,
+      allowWifi: true,
+      allowCellular: true,
+      allowBackground: true,
+      routeViaExit: "direct_filtered",
+      blocked: false,
+      riskLevel: "safe",
+      riskReasons: ["encrypted_known_service"],
+      lastSeenRxBytes: 124_780_544,
+      lastSeenTxBytes: 22_020_096,
+    },
+    {
+      packageName: NETEYE_ANDROID_PACKAGE,
+      appName: "NetEye Shield",
+      uid: 10299,
+      category: "user",
+      hasInternetPermission: true,
+      allowWifi: true,
+      allowCellular: true,
+      allowBackground: true,
+      routeViaExit: "direct_filtered",
+      blocked: false,
+      riskLevel: "safe",
+      riskReasons: ["clean"],
+      lastSeenRxBytes: 1_048_576,
+      lastSeenTxBytes: 262_144,
+    },
+  ];
+
+  const vpnIntentPlan = computePreviewAndroidVpnPlan(vpnConfig, apps);
+
+  return {
+    runtimePlatform: "linux/x86_64 (preview)",
+    isRunningOnAndroid: false,
+    adbAvailable: true,
+    adbDevices: [],
+    vpnConfig,
+    apps,
+    vpnIntentPlan,
+    vpnPlanJsonPreview: JSON.stringify(vpnIntentPlan, null, 2),
+    rootDiagnostics: {
+      rootDetected: false,
+      suBinaryPath: null,
+      rootModeConsented: false,
+      selinuxMode: "Enforcing",
+      kernelVersion: "6.1.75-android14-preview",
+      iptablesAvailable: true,
+      nftAvailable: true,
+      socketCount: null,
+      notes: [
+        "NetEye operates 100% rootless by default via Android VpnService.",
+        "Opt-in root diagnostics remain disabled until explicitly consented.",
+      ],
+    },
+    blockedAppsCount: vpnIntentPlan.blockedCount,
+    totalAppsCount: apps.length,
+    lastUpdatedUnixMs: Date.now(),
+  };
+}
+
+const previewAndroidState: AndroidStateSnapshot =
+  createInitialPreviewAndroidState();
+let previewAndroidUidCounter = 10310;
+let previewAdbScanToggle = false;
+
+function syncPreviewAndroidPlan(): void {
+  const plan = computePreviewAndroidVpnPlan(
+    previewAndroidState.vpnConfig,
+    previewAndroidState.apps,
+  );
+  previewAndroidState.vpnIntentPlan = plan;
+  previewAndroidState.vpnPlanJsonPreview = JSON.stringify(plan, null, 2);
+  previewAndroidState.blockedAppsCount = plan.blockedCount;
+  previewAndroidState.totalAppsCount = previewAndroidState.apps.length;
+  previewAndroidState.lastUpdatedUnixMs = Date.now();
+}
+
+function clonePreviewAndroidState(): AndroidStateSnapshot {
+  return {
+    ...previewAndroidState,
+    adbDevices: previewAndroidState.adbDevices.map((d) => ({ ...d })),
+    vpnConfig: { ...previewAndroidState.vpnConfig },
+    apps: previewAndroidState.apps.map((app) => ({
+      ...app,
+      riskReasons: [...app.riskReasons],
+    })),
+    vpnIntentPlan: {
+      ...previewAndroidState.vpnIntentPlan,
+      dnsServers: [...previewAndroidState.vpnIntentPlan.dnsServers],
+      blockedPackages: [...previewAndroidState.vpnIntentPlan.blockedPackages],
+      allowedPackages: [...previewAndroidState.vpnIntentPlan.allowedPackages],
+      disallowedFromVpnPackages: [
+        ...previewAndroidState.vpnIntentPlan.disallowedFromVpnPackages,
+      ],
+    },
+    rootDiagnostics: {
+      ...previewAndroidState.rootDiagnostics,
+      notes: [...previewAndroidState.rootDiagnostics.notes],
+    },
+  };
+}
+
+export async function fetchAndroidState(): Promise<AndroidStateSnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<AndroidStateSnapshot>("get_android_state");
+  }
+
+  return clonePreviewAndroidState();
+}
+
+export async function updateAndroidVpnConfig(
+  args: UpdateAndroidVpnConfigArgs,
+): Promise<AndroidActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<AndroidActionResult>("update_android_vpn_config", {
+      enabled: args.enabled,
+      mode: args.mode,
+      upstreamExit: args.upstreamExit,
+      dnsServer: args.dnsServer,
+      blockAdsTrackers: args.blockAdsTrackers,
+      blockBackgroundByDefault: args.blockBackgroundByDefault,
+      strictLockdown: args.strictLockdown,
+      notifyNewAppConnections: args.notifyNewAppConnections,
+    });
+  }
+
+  const trimmedDns = args.dnsServer.trim();
+  if (!trimmedDns) {
+    throw new Error("DNS server cannot be empty.");
+  }
+
+  previewAndroidState.vpnConfig = {
+    ...previewAndroidState.vpnConfig,
+    enabled: args.enabled,
+    mode: args.mode,
+    upstreamExit: args.upstreamExit,
+    dnsServer: trimmedDns,
+    blockAdsTrackers: args.blockAdsTrackers,
+    blockBackgroundByDefault: args.blockBackgroundByDefault,
+    strictLockdown: args.strictLockdown,
+    notifyNewAppConnections: args.notifyNewAppConnections,
+  };
+  syncPreviewAndroidPlan();
+
+  return {
+    success: true,
+    message: `Android VpnService configuration updated (${args.upstreamExit})`,
+    state: clonePreviewAndroidState(),
+  };
+}
+
+export async function setAndroidAppPolicy(
+  args: SetAndroidAppPolicyArgs,
+): Promise<AndroidActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<AndroidActionResult>("set_android_app_policy", {
+      packageName: args.packageName,
+      blocked: args.blocked,
+      allowWifi: args.allowWifi,
+      allowCellular: args.allowCellular,
+      allowBackground: args.allowBackground,
+      routeViaExit: args.routeViaExit,
+    });
+  }
+
+  if (args.packageName === NETEYE_ANDROID_PACKAGE && args.blocked) {
+    throw new Error("NetEye Shield is self-protected and cannot be blocked.");
+  }
+
+  const target = previewAndroidState.apps.find(
+    (app) => app.packageName === args.packageName,
+  );
+  if (!target) {
+    throw new Error(`Android package not found: ${args.packageName}`);
+  }
+
+  target.blocked = args.blocked;
+  target.allowWifi = args.allowWifi;
+  target.allowCellular = args.allowCellular;
+  target.allowBackground = args.allowBackground;
+  target.routeViaExit = args.routeViaExit;
+
+  const baseReasons = target.riskReasons.filter(
+    (r) => r !== "blocked_by_policy" && r !== "routed_via_tunnel",
+  );
+  if (args.blocked) {
+    baseReasons.push("blocked_by_policy");
+  }
+  if (args.routeViaExit !== "direct_filtered") {
+    baseReasons.push("routed_via_tunnel");
+  }
+  target.riskReasons = baseReasons.length > 0 ? baseReasons : ["clean"];
+
+  syncPreviewAndroidPlan();
+
+  return {
+    success: true,
+    message: args.blocked
+      ? `Blocked internet access for ${target.appName} (${target.packageName})`
+      : `Updated policy for ${target.appName} (${target.packageName})`,
+    state: clonePreviewAndroidState(),
+  };
+}
+
+export async function addAndroidAppEntry(
+  packageName: string,
+  appName: string,
+  category: AndroidAppCategory,
+): Promise<AndroidActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<AndroidActionResult>("add_android_app_entry", {
+      packageName,
+      appName,
+      category,
+    });
+  }
+
+  const trimmedPkg = packageName.trim().toLowerCase();
+  const trimmedName = appName.trim();
+  if (!trimmedPkg || !trimmedName) {
+    throw new Error("Package name and app name are required.");
+  }
+  if (!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/.test(trimmedPkg)) {
+    throw new Error(
+      "Invalid Android package name (expected format like com.example.app).",
+    );
+  }
+  if (previewAndroidState.apps.some((app) => app.packageName === trimmedPkg)) {
+    throw new Error(`Package ${trimmedPkg} is already managed.`);
+  }
+
+  previewAndroidUidCounter += 1;
+  const newApp: AndroidAppPolicy = {
+    packageName: trimmedPkg,
+    appName: trimmedName,
+    uid: previewAndroidUidCounter,
+    category,
+    hasInternetPermission: true,
+    allowWifi: true,
+    allowCellular: true,
+    allowBackground: !previewAndroidState.vpnConfig.blockBackgroundByDefault,
+    routeViaExit: previewAndroidState.vpnConfig.upstreamExit,
+    blocked: false,
+    riskLevel: category === "system" ? "suspicious" : "safe",
+    riskReasons:
+      category === "system" ? ["unrestricted_background_access"] : ["clean"],
+    lastSeenRxBytes: 0,
+    lastSeenTxBytes: 0,
+  };
+
+  previewAndroidState.apps = [newApp, ...previewAndroidState.apps];
+  syncPreviewAndroidPlan();
+
+  return {
+    success: true,
+    message: `Added Android policy entry for ${trimmedName} (${trimmedPkg})`,
+    state: clonePreviewAndroidState(),
+  };
+}
+
+export async function setAndroidRootConsent(
+  consented: boolean,
+): Promise<AndroidActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<AndroidActionResult>("set_android_root_consent", {
+      consented,
+    });
+  }
+
+  previewAndroidState.rootDiagnostics.rootModeConsented = consented;
+  previewAndroidState.vpnConfig.rootDiagnosticsEnabled = consented;
+  previewAndroidState.rootDiagnostics.socketCount = consented ? 42 : null;
+  previewAndroidState.rootDiagnostics.notes = consented
+    ? [
+        "Opt-in read-only root diagnostics enabled (preview mode).",
+        "No root binary modifications are performed; VpnService remains primary firewall.",
+      ]
+    : [
+        "NetEye operates 100% rootless by default via Android VpnService.",
+        "Opt-in root diagnostics remain disabled until explicitly consented.",
+      ];
+  previewAndroidState.lastUpdatedUnixMs = Date.now();
+
+  return {
+    success: true,
+    message: consented
+      ? "Opt-in read-only root diagnostics enabled"
+      : "Opt-in root diagnostics disabled (rootless VpnService only)",
+    state: clonePreviewAndroidState(),
+  };
+}
+
+export async function scanAdbDevices(): Promise<AndroidActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<AndroidActionResult>("scan_adb_devices");
+  }
+
+  previewAdbScanToggle = !previewAdbScanToggle;
+  const simulatedDevices: AdbDeviceInfo[] = previewAdbScanToggle
+    ? [
+        {
+          serial: "emulator-5554",
+          state: "device",
+          model: "Pixel_8_API_34",
+          device: "emu64x",
+          transportId: "1",
+        },
+      ]
+    : [];
+
+  previewAndroidState.adbDevices = simulatedDevices;
+  previewAndroidState.lastUpdatedUnixMs = Date.now();
+
+  return {
+    success: true,
+    message:
+      simulatedDevices.length > 0
+        ? `ADB scan found ${simulatedDevices.length} connected Android device`
+        : "ADB scan completed — no USB/ADB devices connected",
+    state: clonePreviewAndroidState(),
   };
 }

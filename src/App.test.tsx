@@ -2,6 +2,9 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import type {
+  AndroidActionResult,
+  AndroidAppCategory,
+  AndroidStateSnapshot,
   DeepNetworkInventory,
   DnsCheckResult,
   FirewallStateSnapshot,
@@ -18,6 +21,8 @@ import type {
   SplitTunnelMode,
 } from "./types/network";
 import type {
+  SetAndroidAppPolicyArgs,
+  UpdateAndroidVpnConfigArgs,
   UpdateDnsSettingsArgs,
   UpdateLeakProtectionArgs,
   UpdateTorConfigArgs,
@@ -90,6 +95,23 @@ const mockUpdateLeakProtection =
   vi.fn<(args: UpdateLeakProtectionArgs) => Promise<PrivacyActionResult>>();
 const mockRunPrivacyLeakAudit = vi.fn<() => Promise<PrivacyActionResult>>();
 
+// Phase 4 Android APK & Mobile Shield mocks
+const mockFetchAndroidState = vi.fn<() => Promise<AndroidStateSnapshot>>();
+const mockUpdateAndroidVpnConfig =
+  vi.fn<(args: UpdateAndroidVpnConfigArgs) => Promise<AndroidActionResult>>();
+const mockSetAndroidAppPolicy =
+  vi.fn<(args: SetAndroidAppPolicyArgs) => Promise<AndroidActionResult>>();
+const mockAddAndroidAppEntry = vi.fn<
+  (
+    packageName: string,
+    appName: string,
+    category: AndroidAppCategory,
+  ) => Promise<AndroidActionResult>
+>();
+const mockSetAndroidRootConsent =
+  vi.fn<(consented: boolean) => Promise<AndroidActionResult>>();
+const mockScanAdbDevices = vi.fn<() => Promise<AndroidActionResult>>();
+
 vi.mock("./services/network", () => ({
   fetchNetworkOverview: () => mockFetchNetworkOverview(),
   fetchDeepNetworkInventory: () => mockFetchDeepNetworkInventory(),
@@ -143,6 +165,19 @@ vi.mock("./services/network", () => ({
   updateLeakProtection: (args: UpdateLeakProtectionArgs) =>
     mockUpdateLeakProtection(args),
   runPrivacyLeakAudit: () => mockRunPrivacyLeakAudit(),
+  fetchAndroidState: () => mockFetchAndroidState(),
+  updateAndroidVpnConfig: (args: UpdateAndroidVpnConfigArgs) =>
+    mockUpdateAndroidVpnConfig(args),
+  setAndroidAppPolicy: (args: SetAndroidAppPolicyArgs) =>
+    mockSetAndroidAppPolicy(args),
+  addAndroidAppEntry: (
+    packageName: string,
+    appName: string,
+    category: AndroidAppCategory,
+  ) => mockAddAndroidAppEntry(packageName, appName, category),
+  setAndroidRootConsent: (consented: boolean) =>
+    mockSetAndroidRootConsent(consented),
+  scanAdbDevices: () => mockScanAdbDevices(),
   isTauriRuntime: () => true,
 }));
 
@@ -573,6 +608,127 @@ function makePrivacyState(
   };
 }
 
+function makeAndroidState(
+  overrides: Partial<AndroidStateSnapshot> = {},
+): AndroidStateSnapshot {
+  const vpnIntentPlan = {
+    tunnelIpv4: "10.215.0.1/32",
+    tunnelIpv6: "fd00:215::1/128",
+    mtu: 1500,
+    dnsServers: ["9.9.9.9"],
+    upstreamExit: "direct_filtered" as const,
+    strictLockdown: false,
+    blockAdsTrackers: true,
+    blockedPackages: ["com.zhiliaoapp.musically"],
+    allowedPackages: ["org.mozilla.firefox", "com.instagram.android"],
+    disallowedFromVpnPackages: ["com.owog.neteye"],
+    blockedCount: 1,
+  };
+
+  return {
+    runtimePlatform: "linux/x86_64",
+    isRunningOnAndroid: false,
+    adbAvailable: true,
+    adbDevices: [],
+    vpnConfig: {
+      enabled: true,
+      mode: "rootless_vpn",
+      upstreamExit: "direct_filtered",
+      localTunnelIpv4: "10.215.0.1/32",
+      localTunnelIpv6: "fd00:215::1/128",
+      dnsServer: "9.9.9.9",
+      blockAdsTrackers: true,
+      blockBackgroundByDefault: true,
+      strictLockdown: false,
+      notifyNewAppConnections: true,
+      rootDiagnosticsEnabled: false,
+    },
+    apps: [
+      {
+        packageName: "com.zhiliaoapp.musically",
+        appName: "TikTok",
+        uid: 10248,
+        category: "user",
+        hasInternetPermission: true,
+        allowWifi: false,
+        allowCellular: false,
+        allowBackground: false,
+        routeViaExit: "direct_filtered",
+        blocked: true,
+        riskLevel: "danger",
+        riskReasons: ["high_background_upload", "blocked_by_policy"],
+        lastSeenRxBytes: 104_857_600,
+        lastSeenTxBytes: 20_971_520,
+      },
+      {
+        packageName: "com.instagram.android",
+        appName: "Instagram",
+        uid: 10231,
+        category: "user",
+        hasInternetPermission: true,
+        allowWifi: true,
+        allowCellular: true,
+        allowBackground: false,
+        routeViaExit: "direct_filtered",
+        blocked: false,
+        riskLevel: "suspicious",
+        riskReasons: ["tracker_sdk_package"],
+        lastSeenRxBytes: 52_428_800,
+        lastSeenTxBytes: 8_388_608,
+      },
+      {
+        packageName: "org.mozilla.firefox",
+        appName: "Firefox",
+        uid: 10205,
+        category: "user",
+        hasInternetPermission: true,
+        allowWifi: true,
+        allowCellular: true,
+        allowBackground: true,
+        routeViaExit: "wireguard",
+        blocked: false,
+        riskLevel: "safe",
+        riskReasons: ["encrypted_known_service", "routed_via_tunnel"],
+        lastSeenRxBytes: 24_117_248,
+        lastSeenTxBytes: 3_145_728,
+      },
+      {
+        packageName: "com.owog.neteye",
+        appName: "NetEye Shield",
+        uid: 10299,
+        category: "user",
+        hasInternetPermission: true,
+        allowWifi: true,
+        allowCellular: true,
+        allowBackground: true,
+        routeViaExit: "direct_filtered",
+        blocked: false,
+        riskLevel: "safe",
+        riskReasons: ["clean"],
+        lastSeenRxBytes: 524_288,
+        lastSeenTxBytes: 131_072,
+      },
+    ],
+    vpnIntentPlan,
+    vpnPlanJsonPreview: JSON.stringify(vpnIntentPlan, null, 2),
+    rootDiagnostics: {
+      rootDetected: false,
+      suBinaryPath: null,
+      rootModeConsented: false,
+      selinuxMode: "Enforcing",
+      kernelVersion: "6.1.75-android14",
+      iptablesAvailable: true,
+      nftAvailable: true,
+      socketCount: null,
+      notes: ["NetEye runs rootless by default via Android VpnService."],
+    },
+    blockedAppsCount: 1,
+    totalAppsCount: 4,
+    lastUpdatedUnixMs: 1_733_220_000_000,
+    ...overrides,
+  };
+}
+
 describe("App", () => {
   beforeEach(() => {
     mockFetchNetworkOverview.mockReset();
@@ -602,11 +758,18 @@ describe("App", () => {
     mockUpdateTorConfig.mockReset();
     mockUpdateLeakProtection.mockReset();
     mockRunPrivacyLeakAudit.mockReset();
+    mockFetchAndroidState.mockReset();
+    mockUpdateAndroidVpnConfig.mockReset();
+    mockSetAndroidAppPolicy.mockReset();
+    mockAddAndroidAppEntry.mockReset();
+    mockSetAndroidRootConsent.mockReset();
+    mockScanAdbDevices.mockReset();
 
     mockFetchDeepNetworkInventory.mockResolvedValue(makeInventory());
     mockFetchLiveTrafficSnapshot.mockResolvedValue(makeTraffic());
     mockFetchFirewallState.mockResolvedValue(makeFirewallState());
     mockFetchPrivacyState.mockResolvedValue(makePrivacyState());
+    mockFetchAndroidState.mockResolvedValue(makeAndroidState());
     mockRunNetworkDiagnostics.mockImplementation(async (includeExternalIp) =>
       makeDiagnostics(includeExternalIp),
     );
@@ -1514,5 +1677,307 @@ describe("App", () => {
       expect(mockSetDnsProxyRunning).toHaveBeenCalledWith(false);
     });
     expect(proxyToggle).toHaveAttribute("aria-checked", "false");
+  });
+
+  // ==========================================================================
+  // Phase 4: Android APK & Mobile Shield (VpnService, Per-App Firewall & ADB)
+  // ==========================================================================
+
+  it("switches to Android APK tab and renders VpnService status, apps list, and NetEyeVpnService JSON plan preview", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+
+    render(<App />);
+
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+
+    // Verify 7th tab shows blocked-apps count badge (1)
+    const androidTabButton = screen.getByTestId("tab-android");
+    expect(androidTabButton).toHaveTextContent("Android APK");
+    expect(androidTabButton).toHaveTextContent("1");
+
+    fireEvent.click(androidTabButton);
+    expect(screen.getByTestId("android-tab")).toBeInTheDocument();
+    expect(screen.getByTestId("android-platform-pill")).toHaveTextContent(
+      "Desktop Staging / ADB Bridge",
+    );
+    expect(screen.getByTestId("android-vpn-enabled-toggle")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(screen.getByTestId("android-total-apps-count")).toHaveTextContent(
+      "4",
+    );
+    expect(screen.getByTestId("android-blocked-apps-count")).toHaveTextContent(
+      "1",
+    );
+
+    // Apps list renders expected packages and protects com.owog.neteye
+    const appsList = screen.getByTestId("android-apps-list");
+    expect(within(appsList).getByText("TikTok")).toBeInTheDocument();
+    expect(within(appsList).getByText("Instagram")).toBeInTheDocument();
+    expect(within(appsList).getByText("Firefox")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("android-app-block-com.owog.neteye"),
+    ).toBeDisabled();
+    expect(
+      screen.getByTestId("android-app-block-com.owog.neteye"),
+    ).toHaveTextContent("Self-Protected");
+
+    // Expand NetEyeVpnService JSON plan preview
+    fireEvent.click(screen.getByTestId("android-toggle-vpn-plan-json"));
+    const jsonPreview = screen.getByTestId("android-vpn-plan-json");
+    expect(jsonPreview).toHaveTextContent("com.zhiliaoapp.musically");
+    expect(jsonPreview).toHaveTextContent("com.owog.neteye");
+    expect(jsonPreview).toHaveTextContent("direct_filtered");
+  });
+
+  it("toggles an Android app internet block button and invokes setAndroidAppPolicy", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+    const baseState = makeAndroidState();
+
+    const afterBlock = makeAndroidState({
+      apps: baseState.apps.map((app) =>
+        app.packageName === "com.instagram.android"
+          ? { ...app, blocked: true }
+          : app,
+      ),
+      blockedAppsCount: 2,
+    });
+
+    const afterUnblock = makeAndroidState({
+      apps: baseState.apps.map((app) =>
+        app.packageName === "com.instagram.android"
+          ? { ...app, blocked: false }
+          : app,
+      ),
+      blockedAppsCount: 1,
+    });
+
+    mockSetAndroidAppPolicy
+      .mockResolvedValueOnce({
+        success: true,
+        message: "Blocked Instagram (com.instagram.android)",
+        state: afterBlock,
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        message: "Allowed Instagram (com.instagram.android)",
+        state: afterUnblock,
+      });
+
+    render(<App />);
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("tab-android"));
+
+    const instagramBtn = screen.getByTestId(
+      "android-app-block-com.instagram.android",
+    );
+    expect(instagramBtn).toHaveTextContent("Block Internet");
+
+    // Block Instagram
+    fireEvent.click(instagramBtn);
+    await waitFor(() => {
+      expect(mockSetAndroidAppPolicy).toHaveBeenCalledWith({
+        packageName: "com.instagram.android",
+        blocked: true,
+        allowWifi: true,
+        allowCellular: true,
+        allowBackground: false,
+        routeViaExit: "direct_filtered",
+      });
+    });
+    expect(instagramBtn).toHaveTextContent("Allow Internet");
+    expect(screen.getByTestId("android-blocked-apps-count")).toHaveTextContent(
+      "2",
+    );
+
+    // Unblock Instagram
+    fireEvent.click(instagramBtn);
+    await waitFor(() => {
+      expect(mockSetAndroidAppPolicy).toHaveBeenLastCalledWith({
+        packageName: "com.instagram.android",
+        blocked: false,
+        allowWifi: true,
+        allowCellular: true,
+        allowBackground: false,
+        routeViaExit: "direct_filtered",
+      });
+    });
+    expect(instagramBtn).toHaveTextContent("Block Internet");
+  });
+
+  it("updates VpnService upstream exit to wireguard and saves configuration", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+    const baseState = makeAndroidState();
+
+    const updatedState = makeAndroidState({
+      vpnConfig: {
+        ...baseState.vpnConfig,
+        upstreamExit: "wireguard",
+        dnsServer: "https://dns.quad9.net/dns-query",
+        strictLockdown: true,
+      },
+      vpnIntentPlan: {
+        ...baseState.vpnIntentPlan,
+        mtu: 1280,
+        upstreamExit: "wireguard",
+        strictLockdown: true,
+      },
+    });
+
+    mockUpdateAndroidVpnConfig.mockResolvedValueOnce({
+      success: true,
+      message: "Android VpnService configuration updated (wireguard)",
+      state: updatedState,
+    });
+
+    render(<App />);
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("tab-android"));
+
+    // Select WireGuard Tunnel exit, update DNS, enable Strict Lockdown, and save
+    fireEvent.click(screen.getByTestId("android-exit-wireguard"));
+    fireEvent.change(screen.getByTestId("android-dns-input"), {
+      target: { value: "https://dns.quad9.net/dns-query" },
+    });
+    fireEvent.click(screen.getByTestId("android-toggle-lockdown"));
+    fireEvent.click(screen.getByTestId("android-vpn-save-button"));
+
+    await waitFor(() => {
+      expect(mockUpdateAndroidVpnConfig).toHaveBeenCalledWith({
+        enabled: true,
+        mode: "rootless_vpn",
+        upstreamExit: "wireguard",
+        dnsServer: "https://dns.quad9.net/dns-query",
+        blockAdsTrackers: true,
+        blockBackgroundByDefault: true,
+        strictLockdown: true,
+        notifyNewAppConnections: true,
+      });
+    });
+    expect(screen.getByTestId("android-tunnel-mtu")).toHaveTextContent("1280");
+    expect(screen.getByTestId("action-feedback-toast")).toHaveTextContent(
+      "Android VpnService configuration updated (wireguard)",
+    );
+  });
+
+  it("adds a custom Android package, toggles opt-in Root Diagnostics consent, and scans ADB devices", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+    const baseState = makeAndroidState();
+
+    const stateAfterAdd = makeAndroidState({
+      apps: [
+        {
+          packageName: "com.example.tracker",
+          appName: "Tracker Demo",
+          uid: 10311,
+          category: "user",
+          hasInternetPermission: true,
+          allowWifi: true,
+          allowCellular: true,
+          allowBackground: false,
+          routeViaExit: "direct_filtered",
+          blocked: false,
+          riskLevel: "safe",
+          riskReasons: ["clean"],
+          lastSeenRxBytes: 0,
+          lastSeenTxBytes: 0,
+        },
+        ...baseState.apps,
+      ],
+      totalAppsCount: 5,
+    });
+
+    const stateAfterRoot = {
+      ...stateAfterAdd,
+      vpnConfig: {
+        ...stateAfterAdd.vpnConfig,
+        rootDiagnosticsEnabled: true,
+      },
+      rootDiagnostics: {
+        ...stateAfterAdd.rootDiagnostics,
+        rootModeConsented: true,
+        socketCount: 38,
+      },
+    };
+
+    const stateAfterAdb = {
+      ...stateAfterRoot,
+      adbDevices: [
+        {
+          serial: "R58M1234ABC",
+          state: "device",
+          model: "Pixel_8_Pro",
+          device: "husky",
+          transportId: "2",
+        },
+      ],
+    };
+
+    mockAddAndroidAppEntry.mockResolvedValueOnce({
+      success: true,
+      message: "Added Tracker Demo (com.example.tracker)",
+      state: stateAfterAdd,
+    });
+    mockSetAndroidRootConsent.mockResolvedValueOnce({
+      success: true,
+      message: "Opt-in read-only root diagnostics enabled",
+      state: stateAfterRoot,
+    });
+    mockScanAdbDevices.mockResolvedValueOnce({
+      success: true,
+      message: "ADB scan found 1 connected Android device",
+      state: stateAfterAdb,
+    });
+
+    render(<App />);
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("tab-android"));
+
+    // 1. Add custom package entry
+    fireEvent.change(screen.getByTestId("android-add-package-input"), {
+      target: { value: "com.example.tracker" },
+    });
+    fireEvent.change(screen.getByTestId("android-add-name-input"), {
+      target: { value: "Tracker Demo" },
+    });
+    fireEvent.change(screen.getByTestId("android-add-category-select"), {
+      target: { value: "user" },
+    });
+    fireEvent.click(screen.getByTestId("android-add-app-submit"));
+
+    await waitFor(() => {
+      expect(mockAddAndroidAppEntry).toHaveBeenCalledWith(
+        "com.example.tracker",
+        "Tracker Demo",
+        "user",
+      );
+    });
+    expect(
+      screen.getByTestId("android-app-com.example.tracker"),
+    ).toHaveTextContent("Tracker Demo");
+
+    // 2. Toggle opt-in Root Diagnostics consent ON
+    const rootToggle = screen.getByTestId("android-root-consent-toggle");
+    expect(rootToggle).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(rootToggle);
+
+    await waitFor(() => {
+      expect(mockSetAndroidRootConsent).toHaveBeenCalledWith(true);
+    });
+    expect(rootToggle).toHaveAttribute("aria-checked", "true");
+
+    // 3. Scan ADB devices
+    fireEvent.click(screen.getByTestId("android-scan-adb-button"));
+
+    await waitFor(() => {
+      expect(mockScanAdbDevices).toHaveBeenCalledTimes(1);
+    });
+    expect(
+      screen.getByTestId("android-adb-device-R58M1234ABC"),
+    ).toHaveTextContent("Pixel_8_Pro");
+    expect(
+      screen.getByTestId("android-adb-device-R58M1234ABC"),
+    ).toHaveTextContent("R58M1234ABC");
   });
 });

@@ -15,10 +15,12 @@ import {
   Server,
   Shield,
   ShieldAlert,
+  Smartphone,
   Wifi,
   WifiOff,
   X,
 } from "lucide-react";
+import { AndroidTab } from "./components/AndroidTab";
 import { DeepInventoryTab } from "./components/DeepInventoryTab";
 import { FirewallTab } from "./components/FirewallTab";
 import { ListeningPortsTab } from "./components/ListeningPortsTab";
@@ -29,8 +31,10 @@ import { RiskIcon } from "./components/RiskIcons";
 import { SecurityPromptModal } from "./components/SecurityPromptModal";
 import { setAppLanguage, type SupportedLanguage } from "./i18n";
 import {
+  addAndroidAppEntry,
   addDnsCustomDomain,
   addFirewallRule,
+  fetchAndroidState,
   fetchDeepNetworkInventory,
   fetchFirewallState,
   fetchLiveTrafficSnapshot,
@@ -45,7 +49,10 @@ import {
   resolveSecurityPrompt,
   runNetworkDiagnostics,
   runPrivacyLeakAudit,
+  scanAdbDevices,
   scanAndEvaluatePrompts,
+  setAndroidAppPolicy,
+  setAndroidRootConsent,
   setDnsProxyRunning,
   setFirewallSettings,
   setKillSwitch,
@@ -53,15 +60,21 @@ import {
   terminateFlaggedProcess,
   testDnsDomain,
   toggleFirewallRule,
+  updateAndroidVpnConfig,
   updateDnsSettings,
   updateLeakProtection,
   updateTorConfig,
   updateWireguardSplitTunnel,
+  type SetAndroidAppPolicyArgs,
+  type UpdateAndroidVpnConfigArgs,
   type UpdateDnsSettingsArgs,
   type UpdateLeakProtectionArgs,
   type UpdateTorConfigArgs,
 } from "./services/network";
 import type {
+  AndroidActionResult,
+  AndroidAppCategory,
+  AndroidStateSnapshot,
   DeepNetworkInventory,
   DnsCheckResult,
   FirewallEnforcementMode,
@@ -86,7 +99,8 @@ type ActiveTab =
   | "ports"
   | "inventory"
   | "firewall"
-  | "privacy";
+  | "privacy"
+  | "android";
 
 interface ActionToast {
   message: string;
@@ -103,6 +117,7 @@ export function App() {
   const [traffic, setTraffic] = useState<LiveTrafficSnapshot | null>(null);
   const [firewall, setFirewall] = useState<FirewallStateSnapshot | null>(null);
   const [privacy, setPrivacy] = useState<PrivacyStateSnapshot | null>(null);
+  const [android, setAndroid] = useState<AndroidStateSnapshot | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -117,6 +132,10 @@ export function App() {
   // Phase 3 privacy shield state
   const [privacyBusy, setPrivacyBusy] = useState<boolean>(false);
   const [privacyAuditing, setPrivacyAuditing] = useState<boolean>(false);
+
+  // Phase 4 Android APK & mobile shield state
+  const [androidBusy, setAndroidBusy] = useState<boolean>(false);
+  const [adbScanning, setAdbScanning] = useState<boolean>(false);
 
   // Live traffic auto-refresh (2s polling while on traffic tab)
   const [autoRefreshTraffic, setAutoRefreshTraffic] = useState<boolean>(true);
@@ -162,6 +181,21 @@ export function App() {
     [],
   );
 
+  const applyAndroidActionResult = useCallback(
+    (result: AndroidActionResult) => {
+      setAndroid(result.state);
+      setActionToast({
+        message: result.message,
+        enforcementMode: result.state.isRunningOnAndroid
+          ? "enforced"
+          : "dry_run",
+        success: result.success,
+        processKilled: false,
+      });
+    },
+    [],
+  );
+
   // Auto-dismiss action feedback toast after 6 seconds
   useEffect(() => {
     if (!actionToast) {
@@ -180,12 +214,14 @@ export function App() {
       trafficResult,
       firewallResult,
       privacyResult,
+      androidResult,
     ] = await Promise.allSettled([
       fetchNetworkOverview(),
       fetchDeepNetworkInventory(),
       fetchLiveTrafficSnapshot(),
       fetchFirewallState(),
       fetchPrivacyState(),
+      fetchAndroidState(),
     ]);
 
     if (overviewResult.status === "fulfilled") {
@@ -212,6 +248,10 @@ export function App() {
     if (privacyResult.status === "fulfilled") {
       setPrivacy(privacyResult.value);
     }
+
+    if (androidResult.status === "fulfilled") {
+      setAndroid(androidResult.value);
+    }
   }, []);
 
   useEffect(() => {
@@ -225,12 +265,14 @@ export function App() {
           trafficResult,
           firewallResult,
           privacyResult,
+          androidResult,
         ] = await Promise.allSettled([
           fetchNetworkOverview(),
           fetchDeepNetworkInventory(),
           fetchLiveTrafficSnapshot(),
           fetchFirewallState(),
           fetchPrivacyState(),
+          fetchAndroidState(),
         ]);
 
         if (!active) return;
@@ -259,6 +301,10 @@ export function App() {
 
         if (privacyResult.status === "fulfilled") {
           setPrivacy(privacyResult.value);
+        }
+
+        if (androidResult.status === "fulfilled") {
+          setAndroid(androidResult.value);
         }
       } finally {
         if (active) {
@@ -656,6 +702,97 @@ export function App() {
     }
   }, [applyPrivacyActionResult]);
 
+  // Phase 4 Android APK & Mobile Shield handlers
+  const handleUpdateAndroidVpnConfig = useCallback(
+    async (args: UpdateAndroidVpnConfigArgs) => {
+      setAndroidBusy(true);
+      try {
+        const result = await updateAndroidVpnConfig(args);
+        applyAndroidActionResult(result);
+      } finally {
+        setAndroidBusy(false);
+      }
+    },
+    [applyAndroidActionResult],
+  );
+
+  const handleSetAndroidAppPolicy = useCallback(
+    async (args: SetAndroidAppPolicyArgs) => {
+      setAndroidBusy(true);
+      try {
+        const result = await setAndroidAppPolicy(args);
+        applyAndroidActionResult(result);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        setActionToast({
+          message,
+          enforcementMode: android?.isRunningOnAndroid ? "enforced" : "dry_run",
+          success: false,
+          processKilled: false,
+        });
+      } finally {
+        setAndroidBusy(false);
+      }
+    },
+    [android, applyAndroidActionResult],
+  );
+
+  const handleAddAndroidAppEntry = useCallback(
+    async (
+      packageName: string,
+      appName: string,
+      category: AndroidAppCategory,
+    ) => {
+      setAndroidBusy(true);
+      try {
+        const result = await addAndroidAppEntry(packageName, appName, category);
+        applyAndroidActionResult(result);
+      } finally {
+        setAndroidBusy(false);
+      }
+    },
+    [applyAndroidActionResult],
+  );
+
+  const handleSetAndroidRootConsent = useCallback(
+    async (consented: boolean) => {
+      setAndroidBusy(true);
+      try {
+        const result = await setAndroidRootConsent(consented);
+        applyAndroidActionResult(result);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        setActionToast({
+          message,
+          enforcementMode: android?.isRunningOnAndroid ? "enforced" : "dry_run",
+          success: false,
+          processKilled: false,
+        });
+      } finally {
+        setAndroidBusy(false);
+      }
+    },
+    [android, applyAndroidActionResult],
+  );
+
+  const handleScanAdbDevices = useCallback(async () => {
+    setAdbScanning(true);
+    try {
+      const result = await scanAdbDevices();
+      applyAndroidActionResult(result);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      setActionToast({
+        message,
+        enforcementMode: android?.isRunningOnAndroid ? "enforced" : "dry_run",
+        success: false,
+        processKilled: false,
+      });
+    } finally {
+      setAdbScanning(false);
+    }
+  }, [android, applyAndroidActionResult]);
+
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     setError(null);
@@ -766,6 +903,21 @@ export function App() {
             ? "suspicious"
             : null,
     },
+    {
+      id: "android",
+      label: t("tabs.android"),
+      icon: Smartphone,
+      count:
+        android && android.blockedAppsCount > 0
+          ? android.blockedAppsCount
+          : null,
+      alertDot: android?.vpnConfig.enabled
+        ? "safe"
+        : android &&
+            android.apps.some((a) => a.riskLevel === "danger" && !a.blocked)
+          ? "danger"
+          : null,
+    },
   ];
 
   const lastUpdatedMs = Math.max(
@@ -774,6 +926,7 @@ export function App() {
     inventory?.collectedAtUnixMs ?? 0,
     firewall?.lastSyncedAtUnixMs ?? 0,
     privacy?.lastLeakAudit?.auditedAtUnixMs ?? 0,
+    android?.lastUpdatedUnixMs ?? 0,
   );
 
   return (
@@ -1045,7 +1198,7 @@ export function App() {
           <nav
             role="tablist"
             aria-label={t("tabs.label")}
-            className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800/80 bg-slate-900/75 p-2"
+            className="flex items-center gap-2 overflow-x-auto rounded-2xl border border-slate-800/80 bg-slate-900/75 p-2 sm:flex-wrap"
           >
             {tabs.map(({ id, label, icon: Icon, count, alertDot }) => {
               const selected = activeTab === id;
@@ -1057,7 +1210,7 @@ export function App() {
                   aria-selected={selected}
                   data-testid={`tab-${id}`}
                   onClick={() => setActiveTab(id)}
-                  className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
+                  className={`inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
                     selected
                       ? "border border-cyan-500/40 bg-cyan-500/15 text-cyan-200 shadow-[0_0_18px_-8px_rgba(6,182,212,0.8)]"
                       : "border border-transparent text-slate-400 hover:bg-slate-800/70 hover:text-slate-100"
@@ -1241,6 +1394,19 @@ export function App() {
                 onUpdateTorConfig={handleUpdateTorConfig}
                 onUpdateLeakProtection={handleUpdateLeakProtection}
                 onRunLeakAudit={handleRunPrivacyLeakAudit}
+              />
+            )}
+
+            {activeTab === "android" && (
+              <AndroidTab
+                android={android}
+                busy={androidBusy}
+                scanningAdb={adbScanning}
+                onUpdateVpnConfig={handleUpdateAndroidVpnConfig}
+                onSetAppPolicy={handleSetAndroidAppPolicy}
+                onAddAppEntry={handleAddAndroidAppEntry}
+                onSetRootConsent={handleSetAndroidRootConsent}
+                onScanAdbDevices={handleScanAdbDevices}
               />
             )}
           </main>
