@@ -123,8 +123,8 @@ export function OverviewTab({
     {
       key: "browser",
       icon: Puzzle,
-      active: false,
-      accent: "text-cyan-400 border-cyan-500/20 bg-cyan-500/10",
+      active: true,
+      accent: "text-emerald-400 border-emerald-500/30 bg-emerald-500/15",
     },
   ] as const;
 

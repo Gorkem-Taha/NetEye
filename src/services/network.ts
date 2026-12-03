@@ -11,6 +11,8 @@ import type {
   AndroidVpnMode,
   AndroidVpnTunnelConfig,
   BlocklistCategory,
+  BrowserActionResult,
+  BrowserCompanionStateSnapshot,
   DeepNetworkInventory,
   DnsCheckResult,
   DnsProtocol,
@@ -2595,5 +2597,276 @@ export async function scanAdbDevices(): Promise<AndroidActionResult> {
         ? `ADB scan found ${simulatedDevices.length} connected Android device`
         : "ADB scan completed — no USB/ADB devices connected",
     state: clonePreviewAndroidState(),
+  };
+}
+
+// ============================================================================
+// Phase 5: Browser Companion Shield (Chrome/Firefox MV3 & Native Messaging)
+// ============================================================================
+
+export interface UpdateBrowserShieldSettingsArgs {
+  webrtcLeakBlock: boolean;
+  fingerprintHardening: boolean;
+  canvasNoise: boolean;
+  webglMasking: boolean;
+  audioNoise: boolean;
+  trackingParamStripping: boolean;
+  globalPrivacyControl: boolean;
+  syncWithDesktopKillSwitch: boolean;
+}
+
+export interface SyncBrowserCompanionTelemetryArgs {
+  trackingParamsStripped: number;
+  fingerprintAttemptsMitigated: number;
+  webrtcLeaksBlocked: number;
+  blockedTrackersCount: number;
+  activeProtectedTabs: number;
+}
+
+const PREVIEW_NATIVE_HOST_NAME = "com.owog.neteye.companion";
+const PREVIEW_FIREFOX_EXTENSION_ID = "neteye-companion@owog.dev";
+
+function createPreviewChromeHostManifest(): string {
+  return JSON.stringify(
+    {
+      name: PREVIEW_NATIVE_HOST_NAME,
+      description: "NetEye Desktop Native Messaging Bridge for Chromium/Chrome",
+      path: "/usr/local/bin/neteye-native-host",
+      type: "stdio",
+      allowed_origins: ["chrome-extension://neteyecompanionpreviewextensionid/"],
+    },
+    null,
+    2,
+  );
+}
+
+function createPreviewFirefoxHostManifest(): string {
+  return JSON.stringify(
+    {
+      name: PREVIEW_NATIVE_HOST_NAME,
+      description: "NetEye Desktop Native Messaging Bridge for Firefox",
+      path: "/usr/local/bin/neteye-native-host",
+      type: "stdio",
+      allowed_extensions: [PREVIEW_FIREFOX_EXTENSION_ID],
+    },
+    null,
+    2,
+  );
+}
+
+function createInitialPreviewBrowserCompanionState(): BrowserCompanionStateSnapshot {
+  return {
+    nativeHostName: PREVIEW_NATIVE_HOST_NAME,
+    extensionVersion: "0.1.0",
+    firefoxExtensionId: PREVIEW_FIREFOX_EXTENSION_ID,
+    companionConnected: true,
+    lastHeartbeatUnixMs: Date.now() - 8_000,
+    settings: {
+      webrtcLeakBlock: true,
+      fingerprintHardening: true,
+      canvasNoise: true,
+      webglMasking: true,
+      audioNoise: true,
+      trackingParamStripping: true,
+      globalPrivacyControl: true,
+      syncWithDesktopKillSwitch: true,
+      exemptDomains: ["meet.jit.si", "figma.com"],
+    },
+    telemetry: {
+      trackingParamsStripped: 148,
+      fingerprintAttemptsMitigated: 37,
+      webrtcLeaksBlocked: 9,
+      blockedTrackersCount: 64,
+      activeProtectedTabs: 12,
+    },
+    nativeHostTargets: [
+      {
+        browser: "chrome",
+        manifestPath:
+          "~/.config/google-chrome/NativeMessagingHosts/com.owog.neteye.companion.json",
+        installed: true,
+      },
+      {
+        browser: "chromium",
+        manifestPath:
+          "~/.config/chromium/NativeMessagingHosts/com.owog.neteye.companion.json",
+        installed: false,
+      },
+      {
+        browser: "firefox",
+        manifestPath:
+          "~/.mozilla/native-messaging-hosts/com.owog.neteye.companion.json",
+        installed: true,
+      },
+    ],
+    chromeHostManifestJson: createPreviewChromeHostManifest(),
+    firefoxHostManifestJson: createPreviewFirefoxHostManifest(),
+    strippedParamsCount: 26,
+  };
+}
+
+const previewBrowserCompanionState: BrowserCompanionStateSnapshot =
+  createInitialPreviewBrowserCompanionState();
+
+function clonePreviewBrowserCompanionState(): BrowserCompanionStateSnapshot {
+  return {
+    ...previewBrowserCompanionState,
+    settings: {
+      ...previewBrowserCompanionState.settings,
+      exemptDomains: [...previewBrowserCompanionState.settings.exemptDomains],
+    },
+    telemetry: { ...previewBrowserCompanionState.telemetry },
+    nativeHostTargets: previewBrowserCompanionState.nativeHostTargets.map(
+      (target) => ({ ...target }),
+    ),
+  };
+}
+
+function normalizeExemptDomain(raw: string): string {
+  let cleaned = raw.trim().toLowerCase();
+  cleaned = cleaned.replace(/^https?:\/\//, "");
+  cleaned = cleaned.split("/")[0] ?? "";
+  cleaned = cleaned.split(":")[0] ?? "";
+  cleaned = cleaned.replace(/^\*\./, "").replace(/\.+$/, "");
+  return cleaned;
+}
+
+export async function fetchBrowserCompanionState(): Promise<BrowserCompanionStateSnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<BrowserCompanionStateSnapshot>("get_browser_companion_state");
+  }
+
+  return clonePreviewBrowserCompanionState();
+}
+
+export async function updateBrowserShieldSettings(
+  args: UpdateBrowserShieldSettingsArgs,
+): Promise<BrowserActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<BrowserActionResult>("update_browser_shield_settings", {
+      webrtcLeakBlock: args.webrtcLeakBlock,
+      fingerprintHardening: args.fingerprintHardening,
+      canvasNoise: args.canvasNoise,
+      webglMasking: args.webglMasking,
+      audioNoise: args.audioNoise,
+      trackingParamStripping: args.trackingParamStripping,
+      globalPrivacyControl: args.globalPrivacyControl,
+      syncWithDesktopKillSwitch: args.syncWithDesktopKillSwitch,
+    });
+  }
+
+  previewBrowserCompanionState.settings = {
+    ...previewBrowserCompanionState.settings,
+    webrtcLeakBlock: args.webrtcLeakBlock,
+    fingerprintHardening: args.fingerprintHardening,
+    canvasNoise: args.canvasNoise,
+    webglMasking: args.webglMasking,
+    audioNoise: args.audioNoise,
+    trackingParamStripping: args.trackingParamStripping,
+    globalPrivacyControl: args.globalPrivacyControl,
+    syncWithDesktopKillSwitch: args.syncWithDesktopKillSwitch,
+  };
+  previewBrowserCompanionState.lastHeartbeatUnixMs = Date.now();
+
+  return {
+    success: true,
+    message: "Browser shield hardening settings saved and synced",
+    state: clonePreviewBrowserCompanionState(),
+  };
+}
+
+export async function addBrowserExemptDomain(
+  domain: string,
+): Promise<BrowserActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<BrowserActionResult>("add_browser_exempt_domain", {
+      domain,
+    });
+  }
+
+  const normalized = normalizeExemptDomain(domain);
+  if (
+    !normalized ||
+    !normalized.includes(".") ||
+    !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(normalized)
+  ) {
+    throw new Error(
+      "Invalid domain format (expected a hostname like example.com).",
+    );
+  }
+  if (
+    previewBrowserCompanionState.settings.exemptDomains.includes(normalized)
+  ) {
+    throw new Error(`Domain ${normalized} is already in the exemption list.`);
+  }
+
+  previewBrowserCompanionState.settings.exemptDomains = [
+    ...previewBrowserCompanionState.settings.exemptDomains,
+    normalized,
+  ];
+  previewBrowserCompanionState.lastHeartbeatUnixMs = Date.now();
+
+  return {
+    success: true,
+    message: `Added ${normalized} to browser fingerprint exemptions`,
+    state: clonePreviewBrowserCompanionState(),
+  };
+}
+
+export async function removeBrowserExemptDomain(
+  domain: string,
+): Promise<BrowserActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<BrowserActionResult>("remove_browser_exempt_domain", {
+      domain,
+    });
+  }
+
+  const normalized = normalizeExemptDomain(domain);
+  previewBrowserCompanionState.settings.exemptDomains =
+    previewBrowserCompanionState.settings.exemptDomains.filter(
+      (entry) => entry !== normalized,
+    );
+  previewBrowserCompanionState.lastHeartbeatUnixMs = Date.now();
+
+  return {
+    success: true,
+    message: `Removed ${normalized} from browser exemptions`,
+    state: clonePreviewBrowserCompanionState(),
+  };
+}
+
+export async function syncBrowserCompanionTelemetry(
+  args: SyncBrowserCompanionTelemetryArgs,
+): Promise<BrowserActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<BrowserActionResult>("sync_browser_companion_telemetry", {
+      telemetry: {
+        trackingParamsStripped: args.trackingParamsStripped,
+        fingerprintAttemptsMitigated: args.fingerprintAttemptsMitigated,
+        webrtcLeaksBlocked: args.webrtcLeaksBlocked,
+        blockedTrackersCount: args.blockedTrackersCount,
+        activeProtectedTabs: args.activeProtectedTabs,
+      },
+    });
+  }
+
+  previewBrowserCompanionState.telemetry = {
+    trackingParamsStripped: Math.max(0, Math.floor(args.trackingParamsStripped)),
+    fingerprintAttemptsMitigated: Math.max(
+      0,
+      Math.floor(args.fingerprintAttemptsMitigated),
+    ),
+    webrtcLeaksBlocked: Math.max(0, Math.floor(args.webrtcLeaksBlocked)),
+    blockedTrackersCount: Math.max(0, Math.floor(args.blockedTrackersCount)),
+    activeProtectedTabs: Math.max(0, Math.floor(args.activeProtectedTabs)),
+  };
+  previewBrowserCompanionState.companionConnected = true;
+  previewBrowserCompanionState.lastHeartbeatUnixMs = Date.now();
+
+  return {
+    success: true,
+    message: "Browser companion heartbeat and telemetry synchronized",
+    state: clonePreviewBrowserCompanionState(),
   };
 }

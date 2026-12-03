@@ -1,4 +1,5 @@
 pub mod android;
+pub mod browser;
 pub mod firewall;
 pub mod inventory;
 pub mod models;
@@ -16,6 +17,14 @@ pub use android::{
     HIGH_BACKGROUND_TX_BYTES, NETEYE_ANDROID_PACKAGE, assess_android_app_risk,
     build_android_vpn_plan, default_android_app_catalog, validate_android_package_name,
     validate_dns_server,
+};
+pub use browser::{
+    BROWSER_EXTENSION_VERSION, BUILTIN_TRACKING_PARAM_COUNT, BrowserActionResult,
+    BrowserCompanionPolicyState, BrowserCompanionStateSnapshot, BrowserShieldSettings,
+    BrowserTelemetryCounters, FIREFOX_EXTENSION_ID, MAX_NATIVE_MESSAGE_BYTES, NATIVE_HOST_NAME,
+    NativeHostBrowser, NativeHostTarget, NativeMessagingRequest, NativeMessagingResponse,
+    decode_native_message, encode_native_message, generate_chrome_host_manifest,
+    generate_firefox_host_manifest, validate_exempt_domain,
 };
 pub use firewall::{
     DEFAULT_EXFILTRATION_THRESHOLD_KBPS, FirewallCapabilities, FirewallEnforcementMode,

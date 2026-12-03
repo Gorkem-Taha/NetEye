@@ -10,6 +10,7 @@ import {
   Lock,
   Network,
   Power,
+  Puzzle,
   Radar,
   RefreshCw,
   Server,
@@ -21,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { AndroidTab } from "./components/AndroidTab";
+import { BrowserTab } from "./components/BrowserTab";
 import { DeepInventoryTab } from "./components/DeepInventoryTab";
 import { FirewallTab } from "./components/FirewallTab";
 import { ListeningPortsTab } from "./components/ListeningPortsTab";
@@ -32,9 +34,11 @@ import { SecurityPromptModal } from "./components/SecurityPromptModal";
 import { setAppLanguage, type SupportedLanguage } from "./i18n";
 import {
   addAndroidAppEntry,
+  addBrowserExemptDomain,
   addDnsCustomDomain,
   addFirewallRule,
   fetchAndroidState,
+  fetchBrowserCompanionState,
   fetchDeepNetworkInventory,
   fetchFirewallState,
   fetchLiveTrafficSnapshot,
@@ -42,6 +46,7 @@ import {
   fetchPrivacyState,
   importWireguardProfile,
   isTauriRuntime,
+  removeBrowserExemptDomain,
   removeDnsCustomDomain,
   removeFirewallRule,
   removeTrustedProcess,
@@ -57,16 +62,20 @@ import {
   setFirewallSettings,
   setKillSwitch,
   setWireguardProfileActive,
+  syncBrowserCompanionTelemetry,
   terminateFlaggedProcess,
   testDnsDomain,
   toggleFirewallRule,
   updateAndroidVpnConfig,
+  updateBrowserShieldSettings,
   updateDnsSettings,
   updateLeakProtection,
   updateTorConfig,
   updateWireguardSplitTunnel,
   type SetAndroidAppPolicyArgs,
+  type SyncBrowserCompanionTelemetryArgs,
   type UpdateAndroidVpnConfigArgs,
+  type UpdateBrowserShieldSettingsArgs,
   type UpdateDnsSettingsArgs,
   type UpdateLeakProtectionArgs,
   type UpdateTorConfigArgs,
@@ -75,6 +84,8 @@ import type {
   AndroidActionResult,
   AndroidAppCategory,
   AndroidStateSnapshot,
+  BrowserActionResult,
+  BrowserCompanionStateSnapshot,
   DeepNetworkInventory,
   DnsCheckResult,
   FirewallEnforcementMode,
@@ -100,7 +111,8 @@ type ActiveTab =
   | "inventory"
   | "firewall"
   | "privacy"
-  | "android";
+  | "android"
+  | "browser";
 
 interface ActionToast {
   message: string;
@@ -118,6 +130,9 @@ export function App() {
   const [firewall, setFirewall] = useState<FirewallStateSnapshot | null>(null);
   const [privacy, setPrivacy] = useState<PrivacyStateSnapshot | null>(null);
   const [android, setAndroid] = useState<AndroidStateSnapshot | null>(null);
+  const [browser, setBrowser] = useState<BrowserCompanionStateSnapshot | null>(
+    null,
+  );
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -136,6 +151,10 @@ export function App() {
   // Phase 4 Android APK & mobile shield state
   const [androidBusy, setAndroidBusy] = useState<boolean>(false);
   const [adbScanning, setAdbScanning] = useState<boolean>(false);
+
+  // Phase 5 Browser Companion Shield state
+  const [browserBusy, setBrowserBusy] = useState<boolean>(false);
+  const [browserSyncing, setBrowserSyncing] = useState<boolean>(false);
 
   // Live traffic auto-refresh (2s polling while on traffic tab)
   const [autoRefreshTraffic, setAutoRefreshTraffic] = useState<boolean>(true);
@@ -196,6 +215,21 @@ export function App() {
     [],
   );
 
+  const applyBrowserActionResult = useCallback(
+    (result: BrowserActionResult) => {
+      setBrowser(result.state);
+      setActionToast({
+        message: result.message,
+        enforcementMode: result.state.companionConnected
+          ? "enforced"
+          : "dry_run",
+        success: result.success,
+        processKilled: false,
+      });
+    },
+    [],
+  );
+
   // Auto-dismiss action feedback toast after 6 seconds
   useEffect(() => {
     if (!actionToast) {
@@ -215,6 +249,7 @@ export function App() {
       firewallResult,
       privacyResult,
       androidResult,
+      browserResult,
     ] = await Promise.allSettled([
       fetchNetworkOverview(),
       fetchDeepNetworkInventory(),
@@ -222,6 +257,7 @@ export function App() {
       fetchFirewallState(),
       fetchPrivacyState(),
       fetchAndroidState(),
+      fetchBrowserCompanionState(),
     ]);
 
     if (overviewResult.status === "fulfilled") {
@@ -252,6 +288,10 @@ export function App() {
     if (androidResult.status === "fulfilled") {
       setAndroid(androidResult.value);
     }
+
+    if (browserResult.status === "fulfilled") {
+      setBrowser(browserResult.value);
+    }
   }, []);
 
   useEffect(() => {
@@ -266,6 +306,7 @@ export function App() {
           firewallResult,
           privacyResult,
           androidResult,
+          browserResult,
         ] = await Promise.allSettled([
           fetchNetworkOverview(),
           fetchDeepNetworkInventory(),
@@ -273,6 +314,7 @@ export function App() {
           fetchFirewallState(),
           fetchPrivacyState(),
           fetchAndroidState(),
+          fetchBrowserCompanionState(),
         ]);
 
         if (!active) return;
@@ -305,6 +347,10 @@ export function App() {
 
         if (androidResult.status === "fulfilled") {
           setAndroid(androidResult.value);
+        }
+
+        if (browserResult.status === "fulfilled") {
+          setBrowser(browserResult.value);
         }
       } finally {
         if (active) {
@@ -793,6 +839,75 @@ export function App() {
     }
   }, [android, applyAndroidActionResult]);
 
+  // Phase 5 Browser Companion Shield handlers
+  const handleUpdateBrowserSettings = useCallback(
+    async (args: UpdateBrowserShieldSettingsArgs) => {
+      setBrowserBusy(true);
+      try {
+        const result = await updateBrowserShieldSettings(args);
+        applyBrowserActionResult(result);
+      } finally {
+        setBrowserBusy(false);
+      }
+    },
+    [applyBrowserActionResult],
+  );
+
+  const handleAddBrowserExemptDomain = useCallback(
+    async (domain: string) => {
+      setBrowserBusy(true);
+      try {
+        const result = await addBrowserExemptDomain(domain);
+        applyBrowserActionResult(result);
+      } finally {
+        setBrowserBusy(false);
+      }
+    },
+    [applyBrowserActionResult],
+  );
+
+  const handleRemoveBrowserExemptDomain = useCallback(
+    async (domain: string) => {
+      setBrowserBusy(true);
+      try {
+        const result = await removeBrowserExemptDomain(domain);
+        applyBrowserActionResult(result);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        setActionToast({
+          message,
+          enforcementMode: browser?.companionConnected ? "enforced" : "dry_run",
+          success: false,
+          processKilled: false,
+        });
+      } finally {
+        setBrowserBusy(false);
+      }
+    },
+    [applyBrowserActionResult, browser],
+  );
+
+  const handleSyncBrowserTelemetry = useCallback(
+    async (args: SyncBrowserCompanionTelemetryArgs) => {
+      setBrowserSyncing(true);
+      try {
+        const result = await syncBrowserCompanionTelemetry(args);
+        applyBrowserActionResult(result);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        setActionToast({
+          message,
+          enforcementMode: browser?.companionConnected ? "enforced" : "dry_run",
+          success: false,
+          processKilled: false,
+        });
+      } finally {
+        setBrowserSyncing(false);
+      }
+    },
+    [applyBrowserActionResult, browser],
+  );
+
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     setError(null);
@@ -918,6 +1033,20 @@ export function App() {
           ? "danger"
           : null,
     },
+    {
+      id: "browser",
+      label: t("tabs.browser"),
+      icon: Puzzle,
+      count:
+        browser && browser.telemetry.activeProtectedTabs > 0
+          ? browser.telemetry.activeProtectedTabs
+          : null,
+      alertDot: browser
+        ? browser.companionConnected
+          ? "safe"
+          : "suspicious"
+        : null,
+    },
   ];
 
   const lastUpdatedMs = Math.max(
@@ -927,6 +1056,7 @@ export function App() {
     firewall?.lastSyncedAtUnixMs ?? 0,
     privacy?.lastLeakAudit?.auditedAtUnixMs ?? 0,
     android?.lastUpdatedUnixMs ?? 0,
+    browser?.lastHeartbeatUnixMs ?? 0,
   );
 
   return (
@@ -1407,6 +1537,19 @@ export function App() {
                 onAddAppEntry={handleAddAndroidAppEntry}
                 onSetRootConsent={handleSetAndroidRootConsent}
                 onScanAdbDevices={handleScanAdbDevices}
+              />
+            )}
+
+            {activeTab === "browser" && (
+              <BrowserTab
+                browser={browser}
+                busy={browserBusy}
+                syncing={browserSyncing}
+                locale={locale}
+                onUpdateSettings={handleUpdateBrowserSettings}
+                onAddExemptDomain={handleAddBrowserExemptDomain}
+                onRemoveExemptDomain={handleRemoveBrowserExemptDomain}
+                onSyncTelemetry={handleSyncBrowserTelemetry}
               />
             )}
           </main>

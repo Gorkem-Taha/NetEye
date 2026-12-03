@@ -1,0 +1,79 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "transform": {
+          "queryTransform": {
+            "removeParams": [
+              "utm_source",
+              "utm_medium",
+              "utm_campaign",
+              "utm_term",
+              "utm_content",
+              "utm_id",
+              "fbclid",
+              "gclid",
+              "dclid",
+              "gbraid",
+              "wbraid",
+              "yclid",
+              "mc_eid",
+              "mc_cid",
+              "msclkid",
+              "igshid",
+              "si",
+              "ref_src",
+              "_hsenc",
+              "_hsmi",
+              "mkt_tok",
+              "vero_id",
+              "oly_enc_id",
+              "oly_anon_id",
+              "spm",
+              "wickedid"
+            ]
+          }
+        }
+      }
+    },
+    "condition": {
+      "urlFilter": "|http",
+      "resourceTypes": [
+        "main_frame",
+        "sub_frame"
+      ]
+    }
+  },
+  {
+    "id": 2,
+    "priority": 1,
+    "action": {
+      "type": "modifyHeaders",
+      "requestHeaders": [
+        {
+          "header": "Sec-GPC",
+          "operation": "set",
+          "value": "1"
+        }
+      ]
+    },
+    "condition": {
+      "urlFilter": "|http",
+      "resourceTypes": [
+        "main_frame",
+        "sub_frame",
+        "xmlhttprequest",
+        "script",
+        "image",
+        "stylesheet",
+        "media",
+        "font",
+        "ping",
+        "other"
+      ]
+    }
+  }
+]

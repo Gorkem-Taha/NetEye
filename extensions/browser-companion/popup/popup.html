@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NetEye Browser Shield</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="header">
+        <div class="brand">
+          <div class="logo" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M12 2.5L4.5 5.8V11.6C4.5 16.5 7.7 20.8 12 22C16.3 20.8 19.5 16.5 19.5 11.6V5.8L12 2.5Z"
+                stroke="#38bdf8"
+                stroke-width="1.8"
+                stroke-linejoin="round"
+                fill="rgba(56, 189, 248, 0.14)"
+              />
+              <circle cx="12" cy="11.5" r="2.6" fill="#10b981" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1 id="app-title">NetEye Browser Shield</h1>
+            <span class="subtitle" id="app-subtitle">Companion v0.1.0</span>
+          </div>
+        </div>
+
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn" data-lang="tr">TR</button>
+          <button type="button" class="lang-btn active" data-lang="en">EN</button>
+        </div>
+      </header>
+
+      <section class="native-pill" id="native-pill" data-state="offline">
+        <div class="native-info">
+          <span class="status-dot" id="native-dot" aria-hidden="true"></span>
+          <div class="native-copy">
+            <span class="native-title" id="native-status-text">Desktop Daemon: Standalone</span>
+            <span class="native-meta" id="native-meta-text">com.owog.neteye.companion</span>
+          </div>
+        </div>
+        <div class="native-actions">
+          <span class="killswitch-badge hidden" id="killswitch-badge">KILL-SWITCH</span>
+          <button type="button" class="sync-btn" id="sync-btn" title="Sync with Desktop">
+            Sync
+          </button>
+        </div>
+      </section>
+
+      <section class="card site-card">
+        <div class="site-row">
+          <div class="site-meta">
+            <span class="site-label" id="site-label">Current Site</span>
+            <span class="site-host" id="site-host">—</span>
+          </div>
+          <span class="site-status protected" id="site-status-badge">Protected</span>
+        </div>
+        <button type="button" class="exempt-btn" id="exempt-btn" disabled>
+          Exempt This Site
+        </button>
+      </section>
+
+      <section class="card toggles-card" aria-label="Shield Controls">
+        <div class="toggle-row">
+          <div class="toggle-copy">
+            <span class="toggle-title" id="lbl-webrtc">WebRTC Leak Block</span>
+            <span class="toggle-desc" id="desc-webrtc">Disable non-proxied UDP candidates</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" role="switch" id="toggle-webrtc" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="toggle-row">
+          <div class="toggle-copy">
+            <span class="toggle-title" id="lbl-fingerprint">Fingerprint Hardening</span>
+            <span class="toggle-desc" id="desc-fingerprint">Canvas, WebGL, Audio &amp; Navigator</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" role="switch" id="toggle-fingerprint" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="toggle-row">
+          <div class="toggle-copy">
+            <span class="toggle-title" id="lbl-tracking">Tracking Param Stripping</span>
+            <span class="toggle-desc" id="desc-tracking">Strip utm_*, fbclid, gclid &amp; 23 more</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" role="switch" id="toggle-tracking" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="toggle-row">
+          <div class="toggle-copy">
+            <span class="toggle-title" id="lbl-gpc">Global Privacy Control</span>
+            <span class="toggle-desc" id="desc-gpc">Send Sec-GPC: 1 &amp; navigator signal</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" role="switch" id="toggle-gpc" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+      </section>
+
+      <section class="counters-grid" aria-label="Live Shield Counters">
+        <article class="counter-tile">
+          <span class="counter-value tabular-nums" id="count-params">0</span>
+          <span class="counter-label" id="lbl-count-params">Params Stripped</span>
+        </article>
+        <article class="counter-tile">
+          <span class="counter-value tabular-nums" id="count-fingerprints">0</span>
+          <span class="counter-label" id="lbl-count-fingerprints">Fingerprints Masked</span>
+        </article>
+        <article class="counter-tile">
+          <span class="counter-value tabular-nums" id="count-webrtc">0</span>
+          <span class="counter-label" id="lbl-count-webrtc">WebRTC Guards</span>
+        </article>
+      </section>
+
+      <footer class="footer">
+        <span id="footer-privacy">Local-only · Zero external telemetry</span>
+        <span class="exempt-count hidden" id="exempt-count-badge">0 exempt</span>
+      </footer>
+    </main>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

@@ -2,17 +2,21 @@ use std::sync::Mutex;
 
 use neteye_core::{
     AndroidActionResult, AndroidAppCategory, AndroidStateSnapshot, AndroidUpstreamExit,
-    AndroidVpnMode, BlocklistCategory, DeepNetworkInventory, DnsCheckResult, DnsProtocol,
-    DnsProviderPreset, FirewallStateSnapshot, LiveTrafficSnapshot, NetworkDiagnostics,
-    NetworkOverview, PrivacyActionResult, PrivacyStateSnapshot, PromptDecision, QuickActionResult,
-    RuleAction, RuleTargetType, SplitTunnelMode, TorRoutingMode,
+    AndroidVpnMode, BlocklistCategory, BrowserActionResult, BrowserCompanionStateSnapshot,
+    BrowserTelemetryCounters, DeepNetworkInventory, DnsCheckResult, DnsProtocol, DnsProviderPreset,
+    FirewallStateSnapshot, LiveTrafficSnapshot, NetworkDiagnostics, NetworkOverview,
+    PrivacyActionResult, PrivacyStateSnapshot, PromptDecision, QuickActionResult, RuleAction,
+    RuleTargetType, SplitTunnelMode, TorRoutingMode,
 };
-use neteye_platform::{AndroidController, FirewallController, PrivacyController};
+use neteye_platform::{
+    AndroidController, BrowserCompanionController, FirewallController, PrivacyController,
+};
 use tauri::State;
 
 type FirewallState = Mutex<FirewallController>;
 type PrivacyState = Mutex<PrivacyController>;
 type AndroidState = Mutex<AndroidController>;
+type BrowserState = Mutex<BrowserCompanionController>;
 
 fn lock_firewall<'a>(
     state: &'a FirewallState,
@@ -36,6 +40,14 @@ fn lock_android<'a>(
     state
         .lock()
         .map_err(|_| "Android controller state lock was poisoned.".to_string())
+}
+
+fn lock_browser<'a>(
+    state: &'a BrowserState,
+) -> Result<std::sync::MutexGuard<'a, BrowserCompanionController>, String> {
+    state
+        .lock()
+        .map_err(|_| "Browser companion controller state lock was poisoned.".to_string())
 }
 
 /// Collects a snapshot of host network interfaces, routing, DNS, and risk posture.
@@ -698,6 +710,128 @@ fn scan_adb_devices_impl(state: &AndroidState) -> Result<AndroidActionResult, St
     Ok(controller.scan_adb_devices())
 }
 
+// ============================================================================
+// Phase 5: Browser Companion (Native Messaging Bridge, Manifests & Telemetry)
+// ============================================================================
+
+/// Returns the current Browser Companion posture snapshot, settings, telemetry, and host manifests.
+#[tauri::command]
+fn get_browser_companion_state(
+    state: State<'_, BrowserState>,
+) -> Result<BrowserCompanionStateSnapshot, String> {
+    get_browser_companion_state_impl(state.inner())
+}
+
+fn get_browser_companion_state_impl(
+    state: &BrowserState,
+) -> Result<BrowserCompanionStateSnapshot, String> {
+    let controller = lock_browser(state)?;
+    Ok(controller.snapshot())
+}
+
+/// Updates browser privacy, WebRTC, fingerprinting, GPC, and kill-switch sync toggles.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn update_browser_shield_settings(
+    state: State<'_, BrowserState>,
+    webrtc_leak_block: bool,
+    fingerprint_hardening: bool,
+    canvas_noise: bool,
+    webgl_masking: bool,
+    audio_noise: bool,
+    tracking_param_stripping: bool,
+    global_privacy_control: bool,
+    sync_with_desktop_kill_switch: bool,
+) -> Result<BrowserActionResult, String> {
+    update_browser_shield_settings_impl(
+        state.inner(),
+        webrtc_leak_block,
+        fingerprint_hardening,
+        canvas_noise,
+        webgl_masking,
+        audio_noise,
+        tracking_param_stripping,
+        global_privacy_control,
+        sync_with_desktop_kill_switch,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn update_browser_shield_settings_impl(
+    state: &BrowserState,
+    webrtc_leak_block: bool,
+    fingerprint_hardening: bool,
+    canvas_noise: bool,
+    webgl_masking: bool,
+    audio_noise: bool,
+    tracking_param_stripping: bool,
+    global_privacy_control: bool,
+    sync_with_desktop_kill_switch: bool,
+) -> Result<BrowserActionResult, String> {
+    let mut controller = lock_browser(state)?;
+    Ok(controller.update_settings(
+        webrtc_leak_block,
+        fingerprint_hardening,
+        canvas_noise,
+        webgl_masking,
+        audio_noise,
+        tracking_param_stripping,
+        global_privacy_control,
+        sync_with_desktop_kill_switch,
+    ))
+}
+
+/// Validates and adds an exempt domain to the Browser Companion shield policy.
+#[tauri::command]
+fn add_browser_exempt_domain(
+    state: State<'_, BrowserState>,
+    domain: String,
+) -> Result<BrowserActionResult, String> {
+    add_browser_exempt_domain_impl(state.inner(), domain)
+}
+
+fn add_browser_exempt_domain_impl(
+    state: &BrowserState,
+    domain: String,
+) -> Result<BrowserActionResult, String> {
+    let mut controller = lock_browser(state)?;
+    controller.add_exempt_domain(domain)
+}
+
+/// Removes an exempt domain from the Browser Companion shield policy.
+#[tauri::command]
+fn remove_browser_exempt_domain(
+    state: State<'_, BrowserState>,
+    domain: String,
+) -> Result<BrowserActionResult, String> {
+    remove_browser_exempt_domain_impl(state.inner(), domain)
+}
+
+fn remove_browser_exempt_domain_impl(
+    state: &BrowserState,
+    domain: String,
+) -> Result<BrowserActionResult, String> {
+    let mut controller = lock_browser(state)?;
+    Ok(controller.remove_exempt_domain(domain))
+}
+
+/// Synchronizes live browser companion telemetry counters and records a fresh heartbeat.
+#[tauri::command]
+fn sync_browser_companion_telemetry(
+    state: State<'_, BrowserState>,
+    telemetry: BrowserTelemetryCounters,
+) -> Result<BrowserActionResult, String> {
+    sync_browser_companion_telemetry_impl(state.inner(), telemetry)
+}
+
+fn sync_browser_companion_telemetry_impl(
+    state: &BrowserState,
+    telemetry: BrowserTelemetryCounters,
+) -> Result<BrowserActionResult, String> {
+    let mut controller = lock_browser(state)?;
+    Ok(controller.sync_telemetry(telemetry))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -705,6 +839,7 @@ pub fn run() {
         .manage(Mutex::new(FirewallController::with_default_storage()))
         .manage(Mutex::new(PrivacyController::with_default_storage()))
         .manage(Mutex::new(AndroidController::with_default_storage()))
+        .manage(Mutex::new(BrowserCompanionController::with_default_storage()))
         .invoke_handler(tauri::generate_handler![
             get_network_overview,
             get_deep_network_inventory,
@@ -738,7 +873,12 @@ pub fn run() {
             set_android_app_policy,
             add_android_app_entry,
             set_android_root_consent,
-            scan_adb_devices
+            scan_adb_devices,
+            get_browser_companion_state,
+            update_browser_shield_settings,
+            add_browser_exempt_domain,
+            remove_browser_exempt_domain,
+            sync_browser_companion_telemetry
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -1058,5 +1198,75 @@ AllowedIPs = 0.0.0.0/0\n";
         let revoked = set_android_root_consent_impl(&state, false).expect("revoke root consent");
         assert!(!revoked.state.root_diagnostics.root_mode_consented);
         assert_eq!(revoked.state.vpn_config.mode, AndroidVpnMode::RootlessVpn);
+    }
+
+    #[test]
+    fn phase5_browser_companion_commands_manage_settings_exemptions_and_telemetry() {
+        let state = Mutex::new(BrowserCompanionController::new_in_memory());
+
+        let initial = get_browser_companion_state_impl(&state).expect("initial browser state");
+        assert_eq!(initial.native_host_name, neteye_core::NATIVE_HOST_NAME);
+        assert_eq!(
+            initial.extension_version,
+            neteye_core::BROWSER_EXTENSION_VERSION
+        );
+        assert_eq!(
+            initial.firefox_extension_id,
+            neteye_core::FIREFOX_EXTENSION_ID
+        );
+        assert_eq!(
+            initial.stripped_params_count,
+            neteye_core::BUILTIN_TRACKING_PARAM_COUNT
+        );
+        assert!(!initial.companion_connected);
+        assert_eq!(initial.native_host_targets.len(), 3);
+
+        let updated = update_browser_shield_settings_impl(
+            &state,
+            true,
+            true,
+            false,
+            true,
+            false,
+            true,
+            true,
+            false,
+        )
+        .expect("update browser settings");
+        assert!(updated.success);
+        assert!(updated.state.settings.webrtc_leak_block);
+        assert!(!updated.state.settings.canvas_noise);
+        assert!(!updated.state.settings.audio_noise);
+        assert!(!updated.state.settings.sync_with_desktop_kill_switch);
+
+        let added = add_browser_exempt_domain_impl(&state, "https://Call.Example.org/".to_string())
+            .expect("add exempt domain");
+        assert!(added.success);
+        assert_eq!(added.state.settings.exempt_domains, vec!["call.example.org"]);
+
+        // Invalid exempt domain is rejected.
+        assert!(add_browser_exempt_domain_impl(&state, "not valid/domain".to_string()).is_err());
+
+        let synced = sync_browser_companion_telemetry_impl(
+            &state,
+            BrowserTelemetryCounters {
+                tracking_params_stripped: 54,
+                fingerprint_attempts_mitigated: 11,
+                webrtc_leaks_blocked: 4,
+                blocked_trackers_count: 27,
+                active_protected_tabs: 8,
+            },
+        )
+        .expect("sync browser telemetry");
+        assert!(synced.success);
+        assert!(synced.state.companion_connected);
+        assert!(synced.state.last_heartbeat_unix_ms.is_some());
+        assert_eq!(synced.state.telemetry.tracking_params_stripped, 54);
+        assert_eq!(synced.state.telemetry.active_protected_tabs, 8);
+
+        let removed = remove_browser_exempt_domain_impl(&state, "call.example.org".to_string())
+            .expect("remove exempt domain");
+        assert!(removed.success);
+        assert!(removed.state.settings.exempt_domains.is_empty());
     }
 }

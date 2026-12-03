@@ -2,7 +2,7 @@
   "app": {
     "name": "NetEye",
     "subtitle": "Ağ İstihbaratı ve Güvenliği",
-    "phaseBadge": "Faz 4 · Android APK ve Mobil Kalkan",
+    "phaseBadge": "Faz 5 · Tarayıcı Eşlikçi Kalkanı",
     "previewMode": "Tarayıcı Önizlemesi",
     "offlineFirstNote": "Çevrimdışı-öncelikli telemetri · Tüm tanılama verileri yalnızca cihazınızda kalır",
     "lastUpdated": "Son güncelleme: {{time}}"
@@ -15,7 +15,8 @@
     "inventory": "Derin Ağ",
     "firewall": "Güvenlik Duvarı",
     "privacy": "Gizlilik Kalkanı",
-    "android": "Android APK"
+    "android": "Android APK",
+    "browser": "Tarayıcı Kalkanı"
   },
   "actions": {
     "refresh": "Yenile",
@@ -827,6 +828,95 @@
       "blockedBadge": "{{count}} engelli",
       "allowedBadge": "{{count}} izinli",
       "disallowedBadge": "{{count}} döngü-hariç"
+    }
+  },
+  "browser": {
+    "loading": "Tarayıcı Eşlikçi Kalkanı durumu yükleniyor…",
+    "hero": {
+      "title": "Tarayıcı Eşlikçi Kalkanı",
+      "subtitle": "WebRTC, parmak izi ve URL izleyici koruması için yerel Native Messaging ile bağlı Chrome ve Firefox MV3 eklentisi",
+      "connected": "Bağlı",
+      "standby": "Beklemede / Bağlı Değil",
+      "lastHeartbeat": "Son sinyal: {{time}}",
+      "neverHeartbeat": "Henüz yok",
+      "syncButton": "Sinyali Eşitle",
+      "syncingButton": "Eşitleniyor…"
+    },
+    "telemetry": {
+      "trackingParams": "Temizlenen İzleme Parametresi",
+      "trackingParamsSub": "{{count}} yerleşik parametre kuralı aktif",
+      "fingerprintMitigated": "Engellenen Parmak İzi Okuması",
+      "fingerprintSub": "Canvas, WebGL ve Ses yoklamaları etkisizleştirildi",
+      "webrtcBlocked": "Engellenen WebRTC Sızıntısı",
+      "webrtcSub": "Vekil dışı UDP ICE adayları bastırıldı",
+      "protectedTabs": "Korunan Sekme",
+      "trackersBlockedSub": "{{count}} izleyici isteği engellendi"
+    },
+    "hardening": {
+      "title": "Web ve Parmak İzi Sıkılaştırma Kontrolleri",
+      "subtitle": "Chrome ve Firefox eşlikçi eklentinize aktarılan gerçek zamanlı tarayıcı gizlilik kalkanlarını yapılandırın",
+      "webrtc": {
+        "label": "WebRTC IP Sızıntı Koruması",
+        "description": "Yerel ağ ve gerçek genel IP adresinizin UDP üzerinden sızmaması için WebRTC trafiğini vekil/tünel politikasına zorlar."
+      },
+      "fingerprint": {
+        "label": "Parmak İzi Sıkılaştırma (Ana Anahtar)",
+        "description": "Siteler arası cihaz takibini önlemek için tarayıcı parmak izi yüzeylerine oturum bazlı deterministik gürültü enjekte eder."
+      },
+      "canvas": {
+        "label": "Canvas 2D Gürültüsü",
+        "description": "HTML5 canvas piksel okumalarına hafif sapma ekler."
+      },
+      "webgl": {
+        "label": "WebGL Maskeleme",
+        "description": "Betiklerden GPU üretici ve işleyici bilgisini gizler."
+      },
+      "audio": {
+        "label": "AudioContext Gürültüsü",
+        "description": "AudioBuffer / Analyser parmak izi okumalarına mikro gürültü ekler."
+      },
+      "trackingParams": {
+        "label": "URL İzleyici Temizleyici",
+        "countBadge": "{{count}} parametre",
+        "description": "Gezinme öncesinde utm_*, fbclid, gclid, msclkid ve yönlendirme izleyicilerini otomatik olarak temizler."
+      },
+      "gpc": {
+        "label": "Global Privacy Control",
+        "description": "Veri satışını reddetmek için Sec-GPC: 1 başlığını ve navigator.globalPrivacyControl sinyalini yayınlar."
+      },
+      "killSwitchSync": {
+        "label": "Masaüstü Kill-Switch ile Eşitle",
+        "description": "NetEye masaüstü Acil Kill-Switch etkinleştiğinde eklenti tarafından izlenen tarayıcı isteklerini anında durdurur."
+      },
+      "saveButton": "Kalkan Ayarlarını Kaydet",
+      "savingButton": "Kaydediliyor…"
+    },
+    "exemptions": {
+      "title": "Site İstisna İzin Listesi",
+      "subtitle": "Güvenilen web uygulamalarında (örn. WebGL tasarım araçları veya görüntülü görüşme) parmak izi sıkılaştırmasını atlayın",
+      "countBadge": "{{count}} istisna",
+      "inputLabel": "İstisna alan adı",
+      "inputPlaceholder": "örn. figma.com veya meet.jit.si",
+      "addButton": "İstisna Ekle",
+      "addingButton": "Ekleniyor…",
+      "removeAria": "{{domain}} alan adını istisnalardan kaldır",
+      "validationInvalid": "Boşluksuz ve geçerli bir alan adı girin (örn. example.com).",
+      "validationDuplicate": "Bu alan adı zaten istisna listesinde mevcut.",
+      "empty": "İstisna eklenmiş alan adı yok. Parmak izi sıkılaştırması tüm web sitelerinde geçerlidir."
+    },
+    "install": {
+      "title": "Chrome & Firefox MV3 Kurulumu ve Native Host Manifestleri",
+      "subtitle": "Yerel Native Messaging ana bilgisayar kaydı ve paketsiz Manifest V3 eklenti kurulumu",
+      "installedSummary": "{{installed}} / {{total}} ana bilgisayar tespit edildi",
+      "installed": "Kurulu",
+      "notInstalled": "Kurulu Değil",
+      "stepsTitle": "Hızlı Paketsiz Eklenti Kurulumu (3 Adım)",
+      "step1": "Aşağıdaki Native Messaging ana bilgisayar manifest JSON dosyasını tarayıcınızın NativeMessagingHosts klasöründe doğrulayın veya kopyalayın.",
+      "step2": "chrome://extensions (Geliştirici Modu → Paketlenmemiş öğe yükle) veya Firefox about:debugging (Geçici Eklenti Yükle) ekranından extensions/browser-companion/ klasörünü seçin.",
+      "step3": "Bir sekme açın ve Bağlı rozeti ile canlı telemetri sayaçlarını doğrulamak için yukarıdaki Sinyali Eşitle düğmesine tıklayın.",
+      "firefoxIdLabel": "Firefox Eklenti Kimliği",
+      "chromeManifestTitle": "Chrome / Chromium Native Host Manifest JSON",
+      "firefoxManifestTitle": "Firefox Native Host Manifest JSON"
     }
   }
 }

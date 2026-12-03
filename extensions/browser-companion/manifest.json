@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "NetEye Browser Shield",
+  "version": "0.1.0",
+  "description": "WebRTC IP leak protection, browser fingerprint hardening, tracking parameter stripping, Global Privacy Control, and local NetEye desktop coordination.",
+  "permissions": [
+    "privacy",
+    "declarativeNetRequest",
+    "storage",
+    "tabs",
+    "nativeMessaging"
+  ],
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "NetEye Browser Shield"
+  },
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "tracking_params",
+        "enabled": true,
+        "path": "rules/tracking_params.json"
+      }
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["src/content_bridge.js"],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "ISOLATED"
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["src/fingerprint_guard.js"],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "MAIN"
+    }
+  ]
+}
