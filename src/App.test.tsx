@@ -3,10 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import type {
   DeepNetworkInventory,
+  FirewallStateSnapshot,
   LiveTrafficSnapshot,
   NetworkDiagnostics,
   NetworkOverview,
+  PromptDecision,
+  QuickActionResult,
   RiskLevel,
+  RuleAction,
+  RuleTargetType,
 } from "./types/network";
 
 const mockFetchNetworkOverview = vi.fn<() => Promise<NetworkOverview>>();
@@ -16,6 +21,35 @@ const mockFetchLiveTrafficSnapshot =
   vi.fn<() => Promise<LiveTrafficSnapshot>>();
 const mockRunNetworkDiagnostics =
   vi.fn<(includeExternalIp: boolean) => Promise<NetworkDiagnostics>>();
+const mockFetchFirewallState = vi.fn<() => Promise<FirewallStateSnapshot>>();
+const mockAddFirewallRule = vi.fn<
+  (
+    targetType: RuleTargetType,
+    targetValue: string,
+    action: RuleAction,
+    note?: string | null,
+  ) => Promise<QuickActionResult>
+>();
+const mockToggleFirewallRule =
+  vi.fn<(ruleId: string, enabled: boolean) => Promise<QuickActionResult>>();
+const mockRemoveFirewallRule =
+  vi.fn<(ruleId: string) => Promise<QuickActionResult>>();
+const mockSetKillSwitch = vi.fn<(active: boolean) => Promise<QuickActionResult>>();
+const mockSetFirewallSettings = vi.fn<
+  (
+    interactiveModeEnabled: boolean,
+    exfiltrationThresholdKbps: number,
+  ) => Promise<FirewallStateSnapshot>
+>();
+const mockResolveSecurityPrompt = vi.fn<
+  (promptId: string, decision: PromptDecision) => Promise<QuickActionResult>
+>();
+const mockScanAndEvaluatePrompts =
+  vi.fn<() => Promise<FirewallStateSnapshot>>();
+const mockRemoveTrustedProcess =
+  vi.fn<(processName: string) => Promise<FirewallStateSnapshot>>();
+const mockTerminateFlaggedProcess =
+  vi.fn<(pid: number, processName: string) => Promise<QuickActionResult>>();
 
 vi.mock("./services/network", () => ({
   fetchNetworkOverview: () => mockFetchNetworkOverview(),
@@ -23,6 +57,29 @@ vi.mock("./services/network", () => ({
   fetchLiveTrafficSnapshot: () => mockFetchLiveTrafficSnapshot(),
   runNetworkDiagnostics: (includeExternalIp: boolean) =>
     mockRunNetworkDiagnostics(includeExternalIp),
+  fetchFirewallState: () => mockFetchFirewallState(),
+  addFirewallRule: (
+    targetType: RuleTargetType,
+    targetValue: string,
+    action: RuleAction,
+    note?: string | null,
+  ) => mockAddFirewallRule(targetType, targetValue, action, note),
+  toggleFirewallRule: (ruleId: string, enabled: boolean) =>
+    mockToggleFirewallRule(ruleId, enabled),
+  removeFirewallRule: (ruleId: string) => mockRemoveFirewallRule(ruleId),
+  setKillSwitch: (active: boolean) => mockSetKillSwitch(active),
+  setFirewallSettings: (
+    interactiveModeEnabled: boolean,
+    exfiltrationThresholdKbps: number,
+  ) =>
+    mockSetFirewallSettings(interactiveModeEnabled, exfiltrationThresholdKbps),
+  resolveSecurityPrompt: (promptId: string, decision: PromptDecision) =>
+    mockResolveSecurityPrompt(promptId, decision),
+  scanAndEvaluatePrompts: () => mockScanAndEvaluatePrompts(),
+  removeTrustedProcess: (processName: string) =>
+    mockRemoveTrustedProcess(processName),
+  terminateFlaggedProcess: (pid: number, processName: string) =>
+    mockTerminateFlaggedProcess(pid, processName),
   isTauriRuntime: () => true,
 }));
 
@@ -290,15 +347,107 @@ function makeDiagnostics(includeExternalIp: boolean): NetworkDiagnostics {
   };
 }
 
+function makeFirewallState(
+  overrides: Partial<FirewallStateSnapshot> = {},
+): FirewallStateSnapshot {
+  return {
+    killSwitchActive: false,
+    interactiveModeEnabled: true,
+    exfiltrationThresholdKbps: 1024,
+    rules: [
+      {
+        id: "rule-1",
+        targetType: "ip",
+        targetValue: "203.0.113.99",
+        action: "block",
+        enabled: true,
+        note: "Known scanner",
+        createdAtUnixMs: 1_733_220_000_000,
+      },
+      {
+        id: "rule-2",
+        targetType: "app",
+        targetValue: "firefox",
+        action: "allow",
+        enabled: true,
+        note: "Trusted browser",
+        createdAtUnixMs: 1_733_220_000_000,
+      },
+    ],
+    trustedProcesses: [
+      {
+        processName: "firefox",
+        executablePath: "/usr/lib/firefox/firefox",
+        trustedSha256:
+          "9999888877776666555544443333222211110000ffffeeeeddddccccbbbbaaaa",
+        approvedAtUnixMs: 1_733_220_000_000,
+      },
+    ],
+    pendingPrompts: [
+      {
+        id: "prompt-1",
+        trigger: "binary_hash_changed",
+        riskLevel: "danger",
+        processName: "rogue-bin",
+        pid: 7777,
+        processPath: "/tmp/rogue-bin",
+        processSha256:
+          "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+        expectedSha256:
+          "0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff",
+        remoteAddress: "198.51.100.66",
+        remotePort: 4444,
+        remoteHost: "exfil.example.invalid",
+        direction: "outbound",
+        protocol: "tcp",
+        estimatedUploadKbps: 1850,
+        reasons: ["binary_hash_changed", "exfiltration_spike"],
+        createdAtUnixMs: 1_733_220_001_000,
+      },
+    ],
+    recentEvents: [
+      {
+        id: "evt-1",
+        kind: "exfiltration_detected",
+        severity: "danger",
+        summary: "Abnormal upload spike from rogue-bin",
+        detail: "1850 KB/s exceeds 1024 KB/s threshold",
+        timestampUnixMs: 1_733_220_001_000,
+      },
+    ],
+    capabilities: {
+      backendName: "nftables",
+      hasPrivilege: false,
+      backendToolAvailable: true,
+      enforcementMode: "dry_run",
+      elevationHint: "Run with neteye-daemon or CAP_NET_ADMIN for live enforcement.",
+    },
+    nftablesPreview: "table inet neteye {\n  chain output { policy accept; }\n}",
+    lastSyncedAtUnixMs: 1_733_220_001_000,
+    ...overrides,
+  };
+}
+
 describe("App", () => {
   beforeEach(() => {
     mockFetchNetworkOverview.mockReset();
     mockFetchDeepNetworkInventory.mockReset();
     mockFetchLiveTrafficSnapshot.mockReset();
     mockRunNetworkDiagnostics.mockReset();
+    mockFetchFirewallState.mockReset();
+    mockAddFirewallRule.mockReset();
+    mockToggleFirewallRule.mockReset();
+    mockRemoveFirewallRule.mockReset();
+    mockSetKillSwitch.mockReset();
+    mockSetFirewallSettings.mockReset();
+    mockResolveSecurityPrompt.mockReset();
+    mockScanAndEvaluatePrompts.mockReset();
+    mockRemoveTrustedProcess.mockReset();
+    mockTerminateFlaggedProcess.mockReset();
 
     mockFetchDeepNetworkInventory.mockResolvedValue(makeInventory());
     mockFetchLiveTrafficSnapshot.mockResolvedValue(makeTraffic());
+    mockFetchFirewallState.mockResolvedValue(makeFirewallState());
     mockRunNetworkDiagnostics.mockImplementation(async (includeExternalIp) =>
       makeDiagnostics(includeExternalIp),
     );
@@ -645,5 +794,292 @@ describe("App", () => {
     });
     expect(mockRunNetworkDiagnostics).toHaveBeenLastCalledWith(true);
     expect(await screen.findByText("198.51.100.10")).toBeInTheDocument();
+  });
+
+  // ==========================================================================
+  // Phase 2: Interactive Firewall, Exfiltration Shield & One-Click Blocking
+  // ==========================================================================
+
+  it("toggles Emergency Kill-Switch via header button and Ctrl+Shift+K shortcut", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+    mockSetKillSwitch.mockImplementation(async (active) => ({
+      success: true,
+      message: active
+        ? "Emergency Kill-Switch activated"
+        : "Network restored",
+      enforcementMode: "dry_run",
+      processKilled: false,
+      state: makeFirewallState({ killSwitchActive: active }),
+    }));
+
+    render(<App />);
+
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+
+    const killBtn = screen.getByTestId("kill-switch-button");
+    expect(killBtn).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByTestId("kill-switch-banner")).not.toBeInTheDocument();
+
+    // Activate via header button
+    fireEvent.click(killBtn);
+
+    await waitFor(() => {
+      expect(mockSetKillSwitch).toHaveBeenCalledWith(true);
+    });
+    expect(await screen.findByTestId("kill-switch-banner")).toBeInTheDocument();
+    expect(killBtn).toHaveAttribute("aria-pressed", "true");
+
+    // Deactivate via Ctrl+Shift+K keyboard shortcut
+    fireEvent.keyDown(window, {
+      key: "K",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+
+    await waitFor(() => {
+      expect(mockSetKillSwitch).toHaveBeenCalledWith(false);
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("kill-switch-banner"),
+      ).not.toBeInTheDocument();
+    });
+    expect(killBtn).toHaveAttribute("aria-pressed", "false");
+
+    // Activate again via Ctrl+Shift+K
+    fireEvent.keyDown(window, {
+      key: "k",
+      ctrlKey: true,
+      shiftKey: true,
+    });
+
+    await waitFor(() => {
+      expect(mockSetKillSwitch).toHaveBeenCalledTimes(3);
+    });
+    expect(mockSetKillSwitch).toHaveBeenLastCalledWith(true);
+    expect(await screen.findByTestId("kill-switch-banner")).toBeInTheDocument();
+  });
+
+  it("opens Was That You modal, displays process/SHA-256 mismatch details, and resolves with Block Always", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+    mockResolveSecurityPrompt.mockResolvedValueOnce({
+      success: true,
+      message: "Blocked rogue-bin permanently",
+      enforcementMode: "dry_run",
+      processKilled: false,
+      state: makeFirewallState({ pendingPrompts: [] }),
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+
+    // Click pending prompt badge in header
+    const pendingBtn = await screen.findByTestId("pending-prompts-button");
+    expect(pendingBtn).toHaveTextContent("1 Prompt Pending");
+    fireEvent.click(pendingBtn);
+
+    const modal = await screen.findByTestId("security-prompt-modal");
+    expect(modal).toHaveTextContent("Was This Action Initiated By You?");
+    expect(within(modal).getByTestId("prompt-process-name")).toHaveTextContent(
+      "rogue-bin",
+    );
+    expect(
+      within(modal).getByTestId("prompt-remote-endpoint"),
+    ).toHaveTextContent("198.51.100.66:4444");
+    expect(within(modal).getByTestId("prompt-upload-rate")).toHaveTextContent(
+      "1,850 KB/s",
+    );
+
+    // Verify expected vs observed SHA-256 mismatch panel
+    const mismatchPanel = within(modal).getByTestId("hash-mismatch-panel");
+    expect(mismatchPanel).toHaveTextContent(
+      "0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff",
+    );
+    expect(mismatchPanel).toHaveTextContent(
+      "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+    );
+
+    // Click "Not Me — Block Always"
+    fireEvent.click(
+      within(modal).getByTestId("prompt-decision-block-always"),
+    );
+
+    await waitFor(() => {
+      expect(mockResolveSecurityPrompt).toHaveBeenCalledWith(
+        "prompt-1",
+        "block_always",
+      );
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("security-prompt-modal"),
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.getByTestId("action-feedback-toast")).toHaveTextContent(
+      "Blocked rogue-bin permanently",
+    );
+  });
+
+  it("manages firewall rules in the Firewall tab (add, toggle, delete) and previews nftables plan", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+    const initialState = makeFirewallState();
+    const addedRule = {
+      id: "rule-3",
+      targetType: "domain" as const,
+      targetValue: "tracker.example.com",
+      action: "block" as const,
+      enabled: true,
+      note: "Telemetry blocker",
+      createdAtUnixMs: 1_733_220_010_000,
+    };
+
+    mockAddFirewallRule.mockResolvedValueOnce({
+      success: true,
+      message: "Added block rule for tracker.example.com",
+      enforcementMode: "dry_run",
+      processKilled: false,
+      state: makeFirewallState({
+        rules: [addedRule, ...initialState.rules],
+      }),
+    });
+
+    mockToggleFirewallRule.mockResolvedValueOnce({
+      success: true,
+      message: "Paused rule rule-3",
+      enforcementMode: "dry_run",
+      processKilled: false,
+      state: makeFirewallState({
+        rules: [{ ...addedRule, enabled: false }, ...initialState.rules],
+      }),
+    });
+
+    mockRemoveFirewallRule.mockResolvedValueOnce({
+      success: true,
+      message: "Removed rule rule-3",
+      enforcementMode: "dry_run",
+      processKilled: false,
+      state: initialState,
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+
+    // Navigate to Firewall tab
+    fireEvent.click(screen.getByTestId("tab-firewall"));
+    expect(screen.getByTestId("firewall-tab")).toBeInTheDocument();
+
+    // Add a new domain block rule
+    fireEvent.change(screen.getByLabelText("Target Type"), {
+      target: { value: "domain" },
+    });
+    fireEvent.change(screen.getByLabelText("Target Value"), {
+      target: { value: "tracker.example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Action"), {
+      target: { value: "block" },
+    });
+    fireEvent.change(screen.getByLabelText("Note (Optional)"), {
+      target: { value: "Telemetry blocker" },
+    });
+    fireEvent.click(screen.getByTestId("add-rule-submit"));
+
+    await waitFor(() => {
+      expect(mockAddFirewallRule).toHaveBeenCalledWith(
+        "domain",
+        "tracker.example.com",
+        "block",
+        "Telemetry blocker",
+      );
+    });
+
+    const rulesTable = screen.getByTestId("firewall-rules-table");
+    expect(
+      within(rulesTable).getByText("tracker.example.com"),
+    ).toBeInTheDocument();
+
+    // Toggle the newly added rule off
+    fireEvent.click(screen.getByTestId("toggle-rule-rule-3"));
+    await waitFor(() => {
+      expect(mockToggleFirewallRule).toHaveBeenCalledWith("rule-3", false);
+    });
+
+    // Delete the rule
+    fireEvent.click(screen.getByTestId("delete-rule-rule-3"));
+    await waitFor(() => {
+      expect(mockRemoveFirewallRule).toHaveBeenCalledWith("rule-3");
+    });
+
+    // Expand nftables preview
+    fireEvent.click(screen.getByTestId("toggle-nftables-preview"));
+    expect(screen.getByTestId("nftables-preview-code")).toHaveTextContent(
+      "table inet neteye",
+    );
+  });
+
+  it("supports one-click Cut App, Block IP in Live Traffic and Block Port in Listening Ports", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+    mockAddFirewallRule.mockImplementation(
+      async (targetType, targetValue, action, note) => ({
+        success: true,
+        message: `Applied ${action} for ${targetType} ${targetValue}`,
+        enforcementMode: "dry_run",
+        processKilled: false,
+        state: makeFirewallState({
+          rules: [
+            {
+              id: `rule-${targetType}-${targetValue}`,
+              targetType,
+              targetValue,
+              action,
+              enabled: true,
+              note: note ?? null,
+              createdAtUnixMs: 1_733_220_020_000,
+            },
+            ...makeFirewallState().rules,
+          ],
+        }),
+      }),
+    );
+
+    render(<App />);
+
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+
+    // Live Traffic tab -> Cut App & Block IP on conn-danger (rogue-bin -> 198.51.100.77)
+    fireEvent.click(screen.getByTestId("tab-traffic"));
+
+    fireEvent.click(screen.getByTestId("cut-app-conn-danger"));
+    await waitFor(() => {
+      expect(mockAddFirewallRule).toHaveBeenCalledWith(
+        "app",
+        "rogue-bin",
+        "block",
+        null,
+      );
+    });
+
+    fireEvent.click(screen.getByTestId("block-ip-conn-danger"));
+    await waitFor(() => {
+      expect(mockAddFirewallRule).toHaveBeenCalledWith(
+        "ip",
+        "198.51.100.77",
+        "block",
+        null,
+      );
+    });
+
+    // Listening Ports tab -> Block Port 22
+    fireEvent.click(screen.getByTestId("tab-ports"));
+    fireEvent.click(screen.getByTestId("block-port-22"));
+    await waitFor(() => {
+      expect(mockAddFirewallRule).toHaveBeenCalledWith(
+        "port",
+        "22",
+        "block",
+        null,
+      );
+    });
   });
 });

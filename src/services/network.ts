@@ -1,9 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   DeepNetworkInventory,
+  FirewallStateSnapshot,
   LiveTrafficSnapshot,
+  ManagedFirewallRule,
   NetworkDiagnostics,
   NetworkOverview,
+  PendingPrompt,
+  PromptDecision,
+  QuickActionResult,
+  RuleAction,
+  RuleTargetType,
+  SecurityEvent,
+  SecurityEventKind,
 } from "../types/network";
 
 export function isTauriRuntime(): boolean {
@@ -532,4 +541,602 @@ export async function runNetworkDiagnostics(
   }
 
   return createPreviewNetworkDiagnostics(includeExternalIp);
+}
+
+// ============================================================================
+// Phase 2: Interactive Firewall, Exfiltration Shield & One-Click Blocking
+// ============================================================================
+
+let previewFirewallCounter = 100;
+
+function nextPreviewId(prefix: string): string {
+  previewFirewallCounter += 1;
+  return `${prefix}-${previewFirewallCounter}`;
+}
+
+function buildPreviewNftablesScript(
+  killSwitchActive: boolean,
+  rules: ManagedFirewallRule[],
+): string {
+  const lines: string[] = [
+    "#!/usr/sbin/nft -f",
+    "# NetEye Phase 2 — Atomic Kernel Rule Plan (preview)",
+    "table inet neteye {",
+    "  chain input {",
+    "    type filter hook input priority 0; policy accept;",
+    "    iifname \"lo\" accept",
+  ];
+
+  if (killSwitchActive) {
+    lines.push("    # EMERGENCY KILL-SWITCH ACTIVE — DROP ALL NON-LOOPBACK");
+    lines.push("    drop");
+  } else {
+    for (const rule of rules) {
+      if (!rule.enabled || rule.action === "ask") continue;
+      const verdict = rule.action === "block" ? "drop" : "accept";
+      if (rule.targetType === "port") {
+        lines.push(
+          `    tcp dport ${rule.targetValue} ${verdict} comment "neteye:${rule.id}"`,
+        );
+        lines.push(
+          `    udp dport ${rule.targetValue} ${verdict} comment "neteye:${rule.id}"`,
+        );
+      } else if (rule.targetType === "ip") {
+        lines.push(
+          `    ip saddr ${rule.targetValue} ${verdict} comment "neteye:${rule.id}"`,
+        );
+      }
+    }
+  }
+
+  lines.push("  }");
+  lines.push("  chain output {");
+  lines.push("    type filter hook output priority 0; policy accept;");
+  lines.push("    oifname \"lo\" accept");
+
+  if (killSwitchActive) {
+    lines.push("    # EMERGENCY KILL-SWITCH ACTIVE — DROP ALL OUTBOUND");
+    lines.push("    drop");
+  } else {
+    for (const rule of rules) {
+      if (!rule.enabled || rule.action === "ask") continue;
+      const verdict = rule.action === "block" ? "drop" : "accept";
+      if (rule.targetType === "ip") {
+        lines.push(
+          `    ip daddr ${rule.targetValue} ${verdict} comment "neteye:${rule.id}"`,
+        );
+      } else if (rule.targetType === "port") {
+        lines.push(
+          `    tcp dport ${rule.targetValue} ${verdict} comment "neteye:${rule.id}"`,
+        );
+      } else if (rule.targetType === "app" || rule.targetType === "domain") {
+        lines.push(
+          `    # policy(${rule.targetType}=${rule.targetValue}) -> ${verdict} [neteye:${rule.id}]`,
+        );
+      }
+    }
+  }
+
+  lines.push("  }");
+  lines.push("}");
+  return lines.join("\n");
+}
+
+function createInitialPreviewFirewallState(): FirewallStateSnapshot {
+  const now = Date.now();
+  const initialRules: ManagedFirewallRule[] = [
+    {
+      id: "rule-preview-1",
+      targetType: "ip",
+      targetValue: "185.220.101.42",
+      action: "block",
+      enabled: true,
+      note: "Offline threat DB C2 match",
+      createdAtUnixMs: now - 180_000,
+    },
+    {
+      id: "rule-preview-2",
+      targetType: "app",
+      targetValue: "firefox",
+      action: "allow",
+      enabled: true,
+      note: "Verified desktop browser",
+      createdAtUnixMs: now - 360_000,
+    },
+  ];
+
+  const initialPrompt: PendingPrompt = {
+    id: "prompt-preview-1",
+    trigger: "exfiltration_spike",
+    riskLevel: "danger",
+    processName: "unknown-helper",
+    pid: 9412,
+    processPath: "/tmp/.cache/unknown-helper",
+    processSha256:
+      "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    expectedSha256: null,
+    remoteAddress: "198.51.100.66",
+    remotePort: 4444,
+    remoteHost: "exfil-drop.example.invalid",
+    direction: "outbound",
+    protocol: "tcp",
+    estimatedUploadKbps: 1480,
+    reasons: [
+      "exfiltration_spike",
+      "suspicious_port",
+      "unverified_process",
+    ],
+    createdAtUnixMs: now - 12_000,
+  };
+
+  return {
+    killSwitchActive: false,
+    interactiveModeEnabled: true,
+    exfiltrationThresholdKbps: 1024,
+    rules: initialRules,
+    trustedProcesses: [
+      {
+        processName: "firefox",
+        executablePath: "/usr/lib/firefox/firefox",
+        trustedSha256:
+          "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+        approvedAtUnixMs: now - 360_000,
+      },
+    ],
+    pendingPrompts: [initialPrompt],
+    recentEvents: [
+      {
+        id: "evt-preview-1",
+        kind: "exfiltration_detected",
+        severity: "danger",
+        summary: "Abnormal upload spike from unknown-helper -> 198.51.100.66:4444",
+        detail: "1480 KB/s exceeds 1024 KB/s threshold",
+        timestampUnixMs: now - 12_000,
+      },
+      {
+        id: "evt-preview-2",
+        kind: "rule_added",
+        severity: "suspicious",
+        summary: "Blocked IP 185.220.101.42",
+        detail: "Offline threat DB C2 match",
+        timestampUnixMs: now - 180_000,
+      },
+    ],
+    capabilities: {
+      backendName: "nftables (preview)",
+      hasPrivilege: false,
+      backendToolAvailable: true,
+      enforcementMode: "dry_run",
+      elevationHint:
+        "Browser preview mode — run via Tauri desktop app with neteye-daemon / CAP_NET_ADMIN for live kernel enforcement.",
+    },
+    nftablesPreview: buildPreviewNftablesScript(false, initialRules),
+    lastSyncedAtUnixMs: now,
+  };
+}
+
+const previewFirewallState: FirewallStateSnapshot =
+  createInitialPreviewFirewallState();
+
+function clonePreviewFirewallState(): FirewallStateSnapshot {
+  return {
+    ...previewFirewallState,
+    rules: previewFirewallState.rules.map((r) => ({ ...r })),
+    trustedProcesses: previewFirewallState.trustedProcesses.map((p) => ({ ...p })),
+    pendingPrompts: previewFirewallState.pendingPrompts.map((p) => ({
+      ...p,
+      reasons: [...p.reasons],
+    })),
+    recentEvents: previewFirewallState.recentEvents.map((e) => ({ ...e })),
+    capabilities: { ...previewFirewallState.capabilities },
+  };
+}
+
+function pushPreviewEvent(
+  kind: SecurityEventKind,
+  severity: SecurityEvent["severity"],
+  summary: string,
+  detail: string | null = null,
+): void {
+  previewFirewallState.recentEvents = [
+    {
+      id: nextPreviewId("evt"),
+      kind,
+      severity,
+      summary,
+      detail,
+      timestampUnixMs: Date.now(),
+    },
+    ...previewFirewallState.recentEvents,
+  ].slice(0, 50);
+}
+
+function syncPreviewNftables(): void {
+  previewFirewallState.nftablesPreview = buildPreviewNftablesScript(
+    previewFirewallState.killSwitchActive,
+    previewFirewallState.rules,
+  );
+  previewFirewallState.lastSyncedAtUnixMs = Date.now();
+}
+
+export async function fetchFirewallState(): Promise<FirewallStateSnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<FirewallStateSnapshot>("get_firewall_state");
+  }
+
+  return clonePreviewFirewallState();
+}
+
+export async function addFirewallRule(
+  targetType: RuleTargetType,
+  targetValue: string,
+  action: RuleAction,
+  note: string | null = null,
+): Promise<QuickActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<QuickActionResult>("add_firewall_rule", {
+      targetType,
+      targetValue,
+      action,
+      note,
+    });
+  }
+
+  const trimmed = targetValue.trim();
+  if (!trimmed) {
+    throw new Error("Target value cannot be empty.");
+  }
+
+  const existingIdx = previewFirewallState.rules.findIndex(
+    (r) =>
+      r.targetType === targetType &&
+      r.targetValue.toLowerCase() === trimmed.toLowerCase(),
+  );
+
+  const rule: ManagedFirewallRule = {
+    id:
+      existingIdx >= 0
+        ? previewFirewallState.rules[existingIdx].id
+        : nextPreviewId("rule"),
+    targetType,
+    targetValue: trimmed,
+    action,
+    enabled: true,
+    note: note && note.trim().length > 0 ? note.trim() : null,
+    createdAtUnixMs: Date.now(),
+  };
+
+  if (existingIdx >= 0) {
+    previewFirewallState.rules[existingIdx] = rule;
+  } else {
+    previewFirewallState.rules = [rule, ...previewFirewallState.rules];
+  }
+
+  pushPreviewEvent(
+    "rule_added",
+    action === "block" ? "suspicious" : "safe",
+    `${action.toUpperCase()} ${targetType}: ${trimmed}`,
+    rule.note,
+  );
+  syncPreviewNftables();
+
+  return {
+    success: true,
+    message: `Rule applied (${action}) for ${targetType} ${trimmed} (preview dry-run)`,
+    enforcementMode: previewFirewallState.capabilities.enforcementMode,
+    processKilled: false,
+    state: clonePreviewFirewallState(),
+  };
+}
+
+export async function toggleFirewallRule(
+  ruleId: string,
+  enabled: boolean,
+): Promise<QuickActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<QuickActionResult>("toggle_firewall_rule", {
+      ruleId,
+      enabled,
+    });
+  }
+
+  const target = previewFirewallState.rules.find((r) => r.id === ruleId);
+  if (target) {
+    target.enabled = enabled;
+    pushPreviewEvent(
+      "rule_toggled",
+      "safe",
+      `${enabled ? "Enabled" : "Disabled"} rule for ${target.targetType} ${target.targetValue}`,
+      null,
+    );
+    syncPreviewNftables();
+  }
+
+  return {
+    success: Boolean(target),
+    message: target
+      ? `Rule ${target.targetValue} ${enabled ? "enabled" : "disabled"} (preview dry-run)`
+      : "Rule not found",
+    enforcementMode: previewFirewallState.capabilities.enforcementMode,
+    processKilled: false,
+    state: clonePreviewFirewallState(),
+  };
+}
+
+export async function removeFirewallRule(
+  ruleId: string,
+): Promise<QuickActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<QuickActionResult>("remove_firewall_rule", { ruleId });
+  }
+
+  const existing = previewFirewallState.rules.find((r) => r.id === ruleId);
+  previewFirewallState.rules = previewFirewallState.rules.filter(
+    (r) => r.id !== ruleId,
+  );
+
+  if (existing) {
+    pushPreviewEvent(
+      "rule_removed",
+      "safe",
+      `Removed rule for ${existing.targetType} ${existing.targetValue}`,
+      null,
+    );
+    syncPreviewNftables();
+  }
+
+  return {
+    success: Boolean(existing),
+    message: existing
+      ? `Removed rule for ${existing.targetValue} (preview dry-run)`
+      : "Rule not found",
+    enforcementMode: previewFirewallState.capabilities.enforcementMode,
+    processKilled: false,
+    state: clonePreviewFirewallState(),
+  };
+}
+
+export async function setKillSwitch(
+  active: boolean,
+): Promise<QuickActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<QuickActionResult>("set_kill_switch", { active });
+  }
+
+  previewFirewallState.killSwitchActive = active;
+  pushPreviewEvent(
+    active ? "kill_switch_enabled" : "kill_switch_disabled",
+    active ? "danger" : "safe",
+    active
+      ? "Emergency Kill-Switch activated — all non-loopback traffic blocked"
+      : "Emergency Kill-Switch deactivated — normal policy restored",
+    null,
+  );
+  syncPreviewNftables();
+
+  return {
+    success: true,
+    message: active
+      ? "Emergency Kill-Switch activated (preview dry-run)"
+      : "Network access restored (preview dry-run)",
+    enforcementMode: previewFirewallState.capabilities.enforcementMode,
+    processKilled: false,
+    state: clonePreviewFirewallState(),
+  };
+}
+
+export async function setFirewallSettings(
+  interactiveModeEnabled: boolean,
+  exfiltrationThresholdKbps: number,
+): Promise<FirewallStateSnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<FirewallStateSnapshot>("set_firewall_settings", {
+      interactiveModeEnabled,
+      exfiltrationThresholdKbps,
+    });
+  }
+
+  previewFirewallState.interactiveModeEnabled = interactiveModeEnabled;
+  previewFirewallState.exfiltrationThresholdKbps = Math.max(
+    1,
+    Math.round(exfiltrationThresholdKbps),
+  );
+  previewFirewallState.lastSyncedAtUnixMs = Date.now();
+  return clonePreviewFirewallState();
+}
+
+export async function resolveSecurityPrompt(
+  promptId: string,
+  decision: PromptDecision,
+): Promise<QuickActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<QuickActionResult>("resolve_security_prompt", {
+      promptId,
+      decision,
+    });
+  }
+
+  const prompt = previewFirewallState.pendingPrompts.find(
+    (p) => p.id === promptId,
+  );
+  previewFirewallState.pendingPrompts =
+    previewFirewallState.pendingPrompts.filter((p) => p.id !== promptId);
+
+  let processKilled = false;
+
+  if (prompt) {
+    const label = prompt.processName ?? prompt.remoteAddress;
+    if (decision === "allow_once") {
+      pushPreviewEvent(
+        "prompt_allowed_once",
+        "safe",
+        `Allowed once: ${label} -> ${prompt.remoteAddress}:${prompt.remotePort}`,
+        null,
+      );
+    } else if (decision === "allow_always") {
+      if (prompt.processName) {
+        previewFirewallState.rules = [
+          {
+            id: nextPreviewId("rule"),
+            targetType: "app",
+            targetValue: prompt.processName,
+            action: "allow",
+            enabled: true,
+            note: "Trusted via interactive prompt",
+            createdAtUnixMs: Date.now(),
+          },
+          ...previewFirewallState.rules,
+        ];
+        if (prompt.processPath && prompt.processSha256) {
+          previewFirewallState.trustedProcesses = [
+            {
+              processName: prompt.processName,
+              executablePath: prompt.processPath,
+              trustedSha256: prompt.processSha256,
+              approvedAtUnixMs: Date.now(),
+            },
+            ...previewFirewallState.trustedProcesses.filter(
+              (t) => t.processName !== prompt.processName,
+            ),
+          ];
+        }
+      }
+      pushPreviewEvent(
+        "prompt_allowed_always",
+        "safe",
+        `Trusted & allowed: ${label}`,
+        prompt.processSha256,
+      );
+    } else {
+      const targetType: RuleTargetType = prompt.processName ? "app" : "ip";
+      const targetValue = prompt.processName ?? prompt.remoteAddress;
+      previewFirewallState.rules = [
+        {
+          id: nextPreviewId("rule"),
+          targetType,
+          targetValue,
+          action: "block",
+          enabled: true,
+          note: "Blocked via \"Was That You?\" alert",
+          createdAtUnixMs: Date.now(),
+        },
+        ...previewFirewallState.rules,
+      ];
+      pushPreviewEvent(
+        "prompt_blocked",
+        "danger",
+        `Blocked ${targetValue} -> ${prompt.remoteAddress}:${prompt.remotePort}`,
+        null,
+      );
+      if (decision === "block_and_kill" && prompt.pid !== null) {
+        processKilled = true;
+        pushPreviewEvent(
+          "process_terminated",
+          "danger",
+          `Terminated process ${label} (PID ${prompt.pid})`,
+          prompt.processPath,
+        );
+      }
+    }
+    syncPreviewNftables();
+  }
+
+  return {
+    success: Boolean(prompt),
+    message: prompt
+      ? `Prompt resolved with "${decision}" (preview dry-run)`
+      : "Prompt no longer pending",
+    enforcementMode: previewFirewallState.capabilities.enforcementMode,
+    processKilled,
+    state: clonePreviewFirewallState(),
+  };
+}
+
+export async function scanAndEvaluatePrompts(): Promise<FirewallStateSnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<FirewallStateSnapshot>("scan_and_evaluate_prompts");
+  }
+
+  if (
+    previewFirewallState.interactiveModeEnabled &&
+    previewFirewallState.pendingPrompts.length === 0
+  ) {
+    previewFirewallState.pendingPrompts = [
+      {
+        id: nextPreviewId("prompt"),
+        trigger: "binary_hash_changed",
+        riskLevel: "danger",
+        processName: "curl",
+        pid: 5218,
+        processPath: "/usr/bin/curl",
+        processSha256:
+          "deadbeef99887766554433221100aabbccddeeff00112233445566778899aabb",
+        expectedSha256:
+          "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b",
+        remoteAddress: "93.184.216.34",
+        remotePort: 80,
+        remoteHost: "legacy-update.example.org",
+        direction: "outbound",
+        protocol: "tcp",
+        estimatedUploadKbps: 240,
+        reasons: ["binary_hash_changed", "cleartext_protocol"],
+        createdAtUnixMs: Date.now(),
+      },
+    ];
+    pushPreviewEvent(
+      "hash_mismatch_detected",
+      "danger",
+      "Binary SHA-256 mismatch detected for curl (/usr/bin/curl)",
+      "Executable hash changed since last trusted approval",
+    );
+  }
+  previewFirewallState.lastSyncedAtUnixMs = Date.now();
+  return clonePreviewFirewallState();
+}
+
+export async function removeTrustedProcess(
+  processName: string,
+): Promise<FirewallStateSnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<FirewallStateSnapshot>("remove_trusted_process", {
+      processName,
+    });
+  }
+
+  previewFirewallState.trustedProcesses =
+    previewFirewallState.trustedProcesses.filter(
+      (p) => p.processName !== processName,
+    );
+  previewFirewallState.lastSyncedAtUnixMs = Date.now();
+  return clonePreviewFirewallState();
+}
+
+export async function terminateFlaggedProcess(
+  pid: number,
+  processName: string,
+): Promise<QuickActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<QuickActionResult>("terminate_flagged_process", {
+      pid,
+      processName,
+    });
+  }
+
+  pushPreviewEvent(
+    "process_terminated",
+    "danger",
+    `Terminated flagged process ${processName} (PID ${pid})`,
+    null,
+  );
+  previewFirewallState.pendingPrompts =
+    previewFirewallState.pendingPrompts.filter((p) => p.pid !== pid);
+  previewFirewallState.lastSyncedAtUnixMs = Date.now();
+
+  return {
+    success: true,
+    message: `Process ${processName} (PID ${pid}) terminated (preview dry-run)`,
+    enforcementMode: previewFirewallState.capabilities.enforcementMode,
+    processKilled: true,
+    state: clonePreviewFirewallState(),
+  };
 }

@@ -1,7 +1,13 @@
 pub mod diagnostics;
+pub mod firewall;
 pub mod inventory;
 pub mod parsers;
 pub mod traffic;
+
+pub use firewall::{
+    FirewallBackend, FirewallController, SystemFirewallBackend, default_firewall_backend,
+    generate_nftables_script,
+};
 
 use std::net::IpAddr;
 use std::time::{SystemTime, UNIX_EPOCH};
