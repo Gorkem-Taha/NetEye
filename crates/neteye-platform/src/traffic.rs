@@ -1,5 +1,6 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
+use std::sync::{Mutex, OnceLock};
 
 use neteye_core::{
     ListeningPort, LiveConnection, LiveTrafficSnapshot, RiskLevel, ThreatIntelDb,
@@ -21,6 +22,12 @@ pub(crate) struct ProcessSocketInfo {
     pub sha256: Option<String>,
 }
 
+/// Returns a process-wide cached reference to the offline threat intelligence database.
+pub(crate) fn cached_threat_intel_db() -> &'static ThreatIntelDb {
+    static THREAT_DB: OnceLock<ThreatIntelDb> = OnceLock::new();
+    THREAT_DB.get_or_init(ThreatIntelDb::default_offline)
+}
+
 /// Collects a snapshot of live host connections and listening ports.
 pub(crate) fn collect_live_traffic() -> LiveTrafficSnapshot {
     #[cfg(target_os = "windows")]
@@ -30,11 +37,11 @@ pub(crate) fn collect_live_traffic() -> LiveTrafficSnapshot {
 
     #[cfg(not(target_os = "windows"))]
     {
-        let threat_db = ThreatIntelDb::default_offline();
+        let threat_db = cached_threat_intel_db();
         let raw_sockets = read_platform_sockets();
         let inode_map = build_inode_process_map(&raw_sockets);
 
-        build_traffic_snapshot(raw_sockets, &inode_map, &threat_db, current_unix_ms())
+        build_traffic_snapshot(raw_sockets, &inode_map, threat_db, current_unix_ms())
     }
 }
 
@@ -286,7 +293,7 @@ fn read_platform_sockets() -> Vec<RawSocketEntry> {
 
 #[cfg(target_os = "linux")]
 fn build_inode_process_map(sockets: &[RawSocketEntry]) -> HashMap<u64, ProcessSocketInfo> {
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     let target_inodes: HashSet<u64> = sockets
         .iter()
@@ -337,21 +344,17 @@ fn build_inode_process_map(sockets: &[RawSocketEntry]) -> HashMap<u64, ProcessSo
     }
 
     let mut pid_cache: HashMap<u32, ProcessSocketInfo> = HashMap::new();
-    let mut sha256_cache: HashMap<PathBuf, Option<String>> = HashMap::new();
     let mut result = HashMap::with_capacity(inode_to_pid.len());
 
     for (inode, pid) in inode_to_pid {
         let info = pid_cache
             .entry(pid)
-            .or_insert_with(|| resolve_process_info(pid, &mut sha256_cache))
+            .or_insert_with(|| resolve_process_info(pid))
             .clone();
         result.insert(inode, info);
     }
 
-    fn resolve_process_info(
-        pid: u32,
-        sha256_cache: &mut HashMap<PathBuf, Option<String>>,
-    ) -> ProcessSocketInfo {
+    fn resolve_process_info(pid: u32) -> ProcessSocketInfo {
         let proc_dir = Path::new("/proc").join(pid.to_string());
         let name = std::fs::read_to_string(proc_dir.join("comm"))
             .ok()
@@ -360,12 +363,7 @@ fn build_inode_process_map(sockets: &[RawSocketEntry]) -> HashMap<u64, ProcessSo
 
         let exe_path = std::fs::read_link(proc_dir.join("exe")).ok();
         let path = exe_path.as_ref().map(|p| p.to_string_lossy().into_owned());
-        let sha256 = exe_path.and_then(|p| {
-            sha256_cache
-                .entry(p.clone())
-                .or_insert_with(|| compute_file_sha256_hex(&p))
-                .clone()
-        });
+        let sha256 = exe_path.as_deref().and_then(compute_file_sha256_hex);
 
         ProcessSocketInfo {
             pid,
@@ -391,15 +389,15 @@ pub(crate) fn compute_file_sha256_hex(path: &std::path::Path) -> Option<String> 
     use std::fmt::Write as _;
     use std::fs::File;
     use std::io::Read;
-    use std::path::PathBuf;
-    use std::sync::{Mutex, OnceLock};
-    use std::time::SystemTime;
+    use std::time::UNIX_EPOCH;
 
     use sha2::{Digest, Sha256};
 
     const MAX_HASHABLE_BINARY_BYTES: u64 = 64 * 1024 * 1024;
-    type CacheKey = (PathBuf, u64, Option<SystemTime>);
-    static HASH_CACHE: OnceLock<Mutex<HashMap<CacheKey, Option<String>>>> = OnceLock::new();
+    const MAX_SHA256_CACHE_ENTRIES: usize = 1024;
+    type Sha256CacheKey = (String, u64, u64);
+    type Sha256Cache = Mutex<HashMap<Sha256CacheKey, String>>;
+    static HASH_CACHE: OnceLock<Sha256Cache> = OnceLock::new();
 
     let metadata = std::fs::metadata(path).ok()?;
     let file_len = metadata.len();
@@ -407,12 +405,23 @@ pub(crate) fn compute_file_sha256_hex(path: &std::path::Path) -> Option<String> 
         return None;
     }
 
-    let key: CacheKey = (path.to_path_buf(), file_len, metadata.modified().ok());
+    let modified_unix_nanos = metadata
+        .modified()
+        .ok()
+        .and_then(|ts| ts.duration_since(UNIX_EPOCH).ok())
+        .map(|dur| dur.as_nanos().min(u128::from(u64::MAX)) as u64)
+        .unwrap_or(0);
+
+    let key = (
+        path.to_string_lossy().into_owned(),
+        file_len,
+        modified_unix_nanos,
+    );
     let cache = HASH_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     if let Ok(guard) = cache.lock()
         && let Some(cached) = guard.get(&key)
     {
-        return cached.clone();
+        return Some(cached.clone());
     }
 
     let mut file = File::open(path).ok()?;
@@ -432,14 +441,13 @@ pub(crate) fn compute_file_sha256_hex(path: &std::path::Path) -> Option<String> 
         let _ = write!(&mut hex, "{byte:02x}");
     }
 
-    let result = Some(hex);
     if let Ok(mut guard) = cache.lock() {
-        if guard.len() > 256 {
+        if guard.len() >= MAX_SHA256_CACHE_ENTRIES {
             guard.clear();
         }
-        guard.insert(key, result.clone());
+        guard.insert(key, hex.clone());
     }
-    result
+    Some(hex)
 }
 
 #[cfg(test)]
@@ -568,5 +576,35 @@ mod tests {
         assert_eq!(snapshot.summary.safe_count, 2);
         assert_eq!(snapshot.summary.suspicious_count, 0);
         assert_eq!(snapshot.threat_db_entries, db.entry_count());
+    }
+
+    #[test]
+    fn cached_threat_intel_db_reuses_singleton_instance() {
+        let first = cached_threat_intel_db();
+        let second = cached_threat_intel_db();
+        assert!(std::ptr::eq(first, second));
+        assert!(first.entry_count() > 0);
+    }
+
+    #[test]
+    fn compute_file_sha256_hex_caches_and_recomputes_on_change() {
+        let temp_path = std::env::temp_dir().join(format!(
+            "neteye-sha256-cache-test-{}.bin",
+            std::process::id()
+        ));
+
+        std::fs::write(&temp_path, b"hello neteye").expect("write initial temp file");
+        let first_hash = compute_file_sha256_hex(&temp_path).expect("hash initial file");
+        let cached_hash = compute_file_sha256_hex(&temp_path).expect("hash cached file");
+        assert_eq!(first_hash, cached_hash);
+        assert_eq!(first_hash.len(), 64);
+
+        // Changing file length guarantees a cache miss even if filesystem mtime granularity is coarse.
+        std::fs::write(&temp_path, b"hello neteye updated binary payload")
+            .expect("write updated temp file");
+        let updated_hash = compute_file_sha256_hex(&temp_path).expect("hash updated file");
+        assert_ne!(first_hash, updated_hash);
+
+        let _ = std::fs::remove_file(&temp_path);
     }
 }

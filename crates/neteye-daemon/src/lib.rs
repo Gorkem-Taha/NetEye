@@ -1,6 +1,7 @@
 use neteye_core::{
     AndroidStateSnapshot, BrowserCompanionStateSnapshot, DeepNetworkInventory,
     FirewallStateSnapshot, LiveTrafficSnapshot, NetworkOverview, PrivacyStateSnapshot,
+    ServiceAppAtlas, build_service_app_atlas,
 };
 use neteye_platform::{
     AndroidController, BrowserCompanionController, FirewallController, PrivacyController,
@@ -54,6 +55,13 @@ pub fn collect_deep_inventory() -> DeepNetworkInventory {
 /// Collects a live traffic and listening port snapshot using the default platform inspector.
 pub fn collect_live_traffic() -> LiveTrafficSnapshot {
     neteye_platform::default_inspector().collect_live_traffic()
+}
+
+/// Collects live host traffic, merges persisted firewall rules, and builds a Service-App Atlas.
+pub fn collect_service_app_atlas() -> ServiceAppAtlas {
+    let traffic = collect_live_traffic();
+    let rules = FirewallController::with_default_storage().snapshot().rules;
+    build_service_app_atlas(&traffic, &rules)
 }
 
 /// Loads persisted firewall policy state and returns its snapshot with atomic nftables plan.
@@ -218,5 +226,20 @@ mod tests {
             serde_json::from_str(&json).expect("deserialize BrowserCompanionStateSnapshot");
         assert_eq!(parsed.native_host_name, plan.native_host_name);
         assert_eq!(parsed.stripped_params_count, plan.stripped_params_count);
+    }
+
+    #[test]
+    fn collect_service_app_atlas_builds_and_serializes_cleanly() {
+        let atlas = collect_service_app_atlas();
+        assert!(atlas.collected_at_unix_ms > 0);
+        assert_eq!(atlas.total_services, atlas.services.len());
+        assert_eq!(atlas.total_apps, atlas.apps.len());
+
+        let json = serde_json::to_string(&atlas).expect("serialize ServiceAppAtlas");
+        let parsed: ServiceAppAtlas =
+            serde_json::from_str(&json).expect("deserialize ServiceAppAtlas");
+        assert_eq!(parsed.total_services, atlas.total_services);
+        assert_eq!(parsed.total_apps, atlas.total_apps);
+        assert_eq!(parsed.total_connections, atlas.total_connections);
     }
 }

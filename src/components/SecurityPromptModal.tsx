@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertOctagon,
@@ -65,7 +65,7 @@ function TriggerIcon({
   }
 }
 
-export function SecurityPromptModal({
+export const SecurityPromptModal = memo(function SecurityPromptModal({
   prompts,
   activeIndex,
   busy,
@@ -100,23 +100,23 @@ export function SecurityPromptModal({
       prompt.expectedSha256 !== prompt.processSha256,
   );
 
-  const modalBorderClass =
+  const topAccentBarClass =
     prompt.riskLevel === "danger"
-      ? "border-rose-500/60 shadow-[0_0_50px_-12px_rgba(244,63,94,0.55)]"
+      ? "bg-rose-500"
       : prompt.riskLevel === "suspicious"
-        ? "border-amber-500/60 shadow-[0_0_50px_-12px_rgba(245,158,11,0.5)]"
-        : "border-emerald-500/50 shadow-[0_0_40px_-12px_rgba(16,185,129,0.45)]";
+        ? "bg-amber-500"
+        : "bg-emerald-500";
 
   const triggerPillClass =
     prompt.riskLevel === "danger"
-      ? "border-rose-500/45 bg-rose-500/15 text-rose-200"
+      ? "border-rose-500/40 bg-rose-500/15 text-rose-200"
       : prompt.riskLevel === "suspicious"
-        ? "border-amber-500/45 bg-amber-500/15 text-amber-200"
+        ? "border-amber-500/40 bg-amber-500/15 text-amber-200"
         : "border-cyan-500/40 bg-cyan-500/15 text-cyan-200";
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
       role="presentation"
       onClick={(event) => {
         if (event.target === event.currentTarget && !busy) {
@@ -130,13 +130,19 @@ export function SecurityPromptModal({
         aria-labelledby="security-prompt-modal-title"
         data-testid="security-prompt-modal"
         data-risk={prompt.riskLevel}
-        className={`relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border-2 bg-slate-900 text-slate-100 ${modalBorderClass}`}
+        className="relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-[#2d3548] bg-[#12161f] text-slate-100"
       >
+        {/* Crisp 3px Native Alert Top Bar */}
+        <div
+          className={`h-[3px] w-full shrink-0 ${topAccentBarClass}`}
+          aria-hidden="true"
+        />
+
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-800/90 bg-slate-950/70 px-5 py-4">
+        <div className="flex items-start justify-between gap-4 border-b border-[#222938] bg-[#171c26] px-4 py-3.5">
           <div className="flex items-start gap-3">
             <div
-              className={`mt-0.5 rounded-xl border p-2.5 ${
+              className={`mt-0.5 rounded-md border p-2 ${
                 prompt.riskLevel === "danger"
                   ? "border-rose-500/40 bg-rose-500/15 text-rose-400"
                   : prompt.riskLevel === "suspicious"
@@ -147,23 +153,23 @@ export function SecurityPromptModal({
               <RiskIcon level={prompt.riskLevel} className="h-5 w-5" />
             </div>
             <div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <span
                   data-testid="prompt-trigger-type"
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${triggerPillClass}`}
+                  className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-semibold ${triggerPillClass}`}
                 >
                   <TriggerIcon trigger={prompt.trigger} className="h-3.5 w-3.5" />
                   {t(`prompt.triggers.${prompt.trigger}`)}
                 </span>
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${riskStyle.chip}`}
+                  className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-semibold ${riskStyle.chip}`}
                 >
                   {t(`risk.levels.${prompt.riskLevel}.label`)}
                 </span>
               </div>
               <h2
                 id="security-prompt-modal-title"
-                className="mt-1.5 text-lg font-bold tracking-tight text-white"
+                className="mt-1.5 text-base font-bold tracking-tight text-white"
               >
                 {t("prompt.modalTitle")}
               </h2>
@@ -178,7 +184,7 @@ export function SecurityPromptModal({
             onClick={onClose}
             disabled={busy}
             aria-label={t("prompt.closeModal")}
-            className="cursor-pointer rounded-lg border border-slate-700/80 bg-slate-900 p-1.5 text-slate-400 transition hover:border-slate-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+            className="cursor-pointer rounded-md border border-[#2d3548] bg-[#12161f] p-1.5 text-slate-400 transition hover:bg-[#1c2230] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -186,7 +192,7 @@ export function SecurityPromptModal({
 
         {/* Queue Navigation Bar (if multiple pending prompts) */}
         {prompts.length > 1 && (
-          <div className="flex items-center justify-between border-b border-slate-800/80 bg-slate-950/40 px-5 py-2 text-xs">
+          <div className="flex items-center justify-between border-b border-[#222938] bg-[#0e1117] px-4 py-2 text-xs">
             <span
               data-testid="prompt-queue-counter"
               className="font-mono font-semibold text-slate-300"
@@ -201,7 +207,7 @@ export function SecurityPromptModal({
                 type="button"
                 disabled={busy || safeIndex === 0}
                 onClick={() => onSelectIndex(safeIndex - 1)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-1 font-medium text-slate-200 transition hover:border-cyan-500/40 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#2d3548] bg-[#171c26] px-2 py-1 font-medium text-slate-200 transition hover:bg-[#1c2230] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 {t("prompt.prevPrompt")}
@@ -210,7 +216,7 @@ export function SecurityPromptModal({
                 type="button"
                 disabled={busy || safeIndex >= prompts.length - 1}
                 onClick={() => onSelectIndex(safeIndex + 1)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-1 font-medium text-slate-200 transition hover:border-cyan-500/40 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#2d3548] bg-[#171c26] px-2 py-1 font-medium text-slate-200 transition hover:bg-[#1c2230] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {t("prompt.nextPrompt")}
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -220,11 +226,11 @@ export function SecurityPromptModal({
         )}
 
         {/* Body */}
-        <div className="flex flex-col gap-4 overflow-y-auto p-5">
+        <div className="flex flex-col gap-3.5 overflow-y-auto p-4">
           {/* Upload Spike Highlight */}
           {prompt.estimatedUploadKbps !== null && (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-950/35 px-4 py-3">
-              <div className="flex items-center gap-2.5">
+            <div className="flex items-center justify-between gap-3 rounded-md border border-rose-500/40 border-l-[3px] border-l-rose-500 bg-[#1b1218] px-3.5 py-2.5">
+              <div className="flex items-center gap-2">
                 <Upload
                   className="h-4 w-4 shrink-0 text-rose-400"
                   aria-hidden="true"
@@ -235,7 +241,7 @@ export function SecurityPromptModal({
               </div>
               <span
                 data-testid="prompt-upload-rate"
-                className="font-mono text-base font-bold tabular-nums text-rose-100"
+                className="font-mono text-sm font-bold tabular-nums text-rose-100"
               >
                 {t("prompt.uploadRateValue", {
                   kbps: formatNumber(prompt.estimatedUploadKbps, locale),
@@ -247,19 +253,19 @@ export function SecurityPromptModal({
           {/* Process & Endpoint Grid */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {/* Process Identity */}
-            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="rounded-md border border-[#222938] bg-[#0e1117] p-3">
+              <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 <Cpu className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
                 {t("prompt.processSection")}
               </div>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
                 <span
                   data-testid="prompt-process-name"
                   className="font-mono text-sm font-bold text-white"
                 >
                   {prompt.processName ?? t("traffic.unknownProcess")}
                 </span>
-                <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
+                <span className="rounded border border-[#222938] bg-[#171c26] px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
                   {prompt.pid !== null
                     ? t("traffic.pidLabel", { pid: prompt.pid })
                     : t("traffic.noPid")}
@@ -284,14 +290,14 @@ export function SecurityPromptModal({
             </div>
 
             {/* Remote Endpoint */}
-            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="rounded-md border border-[#222938] bg-[#0e1117] p-3">
+              <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 <Globe className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
                 {t("prompt.endpointSection")}
               </div>
               <p
                 data-testid="prompt-remote-endpoint"
-                className="mt-2 font-mono text-sm font-bold text-white"
+                className="mt-1.5 font-mono text-sm font-bold text-white"
               >
                 {prompt.remoteAddress}:{prompt.remotePort}
               </p>
@@ -300,12 +306,12 @@ export function SecurityPromptModal({
                   {prompt.remoteHost}
                 </p>
               )}
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
-                <span className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono font-semibold uppercase text-cyan-200">
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="inline-flex items-center gap-1 rounded border border-[#222938] bg-[#171c26] px-1.5 py-0.5 font-mono font-semibold uppercase text-cyan-300">
                   {prompt.protocol}
                 </span>
                 <span
-                  className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-medium ${
+                  className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-medium ${
                     prompt.direction === "outbound"
                       ? "border-sky-500/30 bg-sky-500/10 text-sky-300"
                       : "border-amber-500/30 bg-amber-500/10 text-amber-300"
@@ -326,7 +332,7 @@ export function SecurityPromptModal({
           {prompt.expectedSha256 && (
             <div
               data-testid="hash-mismatch-panel"
-              className="rounded-xl border border-rose-500/50 bg-rose-950/35 p-3.5"
+              className="rounded-md border border-rose-500/45 bg-[#1b1218] p-3"
             >
               <div className="flex items-center gap-2 text-xs font-bold text-rose-200">
                 <AlertTriangle
@@ -335,8 +341,8 @@ export function SecurityPromptModal({
                 />
                 {t("prompt.hashMismatchTitle")}
               </div>
-              <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <div className="rounded-lg border border-emerald-500/30 bg-slate-950/80 p-2.5">
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="rounded-md border border-emerald-500/30 bg-[#0e1117] p-2">
                   <span className="block text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
                     {t("prompt.expectedHash")}
                   </span>
@@ -344,7 +350,7 @@ export function SecurityPromptModal({
                     {prompt.expectedSha256}
                   </code>
                 </div>
-                <div className="rounded-lg border border-rose-500/40 bg-slate-950/80 p-2.5">
+                <div className="rounded-md border border-rose-500/40 bg-[#0e1117] p-2">
                   <span className="block text-[10px] font-semibold uppercase tracking-wider text-rose-300">
                     {t("prompt.currentHash")}
                   </span>
@@ -358,11 +364,11 @@ export function SecurityPromptModal({
 
           {/* Reasons List */}
           {prompt.reasons.length > 0 && (
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="rounded-md border border-[#222938] bg-[#0e1117] p-3">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 {t("prompt.reasonsSection")}
               </span>
-              <ul className="mt-2 flex flex-col gap-1.5">
+              <ul className="mt-1.5 flex flex-col gap-1">
                 {prompt.reasons.map((reason) => (
                   <li
                     key={reason}
@@ -385,7 +391,7 @@ export function SecurityPromptModal({
         </div>
 
         {/* Decision Buttons Footer */}
-        <div className="flex flex-col gap-3 border-t border-slate-800/90 bg-slate-950/80 px-5 py-4">
+        <div className="flex flex-col gap-2.5 border-t border-[#222938] bg-[#171c26] px-4 py-3.5">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {/* 1. Allow Once */}
             <button
@@ -393,9 +399,9 @@ export function SecurityPromptModal({
               disabled={busy}
               data-testid="prompt-decision-allow-once"
               onClick={() => onResolve(prompt.id, "allow_once")}
-              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800/90 px-3.5 py-2.5 text-xs font-semibold text-slate-100 transition hover:border-cyan-500/50 hover:bg-slate-800 hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-[#2d3548] bg-[#12161f] px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-cyan-500/50 hover:bg-[#1c2230] hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Check className="h-4 w-4 text-cyan-400" aria-hidden="true" />
+              <Check className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
               {t("prompt.decisions.allow_once")}
             </button>
 
@@ -405,9 +411,9 @@ export function SecurityPromptModal({
               disabled={busy}
               data-testid="prompt-decision-allow-always"
               onClick={() => onResolve(prompt.id, "allow_always")}
-              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-emerald-500/45 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
               {t("prompt.decisions.allow_always")}
             </button>
 
@@ -417,9 +423,9 @@ export function SecurityPromptModal({
               disabled={busy}
               data-testid="prompt-decision-block-always"
               onClick={() => onResolve(prompt.id, "block_always")}
-              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-rose-500/60 bg-rose-600/25 px-3.5 py-2.5 text-xs font-bold text-rose-100 transition hover:bg-rose-600/40 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-rose-500/50 bg-rose-600/20 px-3 py-2 text-xs font-bold text-rose-100 transition hover:bg-rose-600/35 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <ShieldBan className="h-4 w-4" aria-hidden="true" />
+              <ShieldBan className="h-3.5 w-3.5" aria-hidden="true" />
               {t("prompt.decisions.block_always")}
             </button>
 
@@ -432,9 +438,9 @@ export function SecurityPromptModal({
               }
               data-testid="prompt-decision-block-and-kill"
               onClick={() => onResolve(prompt.id, "block_and_kill")}
-              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-rose-400/70 bg-rose-600 px-3.5 py-2.5 text-xs font-bold text-white shadow-[0_0_20px_-6px_rgba(244,63,94,0.85)] transition hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-rose-500 bg-rose-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-45"
             >
-              <Skull className="h-4 w-4" aria-hidden="true" />
+              <Skull className="h-3.5 w-3.5" aria-hidden="true" />
               {t("prompt.decisions.block_and_kill")}
             </button>
           </div>
@@ -453,4 +459,4 @@ export function SecurityPromptModal({
       </div>
     </div>
   );
-}
+});

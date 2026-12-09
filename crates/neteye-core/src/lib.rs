@@ -6,6 +6,7 @@ pub mod models;
 pub mod privacy;
 pub mod risk;
 pub mod rules;
+pub mod services_map;
 pub mod threat_intel;
 pub mod traffic;
 
@@ -55,6 +56,10 @@ pub use risk::{
     evaluate_overview_risk,
 };
 pub use rules::{FirewallRule, RuleAction, RuleEngine, RuleTarget};
+pub use services_map::{
+    AppUsageGroup, ServiceAppAtlas, ServiceAppConsumer, ServiceCategory, ServiceUsageGroup,
+    build_service_app_atlas, classify_service, identify_known_process,
+};
 pub use threat_intel::{
     ThreatCategory, ThreatIntelDb, ThreatMatch, assess_listening_port, assess_live_connection,
     assess_wifi_security, detect_arp_spoofing, is_cleartext_port, is_encrypted_standard_port,

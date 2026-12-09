@@ -2,21 +2,55 @@
   "app": {
     "name": "NetEye",
     "subtitle": "Network Intelligence & Security",
-    "phaseBadge": "Phase 5 · Browser Companion Shield",
+    "phaseBadge": "NetEye Desktop",
     "previewMode": "Browser Preview",
+    "previewShort": "Preview",
     "offlineFirstNote": "Offline-first telemetry · All diagnostics stay strictly on your device",
     "lastUpdated": "Last updated: {{time}}"
+  },
+  "sidebar": {
+    "categories": {
+      "monitor": "Monitor",
+      "defense": "Defense",
+      "system": "System"
+    },
+    "guideButton": "Guide"
+  },
+  "header": {
+    "subtitles": {
+      "overview": "Connection posture, gateway, DNS resolvers, and active network adapters",
+      "services": "See which applications use each internet service and cut access in one click",
+      "traffic": "Real-time per-process TCP/UDP connections with plain-language inspection",
+      "ports": "Open sockets waiting for incoming connections on your computer",
+      "firewall": "Block or allow apps, domains, IPs, and ports with binary hash checks",
+      "privacy": "Encrypted DNS, WireGuard split tunneling, Tor routing, and leak audits",
+      "system": "Network hardware inventory, Android mobile shield, and browser companion"
+    }
   },
   "tabs": {
     "label": "NetEye Views",
     "overview": "Overview",
+    "services": "Apps & Services",
     "traffic": "Live Traffic",
-    "ports": "Listening Ports",
+    "ports": "Open Ports",
     "inventory": "Deep Inventory",
     "firewall": "Firewall",
-    "privacy": "Privacy Shield",
+    "privacy": "Privacy & Tunnel",
+    "system": "Network & Devices",
     "android": "Android APK",
     "browser": "Browser Shield"
+  },
+  "system": {
+    "subTabsLabel": "System & Endpoints sections",
+    "subTabs": {
+      "hardware": "Network Hardware",
+      "android": "Android APK",
+      "browser": "Browser Extension"
+    }
+  },
+  "polling": {
+    "label": "Refresh interval",
+    "paused": "Paused"
   },
   "actions": {
     "refresh": "Refresh",
@@ -26,8 +60,9 @@
     "showVirtual": "Show loopback & virtual ({{count}})",
     "hideVirtual": "Hide loopback & virtual ({{count}})",
     "openLiveTraffic": "Inspect Live Traffic",
+    "openServicesAtlas": "Apps & Services",
     "openDeepInventory": "Open Deep Inventory",
-    "autoRefreshOn": "Auto-refresh: ON (2s)",
+    "autoRefreshOn": "Auto-refresh: ON",
     "autoRefreshOff": "Auto-refresh: Paused",
     "clearFilters": "Clear filters",
     "showDetails": "Details",
@@ -228,7 +263,86 @@
     "sha256Label": "SHA-256",
     "threatCategoryLabel": "Category",
     "empty": "No active connections match your current filters.",
-    "noConnections": "No active connections captured in this snapshot."
+    "noConnections": "No active connections captured in this snapshot.",
+    "inspectorHint": "Click any connection row for a plain-language explanation.",
+    "showMore": "Show more (+{{count}})",
+    "inspector": {
+      "whatIsHappening": "What is happening here?"
+    }
+  },
+  "services": {
+    "loading": "Building live service & application map…",
+    "modeLabel": "Grouping view",
+    "modes": {
+      "byService": "By Service",
+      "byApp": "By Application"
+    },
+    "searchPlaceholder": "Search service, port, app, or IP…",
+    "summary": {
+      "totalServices": "Active Services",
+      "totalApps": "Network Apps",
+      "totalConnections": "Mapped Sockets",
+      "needsReview": "Needs Review"
+    },
+    "categories": {
+      "all": "All Categories",
+      "web": "Web",
+      "dns": "DNS",
+      "remote": "Remote",
+      "local_network": "Local LAN",
+      "vpn_privacy": "VPN & Tor",
+      "database": "Database",
+      "mail": "Mail",
+      "system": "System",
+      "danger": "High Risk",
+      "custom": "Custom"
+    },
+    "appKinds": {
+      "all": "All Apps",
+      "user": "User Apps",
+      "system": "System Services",
+      "unrecognized": "Unrecognized"
+    },
+    "badges": {
+      "system": "System",
+      "unrecognized": "Unrecognized"
+    },
+    "appsCount": "{{count}} app",
+    "appsCount_other": "{{count}} apps",
+    "connCount": "{{count}} conn",
+    "connCount_other": "{{count}} conns",
+    "servicesCount": "{{count}} service",
+    "servicesCount_other": "{{count}} services",
+    "emptyServices": "No active network services match your current filters.",
+    "emptyApps": "No active applications match your current filters.",
+    "inspector": {
+      "whatIsService": "What is this service?",
+      "isItSafe": "Is it safe?",
+      "appsUsingService": "Apps using this service right now ({{count}})",
+      "whatIsApp": "What is this app?",
+      "cutAppInternet": "Cut App Internet",
+      "servicesUsed": "Services & Ports Used",
+      "listeningPorts": "Listening ports",
+      "remoteEndpoints": "Remote Endpoints",
+      "binaryIdentity": "Binary Identity",
+      "selectHint": "Select a service or application on the left to inspect its plain-language details."
+    }
+  },
+  "guide": {
+    "title": "Network & Security Guide",
+    "subtitle": "Plain-language explanations of every term, state, and shield in NetEye",
+    "close": "Close",
+    "whatIsThis": "What is this?",
+    "searchPlaceholder": "Search terms (DNS, gateway, ESTABLISHED, 0.0.0.0, Kill-Switch…)",
+    "categoryLabel": "Guide categories",
+    "empty": "No guide entries match your search.",
+    "categories": {
+      "all": "All Topics",
+      "basics": "Network Basics",
+      "states": "Connection States",
+      "risks": "Risk Colors",
+      "protection": "Protection Tools"
+    }
   },
   "ports": {
     "title": "Listening Ports",

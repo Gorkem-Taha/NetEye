@@ -1198,7 +1198,7 @@ mod runtime {
 
     use neteye_core::{
         ArpNeighbor, FirewallEnforcementMode, LeakProtectionConfig, LiveTrafficSnapshot,
-        ManagedFirewallRule, RouteEntry, ThreatIntelDb, WifiDetails,
+        ManagedFirewallRule, RouteEntry, WifiDetails,
     };
     use sysinfo::{Pid, ProcessRefreshKind, RefreshKind, System};
 
@@ -1210,7 +1210,7 @@ mod runtime {
         plan_windows_firewall_items, plan_windows_privacy_items,
     };
     use crate::current_unix_ms;
-    use crate::traffic::{ProcessSocketInfo, compute_file_sha256_hex};
+    use crate::traffic::{ProcessSocketInfo, cached_threat_intel_db, compute_file_sha256_hex};
 
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -1275,7 +1275,7 @@ mod runtime {
     /// resolves process metadata via `sysinfo`, hashes executable binaries with SHA-256
     /// caching, and scores connections against the offline [`ThreatIntelDb`].
     pub fn collect_windows_live_traffic() -> LiveTrafficSnapshot {
-        let threat_db = ThreatIntelDb::default_offline();
+        let threat_db = cached_threat_intel_db();
         let rows = run_command_stdout("netstat", &["-ano"])
             .map(|stdout| parse_windows_netstat_ano(&stdout))
             .unwrap_or_default();
@@ -1292,7 +1292,6 @@ mod runtime {
             let system = System::new_with_specifics(
                 RefreshKind::nothing().with_processes(ProcessRefreshKind::everything()),
             );
-            let mut sha256_cache: HashMap<PathBuf, Option<String>> = HashMap::new();
 
             for pid in unique_pids {
                 if let Some(proc_ref) = system.process(Pid::from_u32(pid)) {
@@ -1302,12 +1301,7 @@ mod runtime {
                     let path = exe_path
                         .as_ref()
                         .map(|p| p.to_string_lossy().into_owned());
-                    let sha256 = exe_path.and_then(|p| {
-                        sha256_cache
-                            .entry(p.clone())
-                            .or_insert_with(|| compute_file_sha256_hex(&p))
-                            .clone()
-                    });
+                    let sha256 = exe_path.as_deref().and_then(compute_file_sha256_hex);
 
                     process_by_pid.insert(
                         pid,
@@ -1332,7 +1326,7 @@ mod runtime {
             }
         }
 
-        build_windows_traffic_snapshot(rows, &process_by_pid, &threat_db, current_unix_ms())
+        build_windows_traffic_snapshot(rows, &process_by_pid, threat_db, current_unix_ms())
     }
 
     fn is_ci_dry_run_environment() -> bool {

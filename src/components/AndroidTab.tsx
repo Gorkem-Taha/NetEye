@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { memo, useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
@@ -67,19 +67,19 @@ const UPSTREAM_EXITS: AndroidUpstreamExit[] = [
 
 function getExitButtonAccent(exit: AndroidUpstreamExit, active: boolean): string {
   if (!active) {
-    return "border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700 hover:text-white";
+    return "border-[#222938] bg-[#0e1117] text-slate-300 hover:border-[#2d3548] hover:bg-[#1c2230] hover:text-white";
   }
   switch (exit) {
     case "wireguard":
-      return "border-emerald-500/50 bg-emerald-500/15 text-emerald-200 shadow-[0_0_18px_-8px_rgba(16,185,129,0.8)]";
+      return "border-emerald-500/50 bg-emerald-500/15 text-emerald-200";
     case "tor":
-      return "border-violet-500/50 bg-violet-500/15 text-violet-200 shadow-[0_0_18px_-8px_rgba(139,92,246,0.8)]";
+      return "border-violet-500/50 bg-violet-500/15 text-violet-200";
     default:
-      return "border-cyan-500/50 bg-cyan-500/15 text-cyan-200 shadow-[0_0_18px_-8px_rgba(6,182,212,0.8)]";
+      return "border-cyan-500/50 bg-cyan-500/15 text-cyan-200";
   }
 }
 
-export function AndroidTab({
+export const AndroidTab = memo(function AndroidTab({
   android,
   busy,
   scanningAdb,
@@ -152,10 +152,10 @@ export function AndroidTab({
     return (
       <section
         data-testid="android-tab-loading"
-        className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/60 px-6 py-16 text-center"
+        className="flex flex-col items-center justify-center gap-2.5 rounded-lg border border-[#222938] bg-[#12161f] px-4 py-12 text-center"
       >
-        <Smartphone className="h-8 w-8 animate-pulse text-cyan-400" aria-hidden="true" />
-        <p className="text-sm font-medium text-slate-300">
+        <Smartphone className="h-6 w-6 text-cyan-400" aria-hidden="true" />
+        <p className="text-xs font-medium text-slate-300">
           {t("android.loading")}
         </p>
       </section>
@@ -280,32 +280,32 @@ export function AndroidTab({
   const { rootDiagnostics } = android;
 
   return (
-    <div data-testid="android-tab" className="flex flex-col gap-6">
+    <div data-testid="android-tab" className="flex flex-col gap-4">
       {/* ================================================================= */}
       {/* 1. Android VpnService Tunnel Control Hero Card                    */}
       {/* ================================================================= */}
       <section
         data-testid="android-vpn-hero"
         aria-labelledby="android-vpn-heading"
-        className="rounded-2xl border border-slate-800/80 bg-slate-900/80 p-4 sm:p-5"
+        className="rounded-lg border border-[#222938] bg-[#12161f] p-4"
       >
         {/* Hero Header */}
-        <div className="flex flex-col gap-3 border-b border-slate-800/80 pb-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-start gap-3">
-            <div className="mt-0.5 rounded-xl border border-cyan-500/35 bg-cyan-500/15 p-2.5 text-cyan-300">
-              <Smartphone className="h-5 w-5" aria-hidden="true" />
+        <div className="flex flex-col gap-3 border-b border-[#222938] pb-3.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-start gap-2.5">
+            <div className="mt-0.5 rounded-md border border-[#222938] bg-[#171c26] p-2 text-cyan-400">
+              <Smartphone className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2
                   id="android-vpn-heading"
-                  className="text-base font-bold text-white sm:text-lg"
+                  className="text-sm font-bold text-slate-100 sm:text-base"
                 >
                   {t("android.vpn.title")}
                 </h2>
                 <span
                   data-testid="android-platform-pill"
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
                     android.isRunningOnAndroid
                       ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
                       : "border-sky-500/40 bg-sky-500/15 text-sky-200"
@@ -323,22 +323,22 @@ export function AndroidTab({
                     ? t("android.platform.androidDevice")
                     : t("android.platform.desktopStaging")}
                 </span>
-                <span className="rounded-full border border-slate-700 bg-slate-950/80 px-2.5 py-0.5 font-mono text-[11px] text-slate-300">
+                <span className="rounded border border-[#222938] bg-[#0e1117] px-2 py-0.5 font-mono text-[11px] text-slate-300">
                   {t("android.platform.runtimeLabel", {
                     platform: android.runtimePlatform,
                   })}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-0.5 text-xs text-slate-400">
                 {t("android.vpn.subtitle")}
               </p>
             </div>
           </div>
 
           {/* Rootless VpnService Master Switch */}
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/75 px-3.5 py-2.5 sm:justify-end">
+          <div className="flex items-center justify-between gap-3 rounded-md border border-[#222938] bg-[#0e1117] px-3 py-2 sm:justify-end">
             <div className="text-left sm:text-right">
-              <p className="text-xs font-semibold text-white">
+              <p className="text-xs font-semibold text-slate-100">
                 {t("android.vpn.activeLabel")}
               </p>
               <p
@@ -359,15 +359,15 @@ export function AndroidTab({
               data-testid="android-vpn-enabled-toggle"
               disabled={busy || savingVpn}
               onClick={() => setEnabledDraft(!displayedEnabled)}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
                 displayedEnabled
-                  ? "border-emerald-400/60 bg-emerald-500/80"
-                  : "border-slate-700 bg-slate-800"
+                  ? "border-emerald-400/60 bg-emerald-500/75"
+                  : "border-[#2d3548] bg-[#171c26]"
               }`}
             >
               <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
-                  displayedEnabled ? "translate-x-5" : "translate-x-1"
+                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+                  displayedEnabled ? "translate-x-5" : "translate-x-0.5"
                 }`}
               />
             </button>
@@ -375,44 +375,44 @@ export function AndroidTab({
         </div>
 
         {/* Summary Counters Strip */}
-        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+        <div className="mt-3.5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+          <div className="rounded-md border border-[#222938] bg-[#0e1117] p-2.5">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               {t("android.vpn.counters.totalApps")}
             </p>
             <p
               data-testid="android-total-apps-count"
-              className="mt-1 font-mono text-2xl font-bold tabular-nums text-white"
+              className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-100"
             >
               {android.totalAppsCount}
             </p>
           </div>
 
-          <div className="rounded-xl border border-rose-500/25 bg-rose-950/20 p-3">
+          <div className="rounded-md border border-[#222938] border-l-2 border-l-rose-500 bg-[#0e1117] p-2.5">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-rose-300">
               {t("android.vpn.counters.blockedApps")}
             </p>
             <p
               data-testid="android-blocked-apps-count"
-              className="mt-1 font-mono text-2xl font-bold tabular-nums text-rose-200"
+              className="mt-1 font-mono text-xl font-bold tabular-nums text-rose-200"
             >
               {android.blockedAppsCount}
             </p>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+          <div className="rounded-md border border-[#222938] bg-[#0e1117] p-2.5">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               {t("android.vpn.counters.tunnelMtu")}
             </p>
             <p
               data-testid="android-tunnel-mtu"
-              className="mt-1 font-mono text-xl font-bold tabular-nums text-cyan-200"
+              className="mt-1 font-mono text-xl font-bold tabular-nums text-cyan-300"
             >
               {android.vpnIntentPlan.mtu}
             </p>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+          <div className="rounded-md border border-[#222938] bg-[#0e1117] p-2.5">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               {t("android.vpn.counters.tunnelAddresses")}
             </p>
@@ -428,21 +428,21 @@ export function AndroidTab({
         {/* Tunnel Configuration Form */}
         <form
           onSubmit={(e) => void handleSaveVpnConfig(e)}
-          className="mt-5 flex flex-col gap-4"
+          className="mt-3.5 flex flex-col gap-3"
         >
           {/* Unified Single-Tunnel Exit Selector */}
-          <div className="rounded-xl border border-slate-800/90 bg-slate-950/60 p-3.5">
+          <div className="rounded-md border border-[#222938] bg-[#171c26] p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
                 {t("android.vpn.exitLabel")}
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-200">
+              <span className="inline-flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-200">
                 <Layers className="h-3 w-3" aria-hidden="true" />
                 Single VpnService
               </span>
             </div>
 
-            <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
               {UPSTREAM_EXITS.map((exit) => {
                 const selected = displayedExit === exit;
                 return (
@@ -452,7 +452,7 @@ export function AndroidTab({
                     aria-pressed={selected}
                     data-testid={`android-exit-${exit}`}
                     onClick={() => setExitDraft(exit)}
-                    className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${getExitButtonAccent(exit, selected)}`}
+                    className={`flex cursor-pointer items-center justify-center gap-2 rounded-md border px-3 py-2 text-xs font-semibold transition ${getExitButtonAccent(exit, selected)}`}
                   >
                     {exit === "direct_filtered" && (
                       <Shield className="h-3.5 w-3.5" aria-hidden="true" />
@@ -469,7 +469,7 @@ export function AndroidTab({
               })}
             </div>
 
-            <p className="mt-2.5 flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-400">
+            <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-400">
               <Info
                 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400"
                 aria-hidden="true"
@@ -479,11 +479,11 @@ export function AndroidTab({
           </div>
 
           {/* DNS & Firewall Mode Row */}
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
             <div className="flex flex-col gap-1">
               <label
                 htmlFor="android-dns-server"
-                className="text-[11px] font-semibold uppercase tracking-wider text-slate-400"
+                className="text-[10px] font-semibold uppercase tracking-wider text-slate-400"
               >
                 {t("android.vpn.dnsLabel")}
               </label>
@@ -494,14 +494,14 @@ export function AndroidTab({
                 value={displayedDns}
                 onChange={(e) => setDnsDraft(e.target.value)}
                 placeholder={t("android.vpn.dnsPlaceholder")}
-                className="rounded-lg border border-slate-700 bg-slate-950/80 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                className="rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
               />
             </div>
 
             <div className="flex flex-col gap-1">
               <label
                 htmlFor="android-vpn-mode"
-                className="text-[11px] font-semibold uppercase tracking-wider text-slate-400"
+                className="text-[10px] font-semibold uppercase tracking-wider text-slate-400"
               >
                 {t("android.vpn.modeLabel")}
               </label>
@@ -512,7 +512,7 @@ export function AndroidTab({
                 onChange={(e) =>
                   setModeDraft(e.target.value as AndroidVpnMode)
                 }
-                className="rounded-lg border border-slate-700 bg-slate-950/80 px-3 py-2 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                className="rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
               >
                 <option value="rootless_vpn">
                   {t("android.vpn.modes.rootless_vpn")}
@@ -525,7 +525,7 @@ export function AndroidTab({
           </div>
 
           {/* 4 Mobile Protection Toggles */}
-          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
             {(
               [
                 {
@@ -556,7 +556,7 @@ export function AndroidTab({
             ).map(({ key, testId, checked, onToggle }) => (
               <div
                 key={key}
-                className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-2.5"
+                className="flex items-center justify-between gap-3 rounded-md border border-[#222938] bg-[#0e1117] px-3 py-2"
               >
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-slate-100">
@@ -576,13 +576,13 @@ export function AndroidTab({
                   className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition ${
                     checked
                       ? key === "strictLockdown"
-                        ? "border-rose-400/60 bg-rose-500/80"
-                        : "border-cyan-400/60 bg-cyan-500/80"
-                      : "border-slate-700 bg-slate-800"
+                        ? "border-rose-400/60 bg-rose-500/75"
+                        : "border-cyan-400/60 bg-cyan-500/75"
+                      : "border-[#2d3548] bg-[#171c26]"
                   }`}
                 >
                   <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition ${
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
                       checked ? "translate-x-5" : "translate-x-0.5"
                     }`}
                   />
@@ -594,7 +594,7 @@ export function AndroidTab({
           {vpnError && (
             <p
               role="alert"
-              className="rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs text-rose-200"
+              className="rounded-md border border-rose-500/40 bg-[#1b1218] px-3 py-2 text-xs text-rose-200"
             >
               {vpnError}
             </p>
@@ -605,9 +605,9 @@ export function AndroidTab({
               type="submit"
               disabled={busy || savingVpn}
               data-testid="android-vpn-save-button"
-              className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-cyan-500/45 bg-cyan-500/15 px-4 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-cyan-500/45 bg-cyan-500/15 px-3.5 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
               {savingVpn
                 ? t("android.vpn.savingButton")
                 : t("android.vpn.saveButton")}
@@ -622,13 +622,13 @@ export function AndroidTab({
       <section
         data-testid="android-apps-section"
         aria-labelledby="android-apps-heading"
-        className="rounded-2xl border border-slate-800/80 bg-slate-900/80 p-4 sm:p-5"
+        className="rounded-lg border border-[#222938] bg-[#12161f] p-4"
       >
-        <div className="flex flex-col gap-3 border-b border-slate-800/80 pb-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-2 border-b border-[#222938] pb-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h2
               id="android-apps-heading"
-              className="text-base font-bold text-white"
+              className="text-sm font-bold text-slate-100"
             >
               {t("android.apps.title")}
             </h2>
@@ -645,7 +645,7 @@ export function AndroidTab({
         </div>
 
         {/* Filter Pills + Search Input */}
-        <div className="mt-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="mt-3 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-1.5">
             {filterPills.map(({ id, label, count }) => {
               const active = filterKind === id;
@@ -656,18 +656,18 @@ export function AndroidTab({
                   aria-pressed={active}
                   data-testid={`android-filter-${id}`}
                   onClick={() => setFilterKind(id)}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold transition ${
                     active
                       ? "border-cyan-500/45 bg-cyan-500/15 text-cyan-200"
-                      : "border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                      : "border-[#222938] bg-[#0e1117] text-slate-400 hover:border-[#2d3548] hover:text-slate-200"
                   }`}
                 >
                   <span>{label}</span>
                   <span
-                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
+                    className={`rounded px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
                       active
                         ? "bg-cyan-500/25 text-cyan-100"
-                        : "bg-slate-800 text-slate-300"
+                        : "bg-[#171c26] text-slate-300"
                     }`}
                   >
                     {count}
@@ -677,9 +677,9 @@ export function AndroidTab({
             })}
           </div>
 
-          <div className="relative w-full lg:w-72">
+          <div className="relative w-full lg:w-64">
             <Search
-              className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+              className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
               aria-hidden="true"
             />
             <input
@@ -689,7 +689,7 @@ export function AndroidTab({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t("android.apps.searchPlaceholder")}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950/80 py-1.5 pr-3 pl-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+              className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] py-1.5 pr-3 pl-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
             />
           </div>
         </div>
@@ -698,12 +698,12 @@ export function AndroidTab({
         <form
           data-testid="android-add-app-form"
           onSubmit={(e) => void handleAddAppSubmit(e)}
-          className="mt-4 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5"
+          className="mt-3 rounded-md border border-[#222938] bg-[#171c26] p-3"
         >
           <p className="text-xs font-semibold text-slate-200">
             {t("android.apps.addForm.title")}
           </p>
-          <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <div className="flex flex-col gap-1">
               <label
                 htmlFor="android-add-package"
@@ -718,7 +718,7 @@ export function AndroidTab({
                 value={newPackageName}
                 onChange={(e) => setNewPackageName(e.target.value)}
                 placeholder={t("android.apps.addForm.packagePlaceholder")}
-                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                className="rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
               />
             </div>
 
@@ -736,7 +736,7 @@ export function AndroidTab({
                 value={newAppName}
                 onChange={(e) => setNewAppName(e.target.value)}
                 placeholder={t("android.apps.addForm.namePlaceholder")}
-                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                className="rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
               />
             </div>
 
@@ -754,7 +754,7 @@ export function AndroidTab({
                 onChange={(e) =>
                   setNewCategory(e.target.value as AndroidAppCategory)
                 }
-                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                className="rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
               >
                 <option value="user">{t("android.apps.categories.user")}</option>
                 <option value="system">
@@ -768,7 +768,7 @@ export function AndroidTab({
                 type="submit"
                 disabled={busy || addingApp}
                 data-testid="android-add-app-submit"
-                className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-cyan-500/45 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-cyan-500/45 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 {addingApp
@@ -782,7 +782,7 @@ export function AndroidTab({
             <p
               role="alert"
               data-testid="android-add-app-error"
-              className="mt-2.5 rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-1.5 text-xs text-rose-200"
+              className="mt-2 rounded-md border border-rose-500/40 bg-[#1b1218] px-2.5 py-1.5 text-xs text-rose-200"
             >
               {addFormError}
             </p>
@@ -791,13 +791,13 @@ export function AndroidTab({
 
         {/* Responsive Per-App Policy Cards */}
         {filteredApps.length === 0 ? (
-          <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/50 px-5 py-10 text-center text-sm text-slate-400">
+          <div className="mt-3 rounded-md border border-[#222938] bg-[#0e1117] px-4 py-8 text-center text-xs text-slate-400">
             {t("android.apps.empty")}
           </div>
         ) : (
           <div
             data-testid="android-apps-list"
-            className="mt-4 flex flex-col gap-3"
+            className="mt-3 flex flex-col gap-2.5"
           >
             {filteredApps.map((app) => {
               const riskStyle = RISK_STYLES[app.riskLevel];
@@ -808,18 +808,18 @@ export function AndroidTab({
                 <article
                   key={app.packageName}
                   data-testid={`android-app-${app.packageName}`}
-                  className={`flex flex-col gap-3 rounded-xl border p-3.5 transition sm:p-4 ${
+                  className={`flex flex-col gap-2.5 rounded-md border p-3 transition ${
                     app.blocked
-                      ? "border-rose-500/40 bg-rose-950/20"
-                      : "border-slate-800/90 bg-slate-950/60"
+                      ? "border-rose-500/35 border-l-2 border-l-rose-500 bg-[#181217]"
+                      : "border-[#222938] bg-[#0e1117]"
                   }`}
                 >
                   {/* Top Row: Identity, Risk, Counters, Primary Block Button */}
-                  <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-start">
+                  <div className="flex flex-col justify-between gap-2.5 lg:flex-row lg:items-start">
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${riskStyle.chip}`}
+                          className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${riskStyle.chip}`}
                         >
                           <RiskIcon
                             level={app.riskLevel}
@@ -827,17 +827,17 @@ export function AndroidTab({
                           />
                           {t(`risk.levels.${app.riskLevel}.label`)}
                         </span>
-                        <h3 className="text-sm font-bold text-white">
+                        <h3 className="text-xs font-bold text-slate-100 sm:text-sm">
                           {app.appName}
                         </h3>
-                        <span className="rounded-md border border-slate-700/80 bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-cyan-200">
+                        <span className="rounded border border-[#222938] bg-[#171c26] px-1.5 py-0.5 font-mono text-[11px] text-cyan-300">
                           {app.packageName}
                         </span>
                         <span
-                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                          className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
                             app.category === "system"
                               ? "border-amber-500/35 bg-amber-500/10 text-amber-200"
-                              : "border-slate-700 bg-slate-800/80 text-slate-300"
+                              : "border-[#222938] bg-[#171c26] text-slate-300"
                           }`}
                         >
                           {t(`android.apps.categories.${app.category}`)}
@@ -848,7 +848,7 @@ export function AndroidTab({
                       </div>
 
                       {/* RX/TX Counters + Risk Reasons */}
-                      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs">
                         <span className="inline-flex items-center gap-1 font-mono text-emerald-300">
                           <ArrowDownLeft
                             className="h-3 w-3"
@@ -871,11 +871,11 @@ export function AndroidTab({
                         </span>
 
                         {app.riskReasons.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5">
+                          <div className="flex flex-wrap gap-1">
                             {app.riskReasons.map((reason) => (
                               <span
                                 key={reason}
-                                className="rounded-md border border-slate-800 bg-slate-900/90 px-2 py-0.5 text-[11px] text-slate-300"
+                                className="rounded border border-[#222938] bg-[#171c26] px-1.5 py-0.5 text-[10px] text-slate-300"
                               >
                                 {translateRiskReason(t, reason)}
                               </span>
@@ -892,7 +892,7 @@ export function AndroidTab({
                           type="button"
                           disabled
                           data-testid={`android-app-block-${app.packageName}`}
-                          className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-200 opacity-85"
+                          className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-200 opacity-85"
                         >
                           <ShieldCheck
                             className="h-3.5 w-3.5"
@@ -910,7 +910,7 @@ export function AndroidTab({
                               blocked: !app.blocked,
                             })
                           }
-                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
                             app.blocked
                               ? "border-emerald-500/45 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25"
                               : "border-rose-500/45 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
@@ -939,8 +939,8 @@ export function AndroidTab({
                   </div>
 
                   {/* Bottom Control Strip: Wi-Fi, Cellular, Background pills + Exit Route selector */}
-                  <div className="flex flex-col gap-2.5 border-t border-slate-800/80 pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-col gap-2 border-t border-[#222938] pt-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
                         aria-pressed={app.allowWifi}
@@ -951,13 +951,13 @@ export function AndroidTab({
                             allowWifi: !app.allowWifi,
                           })
                         }
-                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
                           app.allowWifi && !app.blocked
                             ? "border-sky-500/40 bg-sky-500/15 text-sky-200"
-                            : "border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200"
+                            : "border-[#222938] bg-[#171c26] text-slate-400 hover:text-slate-200"
                         }`}
                       >
-                        <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Wifi className="h-3 w-3" aria-hidden="true" />
                         {t("android.apps.controls.wifi")}
                       </button>
 
@@ -971,13 +971,13 @@ export function AndroidTab({
                             allowCellular: !app.allowCellular,
                           })
                         }
-                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
                           app.allowCellular && !app.blocked
                             ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-200"
-                            : "border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200"
+                            : "border-[#222938] bg-[#171c26] text-slate-400 hover:text-slate-200"
                         }`}
                       >
-                        <Signal className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Signal className="h-3 w-3" aria-hidden="true" />
                         {t("android.apps.controls.cellular")}
                       </button>
 
@@ -991,13 +991,13 @@ export function AndroidTab({
                             allowBackground: !app.allowBackground,
                           })
                         }
-                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
                           app.allowBackground && !app.blocked
                             ? "border-amber-500/40 bg-amber-500/15 text-amber-200"
-                            : "border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200"
+                            : "border-[#222938] bg-[#171c26] text-slate-400 hover:text-slate-200"
                         }`}
                       >
-                        <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Cpu className="h-3 w-3" aria-hidden="true" />
                         {t("android.apps.controls.background")}
                       </button>
                     </div>
@@ -1005,7 +1005,7 @@ export function AndroidTab({
                     <div className="flex items-center gap-2">
                       <label
                         htmlFor={`android-exit-select-${app.packageName}`}
-                        className="text-[11px] font-semibold uppercase tracking-wider text-slate-400"
+                        className="text-[10px] font-semibold uppercase tracking-wider text-slate-400"
                       >
                         {t("android.apps.controls.exitRouteLabel")}
                       </label>
@@ -1019,7 +1019,7 @@ export function AndroidTab({
                             routeViaExit: e.target.value as AndroidUpstreamExit,
                           })
                         }
-                        className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                        className="rounded-md border border-[#2d3548] bg-[#171c26] px-2 py-1 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <option value="direct_filtered">
                           {t("android.vpn.exits.direct_filtered")}
@@ -1050,17 +1050,17 @@ export function AndroidTab({
         {/* Optional Root Diagnostics Card */}
         <section
           aria-labelledby="android-root-heading"
-          className="flex flex-col gap-4 rounded-2xl border border-slate-800/80 bg-slate-900/80 p-4 sm:p-5"
+          className="flex flex-col gap-3 rounded-lg border border-[#222938] bg-[#12161f] p-4"
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex items-start gap-2.5">
-              <div className="mt-0.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-amber-300">
+              <div className="mt-0.5 rounded-md border border-[#222938] bg-[#171c26] p-2 text-amber-400">
                 <Terminal className="h-4 w-4" aria-hidden="true" />
               </div>
               <div>
                 <h2
                   id="android-root-heading"
-                  className="text-sm font-bold text-white sm:text-base"
+                  className="text-sm font-bold text-slate-100"
                 >
                   {t("android.root.title")}
                 </h2>
@@ -1071,7 +1071,7 @@ export function AndroidTab({
             </div>
 
             <span
-              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+              className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
                 rootDiagnostics.rootModeConsented
                   ? "border-amber-500/45 bg-amber-500/15 text-amber-200"
                   : "border-emerald-500/35 bg-emerald-500/10 text-emerald-200"
@@ -1083,18 +1083,18 @@ export function AndroidTab({
             </span>
           </div>
 
-          <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-950/25 p-3 text-xs text-amber-100/90">
+          <div className="flex items-start gap-2 rounded-md border border-amber-500/30 border-l-[3px] border-l-amber-500 bg-[#1a1712] p-2.5 text-xs text-amber-100/90">
             <AlertTriangle
-              className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400"
               aria-hidden="true"
             />
             <p className="leading-relaxed">{t("android.root.warningBanner")}</p>
           </div>
 
           {/* Explicit Opt-In Consent Toggle */}
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-3">
+          <div className="flex items-center justify-between gap-3 rounded-md border border-[#222938] bg-[#0e1117] px-3 py-2.5">
             <div>
-              <p className="text-xs font-semibold text-white">
+              <p className="text-xs font-semibold text-slate-100">
                 {t("android.root.consentLabel")}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-400">
@@ -1111,25 +1111,25 @@ export function AndroidTab({
               onClick={() =>
                 void onSetRootConsent(!rootDiagnostics.rootModeConsented)
               }
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
                 rootDiagnostics.rootModeConsented
-                  ? "border-amber-400/60 bg-amber-500/80"
-                  : "border-slate-700 bg-slate-800"
+                  ? "border-amber-400/60 bg-amber-500/75"
+                  : "border-[#2d3548] bg-[#171c26]"
               }`}
             >
               <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
+                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
                   rootDiagnostics.rootModeConsented
                     ? "translate-x-5"
-                    : "translate-x-1"
+                    : "translate-x-0.5"
                 }`}
               />
             </button>
           </div>
 
           {/* Diagnostic Metadata Grid */}
-          <dl className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-3">
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
+          <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+            <div className="rounded-md border border-[#222938] bg-[#0e1117] p-2">
               <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 {t("android.root.fields.rootDetected")}
               </dt>
@@ -1146,7 +1146,7 @@ export function AndroidTab({
               </dd>
             </div>
 
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
+            <div className="rounded-md border border-[#222938] bg-[#0e1117] p-2">
               <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 {t("android.root.fields.suPath")}
               </dt>
@@ -1155,7 +1155,7 @@ export function AndroidTab({
               </dd>
             </div>
 
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
+            <div className="rounded-md border border-[#222938] bg-[#0e1117] p-2">
               <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 {t("android.root.fields.selinux")}
               </dt>
@@ -1164,7 +1164,7 @@ export function AndroidTab({
               </dd>
             </div>
 
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
+            <div className="rounded-md border border-[#222938] bg-[#0e1117] p-2">
               <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 {t("android.root.fields.kernel")}
               </dt>
@@ -1173,7 +1173,7 @@ export function AndroidTab({
               </dd>
             </div>
 
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
+            <div className="rounded-md border border-[#222938] bg-[#0e1117] p-2">
               <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 {t("android.root.fields.netfilter")}
               </dt>
@@ -1183,11 +1183,11 @@ export function AndroidTab({
               </dd>
             </div>
 
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
+            <div className="rounded-md border border-[#222938] bg-[#0e1117] p-2">
               <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 {t("android.root.fields.sockets")}
               </dt>
-              <dd className="mt-1 font-mono text-cyan-200">
+              <dd className="mt-1 font-mono text-cyan-300">
                 {rootDiagnostics.socketCount !== null
                   ? rootDiagnostics.socketCount
                   : "—"}
@@ -1196,11 +1196,11 @@ export function AndroidTab({
           </dl>
 
           {rootDiagnostics.notes.length > 0 && (
-            <div className="rounded-xl border border-slate-800/80 bg-slate-950/50 p-3">
+            <div className="rounded-md border border-[#222938] bg-[#0e1117] p-2.5">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 {t("android.root.notesTitle")}
               </p>
-              <ul className="mt-1.5 flex flex-col gap-1 text-xs text-slate-300">
+              <ul className="mt-1 flex flex-col gap-1 text-xs text-slate-300">
                 {rootDiagnostics.notes.map((note) => (
                   <li key={note} className="flex items-start gap-1.5">
                     <span
@@ -1218,17 +1218,17 @@ export function AndroidTab({
         {/* ADB Connected Devices Card */}
         <section
           aria-labelledby="android-adb-heading"
-          className="flex flex-col gap-4 rounded-2xl border border-slate-800/80 bg-slate-900/80 p-4 sm:p-5"
+          className="flex flex-col gap-3 rounded-lg border border-[#222938] bg-[#12161f] p-4"
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex items-start gap-2.5">
-              <div className="mt-0.5 rounded-lg border border-sky-500/30 bg-sky-500/10 p-2 text-sky-300">
+              <div className="mt-0.5 rounded-md border border-[#222938] bg-[#171c26] p-2 text-sky-400">
                 <Usb className="h-4 w-4" aria-hidden="true" />
               </div>
               <div>
                 <h2
                   id="android-adb-heading"
-                  className="text-sm font-bold text-white sm:text-base"
+                  className="text-sm font-bold text-slate-100"
                 >
                   {t("android.adb.title")}
                 </h2>
@@ -1239,10 +1239,10 @@ export function AndroidTab({
             </div>
 
             <span
-              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+              className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${
                 android.adbAvailable
                   ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-200"
-                  : "border-slate-700 bg-slate-800 text-slate-400"
+                  : "border-[#2d3548] bg-[#171c26] text-slate-400"
               }`}
             >
               {android.adbAvailable
@@ -1257,7 +1257,7 @@ export function AndroidTab({
               disabled={busy || scanningAdb}
               data-testid="android-scan-adb-button"
               onClick={() => void onScanAdbDevices()}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-sky-500/45 bg-sky-500/15 px-3.5 py-2 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sky-500/45 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${scanningAdb ? "animate-spin" : ""}`}
@@ -1271,12 +1271,12 @@ export function AndroidTab({
 
           <div
             data-testid="android-adb-devices-list"
-            className="flex flex-1 flex-col gap-2.5"
+            className="flex flex-1 flex-col gap-2"
           >
             {android.adbDevices.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-800 bg-slate-950/50 px-4 py-8 text-center">
+              <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-md border border-dashed border-[#222938] bg-[#0e1117] px-4 py-6 text-center">
                 <ShieldAlert
-                  className="h-6 w-6 text-slate-500"
+                  className="h-5 w-5 text-slate-500"
                   aria-hidden="true"
                 />
                 <p className="max-w-sm text-xs leading-relaxed text-slate-400">
@@ -1288,24 +1288,24 @@ export function AndroidTab({
                 <article
                   key={device.serial}
                   data-testid={`android-adb-device-${device.serial}`}
-                  className="flex flex-col gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-950/20 p-3.5"
+                  className="flex flex-col gap-1.5 rounded-md border border-emerald-500/35 border-l-2 border-l-emerald-500 bg-[#0e1117] p-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Smartphone
-                        className="h-4 w-4 text-emerald-300"
+                        className="h-3.5 w-3.5 text-emerald-400"
                         aria-hidden="true"
                       />
-                      <span className="font-mono text-sm font-bold text-white">
+                      <span className="font-mono text-xs font-bold text-slate-100">
                         {device.model ?? t("android.adb.modelUnknown")}
                       </span>
                     </div>
-                    <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-200">
+                    <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-200">
                       {device.state}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-slate-300">
-                    <span className="text-cyan-200">{device.serial}</span>
+                    <span className="text-cyan-300">{device.serial}</span>
                     {device.device && (
                       <span>
                         {t("android.adb.deviceLabel")}: {device.device}
@@ -1329,35 +1329,35 @@ export function AndroidTab({
       {/* ================================================================= */}
       <section
         aria-labelledby="android-vpn-plan-heading"
-        className="rounded-2xl border border-slate-800/80 bg-slate-900/80 p-4 sm:p-5"
+        className="rounded-lg border border-[#222938] bg-[#12161f] p-4"
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-2.5">
-            <div className="mt-0.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 p-2 text-cyan-300">
+            <div className="mt-0.5 rounded-md border border-[#222938] bg-[#171c26] p-2 text-cyan-400">
               <Code2 className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
               <h2
                 id="android-vpn-plan-heading"
-                className="text-sm font-bold text-white sm:text-base"
+                className="text-sm font-bold text-slate-100"
               >
                 {t("android.vpnPlan.title")}
               </h2>
               <p className="mt-0.5 text-xs text-slate-400">
                 {t("android.vpnPlan.subtitle")}
               </p>
-              <div className="mt-2 flex flex-wrap gap-1.5 font-mono text-[11px]">
-                <span className="rounded-full border border-rose-500/35 bg-rose-500/10 px-2 py-0.5 text-rose-200">
+              <div className="mt-1.5 flex flex-wrap gap-1.5 font-mono text-[11px]">
+                <span className="rounded border border-rose-500/35 bg-rose-500/10 px-2 py-0.5 text-rose-200">
                   {t("android.vpnPlan.blockedBadge", {
                     count: android.vpnIntentPlan.blockedPackages.length,
                   })}
                 </span>
-                <span className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-emerald-200">
+                <span className="rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-emerald-200">
                   {t("android.vpnPlan.allowedBadge", {
                     count: android.vpnIntentPlan.allowedPackages.length,
                   })}
                 </span>
-                <span className="rounded-full border border-cyan-500/35 bg-cyan-500/10 px-2 py-0.5 text-cyan-200">
+                <span className="rounded border border-cyan-500/35 bg-cyan-500/10 px-2 py-0.5 text-cyan-200">
                   {t("android.vpnPlan.disallowedBadge", {
                     count:
                       android.vpnIntentPlan.disallowedFromVpnPackages.length,
@@ -1372,7 +1372,7 @@ export function AndroidTab({
             aria-expanded={showVpnPlanJson}
             data-testid="android-toggle-vpn-plan-json"
             onClick={() => setShowVpnPlanJson((prev) => !prev)}
-            className="inline-flex cursor-pointer items-center gap-1.5 self-start rounded-lg border border-slate-700 bg-slate-950/80 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-cyan-500/45 hover:text-cyan-200 sm:self-auto"
+            className="inline-flex cursor-pointer items-center gap-1.5 self-start rounded-md border border-[#2d3548] bg-[#171c26] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-cyan-500/45 hover:bg-[#1c2230] hover:text-cyan-200 sm:self-auto"
           >
             {showVpnPlanJson ? (
               <>
@@ -1391,7 +1391,7 @@ export function AndroidTab({
         {showVpnPlanJson && (
           <pre
             data-testid="android-vpn-plan-json"
-            className="mt-4 max-h-80 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-4 font-mono text-xs leading-relaxed text-cyan-200"
+            className="mt-3 max-h-72 overflow-auto rounded-md border border-[#222938] bg-[#0a0d12] p-3 font-mono text-xs leading-relaxed text-cyan-200"
           >
             {android.vpnPlanJsonPreview}
           </pre>
@@ -1399,4 +1399,4 @@ export function AndroidTab({
       </section>
     </div>
   );
-}
+});

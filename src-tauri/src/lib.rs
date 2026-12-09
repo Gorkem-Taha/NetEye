@@ -6,7 +6,7 @@ use neteye_core::{
     BrowserTelemetryCounters, DeepNetworkInventory, DnsCheckResult, DnsProtocol, DnsProviderPreset,
     FirewallStateSnapshot, LiveTrafficSnapshot, NetworkDiagnostics, NetworkOverview,
     PrivacyActionResult, PrivacyStateSnapshot, PromptDecision, QuickActionResult, RuleAction,
-    RuleTargetType, SplitTunnelMode, TorRoutingMode,
+    RuleTargetType, ServiceAppAtlas, SplitTunnelMode, TorRoutingMode, build_service_app_atlas,
 };
 use neteye_platform::{
     AndroidController, BrowserCompanionController, FirewallController, PrivacyController,
@@ -69,6 +69,24 @@ fn get_deep_network_inventory() -> Result<DeepNetworkInventory, String> {
 fn get_live_traffic_snapshot() -> Result<LiveTrafficSnapshot, String> {
     let inspector = neteye_platform::default_inspector();
     Ok(inspector.collect_live_traffic())
+}
+
+/// Collects live host traffic and active firewall rules to build a bidirectional Service-App Atlas.
+#[tauri::command]
+fn get_service_app_atlas(
+    firewall: State<'_, FirewallState>,
+) -> Result<ServiceAppAtlas, String> {
+    get_service_app_atlas_impl(firewall.inner())
+}
+
+fn get_service_app_atlas_impl(firewall: &FirewallState) -> Result<ServiceAppAtlas, String> {
+    // Collect OS traffic snapshot before acquiring the firewall mutex lock.
+    let snapshot = neteye_platform::default_inspector().collect_live_traffic();
+    let rules = {
+        let controller = lock_firewall(firewall)?;
+        controller.snapshot().rules
+    };
+    Ok(build_service_app_atlas(&snapshot, &rules))
 }
 
 /// Runs on-demand latency probes and optional public IP lookup.
@@ -844,6 +862,7 @@ pub fn run() {
             get_network_overview,
             get_deep_network_inventory,
             get_live_traffic_snapshot,
+            get_service_app_atlas,
             run_network_diagnostics,
             get_firewall_state,
             add_firewall_rule,
@@ -916,6 +935,15 @@ mod tests {
             snapshot.summary.listening_count,
             snapshot.listening_ports.len()
         );
+    }
+
+    #[test]
+    fn get_service_app_atlas_returns_valid_atlas_with_firewall_rules() {
+        let state = Mutex::new(FirewallController::new_in_memory());
+        let atlas = get_service_app_atlas_impl(&state).expect("get_service_app_atlas should succeed");
+        assert!(atlas.collected_at_unix_ms > 0);
+        assert_eq!(atlas.total_services, atlas.services.len());
+        assert_eq!(atlas.total_apps, atlas.apps.len());
     }
 
     #[test]

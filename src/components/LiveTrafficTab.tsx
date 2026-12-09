@@ -6,17 +6,13 @@ import {
   Ban,
   BellRing,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Database,
   Lock,
-  Pause,
-  Play,
-  Radar,
   Search,
   ShieldBan,
   ShieldCheck,
   Unlock,
+  X,
 } from "lucide-react";
 import type {
   LiveConnection,
@@ -26,20 +22,32 @@ import type {
   RuleAction,
   RuleTargetType,
 } from "../types/network";
+import {
+  explainConnectionInPlainLanguage,
+  explainKnownApp,
+  explainPortService,
+  explainTcpState,
+  resolveLang,
+} from "../utils/explainer";
 import { formatNumber, truncateHash } from "../utils/format";
 import { RISK_STYLES, translateRiskReason } from "../utils/risk";
+import { InfoTip } from "./InfoTip";
 import { RiskIcon } from "./RiskIcons";
+import type { PollIntervalSec } from "./ServicesAppsTab";
 
 type RiskFilter = "all" | RiskLevel;
 type DirectionFilter = "all" | "outbound" | "inbound";
 
+const PAGE_SIZE = 50;
+const POLL_OPTIONS: PollIntervalSec[] = [0, 3, 5, 10];
+
 interface LiveTrafficTabProps {
   snapshot: LiveTrafficSnapshot | null;
   rules: ManagedFirewallRule[];
-  autoRefresh: boolean;
+  pollIntervalSec: PollIntervalSec;
   actionBusy?: boolean;
   locale: string;
-  onToggleAutoRefresh: () => void;
+  onChangePollInterval: (seconds: PollIntervalSec) => void;
   onQuickRule: (
     targetType: RuleTargetType,
     targetValue: string,
@@ -86,18 +94,21 @@ function matchesQuery(conn: LiveConnection, normalizedQuery: string): boolean {
 export function LiveTrafficTab({
   snapshot,
   rules,
-  autoRefresh,
+  pollIntervalSec,
   actionBusy = false,
   locale,
-  onToggleAutoRefresh,
+  onChangePollInterval,
   onQuickRule,
 }: LiveTrafficTabProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = resolveLang(i18n.language);
+
   const [riskFilter, setRiskFilter] = useState<RiskFilter>("all");
   const [directionFilter, setDirectionFilter] =
     useState<DirectionFilter>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [visibleLimit, setVisibleLimit] = useState<number>(PAGE_SIZE);
 
   const connections = useMemo(() => snapshot?.connections ?? [], [snapshot]);
 
@@ -132,6 +143,16 @@ export function LiveTrafficTab({
       });
   }, [connections, riskFilter, directionFilter, searchQuery]);
 
+  const visibleConnections = useMemo(
+    () => filteredConnections.slice(0, visibleLimit),
+    [filteredConnections, visibleLimit],
+  );
+
+  const selectedConnection = useMemo(() => {
+    if (!selectedId) return null;
+    return filteredConnections.find((c) => c.id === selectedId) ?? null;
+  }, [filteredConnections, selectedId]);
+
   const riskFilterPills: {
     value: RiskFilter;
     label: string;
@@ -142,7 +163,7 @@ export function LiveTrafficTab({
       value: "all",
       label: t("traffic.filters.all"),
       count: connections.length,
-      activeClass: "border-cyan-500/50 bg-cyan-500/20 text-cyan-200",
+      activeClass: "border-sky-500/50 bg-sky-500/15 text-sky-200",
     },
     {
       value: "danger",
@@ -176,94 +197,29 @@ export function LiveTrafficTab({
     searchQuery.trim().length > 0;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       {/* Controls Bar */}
-      <section className="flex flex-col gap-4 rounded-2xl border border-slate-800/80 bg-slate-900/75 p-4 sm:p-5">
+      <section className="flex flex-col gap-3 rounded-md border border-[#222938] bg-[#12161f] p-3.5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/10 p-2 text-cyan-400">
-              <Radar className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-white">
-                {t("traffic.title")}
-              </h2>
-              <p className="text-xs text-slate-400">{t("traffic.subtitle")}</p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Offline Threat DB Counter Badge */}
+          <div className="flex flex-wrap items-center gap-2">
             <span
               data-testid="threat-db-badge"
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-950/80 px-3 py-1.5 font-mono text-xs text-slate-300"
+              className="inline-flex items-center gap-1.5 rounded border border-[#222938] bg-[#0b0d11] px-2.5 py-1 font-mono text-xs text-slate-300"
             >
-              <Database className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
+              <Database
+                className="h-3.5 w-3.5 text-sky-400"
+                aria-hidden="true"
+              />
               {t("traffic.threatDbBadge", {
                 count: formatNumber(snapshot?.threatDbEntries ?? 0, locale),
               })}
             </span>
 
-            {/* Auto-refresh Toggle */}
-            <button
-              type="button"
-              onClick={onToggleAutoRefresh}
-              aria-pressed={autoRefresh}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                autoRefresh
-                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25"
-                  : "border-slate-700 bg-slate-800/80 text-slate-300 hover:border-slate-600"
-              }`}
-            >
-              {autoRefresh ? (
-                <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <Play className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              {autoRefresh
-                ? t("actions.autoRefreshOn")
-                : t("actions.autoRefreshOff")}
-            </button>
-          </div>
-        </div>
-
-        {/* Filter Row */}
-        <div className="flex flex-col gap-3 border-t border-slate-800/80 pt-3.5 xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Risk Filter Pills */}
-            <div
-              role="group"
-              aria-label={t("risk.label")}
-              className="flex flex-wrap items-center gap-1.5"
-            >
-              {riskFilterPills.map((pill) => {
-                const active = riskFilter === pill.value;
-                return (
-                  <button
-                    key={pill.value}
-                    type="button"
-                    onClick={() => setRiskFilter(pill.value)}
-                    aria-pressed={active}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                      active
-                        ? pill.activeClass
-                        : "border-slate-700/90 bg-slate-950/70 text-slate-300 hover:border-slate-600 hover:text-white"
-                    }`}
-                  >
-                    <span>{pill.label}</span>{" "}
-                    <span className="font-mono text-[11px] opacity-80">
-                      {pill.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
             {/* Direction Filter */}
             <div
               role="group"
               aria-label={t("traffic.columns.direction")}
-              className="inline-flex items-center rounded-lg border border-slate-700/90 bg-slate-950/80 p-0.5"
+              className="inline-flex items-center rounded-md border border-[#222938] bg-[#0b0d11] p-0.5"
             >
               {directionPills.map((pill) => {
                 const active = directionFilter === pill.value;
@@ -271,11 +227,14 @@ export function LiveTrafficTab({
                   <button
                     key={pill.value}
                     type="button"
-                    onClick={() => setDirectionFilter(pill.value)}
+                    onClick={() => {
+                      setDirectionFilter(pill.value);
+                      setVisibleLimit(PAGE_SIZE);
+                    }}
                     aria-pressed={active}
-                    className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                    className={`cursor-pointer rounded px-2.5 py-1 text-xs font-medium transition ${
                       active
-                        ? "bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-500/40"
+                        ? "bg-[#1c2230] text-slate-100"
                         : "text-slate-400 hover:text-slate-200"
                     }`}
                   >
@@ -286,302 +245,358 @@ export function LiveTrafficTab({
             </div>
           </div>
 
-          {/* Search Input */}
-          <div className="relative w-full xl:w-80">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder={t("traffic.searchPlaceholder")}
-              aria-label={t("traffic.searchLabel")}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950/90 py-1.5 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500/60 focus:outline-none focus:ring-1 focus:ring-cyan-500/40"
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Search Input */}
+            <div className="relative flex-1 sm:w-72 sm:flex-none">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(event) => {
+                  setSearchQuery(event.target.value);
+                  setVisibleLimit(PAGE_SIZE);
+                }}
+                placeholder={t("traffic.searchPlaceholder")}
+                aria-label={t("traffic.searchLabel")}
+                className="w-full rounded-md border border-[#222938] bg-[#0b0d11] py-1.5 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500/60 focus:outline-none"
+              />
+            </div>
+
+            {/* Low-CPU Polling Interval Selector */}
+            <div
+              role="group"
+              aria-label={t("polling.label")}
+              className="inline-flex items-center rounded-md border border-[#222938] bg-[#0b0d11] p-0.5 text-[11px]"
+            >
+              {POLL_OPTIONS.map((sec) => {
+                const active = pollIntervalSec === sec;
+                return (
+                  <button
+                    key={sec}
+                    type="button"
+                    aria-pressed={active}
+                    data-testid={`traffic-poll-${sec}`}
+                    onClick={() => onChangePollInterval(sec)}
+                    className={`cursor-pointer rounded px-2 py-1 font-mono font-medium transition ${
+                      active
+                        ? "bg-[#1c2230] text-sky-300"
+                        : "text-slate-500 hover:text-slate-200"
+                    }`}
+                  >
+                    {sec === 0 ? t("polling.paused") : `${sec}s`}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-          <span>
-            {t("traffic.showingCount", {
-              visible: filteredConnections.length,
-              total: connections.length,
+        {/* Risk Filter Row */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#222938] pt-2.5">
+          <div
+            role="group"
+            aria-label={t("risk.label")}
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            {riskFilterPills.map((pill) => {
+              const active = riskFilter === pill.value;
+              return (
+                <button
+                  key={pill.value}
+                  type="button"
+                  onClick={() => {
+                    setRiskFilter(pill.value);
+                    setVisibleLimit(PAGE_SIZE);
+                  }}
+                  aria-pressed={active}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded border px-2.5 py-0.5 text-xs font-medium transition ${
+                    active
+                      ? pill.activeClass
+                      : "border-[#222938] bg-[#0b0d11] text-slate-300 hover:bg-[#1c2230] hover:text-slate-100"
+                  }`}
+                >
+                  <span>{pill.label}</span>{" "}
+                  <span className="font-mono text-[11px] opacity-80">
+                    {pill.count}
+                  </span>
+                </button>
+              );
             })}
-          </span>
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={() => {
-                setRiskFilter("all");
-                setDirectionFilter("all");
-                setSearchQuery("");
-              }}
-              className="cursor-pointer font-medium text-cyan-300 hover:text-cyan-200"
-            >
-              {t("actions.clearFilters")}
-            </button>
-          )}
+          </div>
+
+          <div className="flex items-center gap-3 text-xs text-slate-400">
+            <span>
+              {t("traffic.showingCount", {
+                visible: filteredConnections.length,
+                total: connections.length,
+              })}
+            </span>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRiskFilter("all");
+                  setDirectionFilter("all");
+                  setSearchQuery("");
+                  setVisibleLimit(PAGE_SIZE);
+                }}
+                className="cursor-pointer font-medium text-sky-400 hover:text-sky-300"
+              >
+                {t("actions.clearFilters")}
+              </button>
+            )}
+          </div>
         </div>
       </section>
 
-      {/* Connections Table */}
-      <section className="overflow-hidden rounded-2xl border border-slate-800/80 bg-slate-900/75">
-        {filteredConnections.length === 0 ? (
-          <div className="px-5 py-12 text-center text-sm text-slate-400">
-            {connections.length === 0
-              ? t("traffic.noConnections")
-              : t("traffic.empty")}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table
-              data-testid="live-traffic-table"
-              className="w-full min-w-[1080px] border-collapse text-left text-sm"
-            >
-              <thead>
-                <tr className="border-b border-slate-800/80 bg-slate-950/60 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  <th className="px-4 py-3">{t("traffic.columns.risk")}</th>
-                  <th className="px-4 py-3">{t("traffic.columns.direction")}</th>
-                  <th className="px-4 py-3">{t("traffic.columns.process")}</th>
-                  <th className="px-4 py-3">
-                    {t("traffic.columns.protocolState")}
-                  </th>
-                  <th className="px-4 py-3">{t("traffic.columns.endpoints")}</th>
-                  <th className="px-4 py-3">{t("traffic.columns.reasons")}</th>
-                  <th className="px-4 py-3 text-right">
-                    {t("traffic.columns.actions")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/70">
-                {filteredConnections.map((conn) => {
-                  const style = RISK_STYLES[conn.riskLevel];
-                  const isExpanded = expandedId === conn.id;
-                  const hasIdentityDetails = Boolean(
-                    conn.processPath || conn.processSha256 || conn.threatCategory,
-                  );
+      {/* Main Split: Connections Table + Right-Side Plain-Language Inspector */}
+      <div
+        className={`grid grid-cols-1 gap-4 ${
+          selectedConnection ? "xl:grid-cols-[minmax(0,1fr)_360px]" : ""
+        }`}
+      >
+        <section className="overflow-hidden rounded-md border border-[#222938] bg-[#12161f]">
+          {filteredConnections.length === 0 ? (
+            <div className="px-5 py-12 text-center text-xs text-slate-400">
+              {connections.length === 0
+                ? t("traffic.noConnections")
+                : t("traffic.empty")}
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table
+                  data-testid="live-traffic-table"
+                  className="w-full min-w-[920px] border-collapse text-left text-xs"
+                >
+                  <thead>
+                    <tr className="border-b border-[#222938] bg-[#171c26] text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      <th className="px-3.5 py-2.5">
+                        <span className="inline-flex items-center gap-1">
+                          {t("traffic.columns.risk")}
+                          <InfoTip topic="riskLevels" />
+                        </span>
+                      </th>
+                      <th className="px-3.5 py-2.5">
+                        {t("traffic.columns.direction")}
+                      </th>
+                      <th className="px-3.5 py-2.5">
+                        <span className="inline-flex items-center gap-1">
+                          {t("traffic.columns.process")}
+                          <InfoTip topic="sha256" />
+                        </span>
+                      </th>
+                      <th className="px-3.5 py-2.5">
+                        <span className="inline-flex items-center gap-1">
+                          {t("traffic.columns.protocolState")}
+                          <InfoTip topic="tcpStates" />
+                        </span>
+                      </th>
+                      <th className="px-3.5 py-2.5">
+                        {t("traffic.columns.endpoints")}
+                      </th>
+                      <th className="px-3.5 py-2.5">
+                        {t("traffic.columns.reasons")}
+                      </th>
+                      <th className="px-3.5 py-2.5 text-right">
+                        {t("traffic.columns.actions")}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#222938]">
+                    {visibleConnections.map((conn) => {
+                      const style = RISK_STYLES[conn.riskLevel];
+                      const isSelected = selectedConnection?.id === conn.id;
+                      const appRule = conn.processName
+                        ? activeRulesIndex.get(
+                            `app:${conn.processName.toLowerCase()}`,
+                          )
+                        : undefined;
+                      const ipRule = activeRulesIndex.get(
+                        `ip:${conn.remoteAddress.toLowerCase()}`,
+                      );
+                      const remoteIsLoopback = isLoopbackAddress(
+                        conn.remoteAddress,
+                      );
 
-                  return (
-                    <tr
-                      key={conn.id}
-                      data-risk={conn.riskLevel}
-                      className={`transition ${style.rowAccent}`}
-                    >
-                      {/* Risk Pill */}
-                      <td className="px-4 py-3.5 align-top">
-                        <div className="flex flex-col items-start gap-1.5">
-                          <span
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${style.chip}`}
-                          >
-                            <RiskIcon
-                              level={conn.riskLevel}
-                              className="h-3.5 w-3.5"
-                            />
-                            {t(`risk.levels.${conn.riskLevel}.label`)}
-                          </span>
-                          {conn.promptRecommended && (
-                            <span
-                              data-testid="prompt-trigger-badge"
-                              className="inline-flex items-center gap-1 rounded-md border border-rose-500/35 bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-200"
-                            >
-                              <BellRing className="h-3 w-3" aria-hidden="true" />
-                              {t("traffic.promptTrigger")}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Direction */}
-                      <td className="px-4 py-3.5 align-top">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium ${
-                            conn.direction === "outbound"
-                              ? "border-sky-500/30 bg-sky-500/10 text-sky-300"
-                              : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                      return (
+                        <tr
+                          key={conn.id}
+                          data-risk={conn.riskLevel}
+                          data-testid={`traffic-row-${conn.id}`}
+                          onClick={() =>
+                            setSelectedId(isSelected ? null : conn.id)
+                          }
+                          className={`cursor-pointer transition ${style.rowAccent} ${
+                            isSelected ? "bg-[#1c2230]" : ""
                           }`}
                         >
-                          {conn.direction === "outbound" ? (
-                            <ArrowUpRight
-                              className="h-3.5 w-3.5"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <ArrowDownLeft
-                              className="h-3.5 w-3.5"
-                              aria-hidden="true"
-                            />
-                          )}
-                          {t(`traffic.directions.${conn.direction}`)}
-                        </span>
-                      </td>
-
-                      {/* Process & Identity */}
-                      <td className="px-4 py-3.5 align-top">
-                        <div className="flex flex-col gap-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-semibold text-white">
-                              {conn.processName ?? t("traffic.unknownProcess")}
-                            </span>
-                            <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
-                              {conn.pid !== null
-                                ? t("traffic.pidLabel", { pid: conn.pid })
-                                : t("traffic.noPid")}
-                            </span>
-                          </div>
-
-                          {conn.processSha256 && (
-                            <span
-                              title={conn.processSha256}
-                              className="font-mono text-[11px] text-slate-400"
-                            >
-                              {t("traffic.sha256Label")}:{" "}
-                              <span className="text-cyan-300/90">
-                                {truncateHash(conn.processSha256)}
+                          {/* Risk */}
+                          <td className="px-3.5 py-2.5 align-top">
+                            <div className="flex flex-col items-start gap-1">
+                              <span
+                                className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-semibold ${style.chip}`}
+                              >
+                                <RiskIcon
+                                  level={conn.riskLevel}
+                                  className="h-3 w-3"
+                                />
+                                {t(`risk.levels.${conn.riskLevel}.label`)}
                               </span>
-                            </span>
-                          )}
-
-                          {hasIdentityDetails && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setExpandedId(isExpanded ? null : conn.id)
-                              }
-                              className="inline-flex w-fit cursor-pointer items-center gap-1 text-[11px] font-medium text-cyan-400 hover:text-cyan-300"
-                            >
-                              {isExpanded ? (
-                                <>
-                                  <ChevronUp className="h-3 w-3" aria-hidden="true" />
-                                  {t("actions.hideDetails")}
-                                </>
-                              ) : (
-                                <>
-                                  <ChevronDown className="h-3 w-3" aria-hidden="true" />
-                                  {t("actions.showDetails")}
-                                </>
-                              )}
-                            </button>
-                          )}
-
-                          {isExpanded && (
-                            <div className="mt-1 flex flex-col gap-1 rounded-lg border border-slate-800 bg-slate-950/80 p-2 font-mono text-[11px] text-slate-300">
-                              {conn.processPath && (
-                                <div className="break-all">
-                                  <span className="text-slate-500">
-                                    {t("traffic.pathLabel")}:{" "}
-                                  </span>
-                                  {conn.processPath}
-                                </div>
-                              )}
-                              {conn.processSha256 && (
-                                <div className="break-all">
-                                  <span className="text-slate-500">
-                                    {t("traffic.sha256Label")}:{" "}
-                                  </span>
-                                  {conn.processSha256}
-                                </div>
-                              )}
-                              {conn.threatCategory && (
-                                <div>
-                                  <span className="text-slate-500">
-                                    {t("traffic.threatCategoryLabel")}:{" "}
-                                  </span>
-                                  <span className="text-rose-300">
-                                    {conn.threatCategory}
-                                  </span>
-                                </div>
+                              {conn.promptRecommended && (
+                                <span
+                                  data-testid="prompt-trigger-badge"
+                                  className="inline-flex items-center gap-1 rounded border border-rose-500/35 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-200"
+                                >
+                                  <BellRing
+                                    className="h-3 w-3"
+                                    aria-hidden="true"
+                                  />
+                                  {t("traffic.promptTrigger")}
+                                </span>
                               )}
                             </div>
-                          )}
-                        </div>
-                      </td>
+                          </td>
 
-                      {/* Protocol & State */}
-                      <td className="px-4 py-3.5 align-top font-mono text-xs">
-                        <div className="flex flex-col gap-1">
-                          <div className="flex items-center gap-1.5">
-                            <span className="rounded border border-slate-700 bg-slate-950/80 px-1.5 py-0.5 text-[11px] font-semibold uppercase text-cyan-200">
-                              {conn.protocol}
-                            </span>
-                            {conn.isEncryptedPort ? (
-                              <span
-                                title={t("traffic.encrypted")}
-                                className="text-emerald-400"
-                              >
-                                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                              </span>
-                            ) : (
-                              <span
-                                title={t("traffic.cleartext")}
-                                className="text-amber-400"
-                              >
-                                <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
-                              </span>
-                            )}
-                          </div>
-                          <span className="text-[11px] text-slate-400">
-                            {conn.state}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Local -> Remote Endpoints */}
-                      <td className="px-4 py-3.5 align-top font-mono text-xs">
-                        <div className="flex flex-col gap-0.5">
-                          <span className="text-slate-400">
-                            {conn.localAddress}:{conn.localPort}
-                          </span>
-                          <span className="font-semibold text-white">
-                            → {conn.remoteAddress}:{conn.remotePort}
-                          </span>
-                          {conn.remoteHost && (
-                            <span className="text-[11px] text-cyan-300">
-                              {conn.remoteHost}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Risk Reasons */}
-                      <td className="px-4 py-3.5 align-top">
-                        <ul className="flex flex-col gap-1">
-                          {conn.riskReasons.map((reason) => (
-                            <li
-                              key={reason}
-                              className="flex items-start gap-1.5 text-xs text-slate-200"
+                          {/* Direction */}
+                          <td className="px-3.5 py-2.5 align-top">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium ${
+                                conn.direction === "outbound"
+                                  ? "border-sky-500/30 bg-sky-500/10 text-sky-300"
+                                  : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                              }`}
                             >
-                              <span
-                                className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}`}
-                                aria-hidden="true"
-                              />
-                              <span>{translateRiskReason(t, reason)}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </td>
+                              {conn.direction === "outbound" ? (
+                                <ArrowUpRight
+                                  className="h-3 w-3"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <ArrowDownLeft
+                                  className="h-3 w-3"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              {t(`traffic.directions.${conn.direction}`)}
+                            </span>
+                          </td>
 
-                      {/* One-Click Firewall Actions */}
-                      <td className="px-4 py-3.5 text-right align-top">
-                        {(() => {
-                          const appRule = conn.processName
-                            ? activeRulesIndex.get(
-                                `app:${conn.processName.toLowerCase()}`,
-                              )
-                            : undefined;
-                          const ipRule = activeRulesIndex.get(
-                            `ip:${conn.remoteAddress.toLowerCase()}`,
-                          );
-                          const remoteIsLoopback = isLoopbackAddress(
-                            conn.remoteAddress,
-                          );
+                          {/* Process */}
+                          <td className="px-3.5 py-2.5 align-top">
+                            <div className="flex flex-col gap-0.5">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono font-semibold text-slate-100">
+                                  {conn.processName ??
+                                    t("traffic.unknownProcess")}
+                                </span>
+                                <span className="rounded bg-[#0b0d11] px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                                  {conn.pid !== null
+                                    ? t("traffic.pidLabel", { pid: conn.pid })
+                                    : t("traffic.noPid")}
+                                </span>
+                              </div>
+                              {conn.processSha256 && (
+                                <span
+                                  title={conn.processSha256}
+                                  className="font-mono text-[10px] text-slate-500"
+                                >
+                                  SHA:{" "}
+                                  <span className="text-sky-300/90">
+                                    {truncateHash(conn.processSha256)}
+                                  </span>
+                                </span>
+                              )}
+                            </div>
+                          </td>
 
-                          return (
-                            <div className="flex flex-wrap justify-end gap-1.5">
+                          {/* Protocol & State */}
+                          <td className="px-3.5 py-2.5 align-top font-mono">
+                            <div className="flex flex-col gap-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="rounded border border-[#222938] bg-[#0b0d11] px-1.5 py-0.5 text-[10px] font-semibold uppercase text-sky-300">
+                                  {conn.protocol}
+                                </span>
+                                {conn.isEncryptedPort ? (
+                                  <span
+                                    title={t("traffic.encrypted")}
+                                    className="text-[#22c55e]"
+                                  >
+                                    <Lock
+                                      className="h-3 w-3"
+                                      aria-hidden="true"
+                                    />
+                                  </span>
+                                ) : (
+                                  <span
+                                    title={t("traffic.cleartext")}
+                                    className="text-[#eab308]"
+                                  >
+                                    <Unlock
+                                      className="h-3 w-3"
+                                      aria-hidden="true"
+                                    />
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[10px] text-slate-400">
+                                {conn.state}
+                              </span>
+                            </div>
+                          </td>
+
+                          {/* Endpoints */}
+                          <td className="px-3.5 py-2.5 align-top font-mono">
+                            <div className="flex flex-col gap-0.5">
+                              <span className="text-[11px] text-slate-500">
+                                {conn.localAddress}:{conn.localPort}
+                              </span>
+                              <span className="font-semibold text-slate-100">
+                                → {conn.remoteAddress}:{conn.remotePort}
+                              </span>
+                              {conn.remoteHost && (
+                                <span className="text-[11px] text-sky-300">
+                                  {conn.remoteHost}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+
+                          {/* Reasons */}
+                          <td className="px-3.5 py-2.5 align-top">
+                            <ul className="flex flex-col gap-0.5">
+                              {conn.riskReasons.slice(0, 2).map((reason) => (
+                                <li
+                                  key={reason}
+                                  className="flex items-start gap-1.5 text-[11px] text-slate-300"
+                                >
+                                  <span
+                                    className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}`}
+                                    aria-hidden="true"
+                                  />
+                                  <span>{translateRiskReason(t, reason)}</span>
+                                </li>
+                              ))}
+                              {conn.riskReasons.length > 2 && (
+                                <li className="text-[10px] text-slate-500">
+                                  +{conn.riskReasons.length - 2}
+                                </li>
+                              )}
+                            </ul>
+                          </td>
+
+                          {/* One-Click Actions */}
+                          <td
+                            className="px-3.5 py-2.5 text-right align-top"
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            <div className="flex flex-wrap justify-end gap-1">
                               {conn.processName &&
                                 (appRule === "block" ? (
-                                  <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/15 px-2 py-1 text-[11px] font-semibold text-rose-200">
+                                  <span className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-200">
                                     <ShieldBan
                                       className="h-3 w-3"
                                       aria-hidden="true"
@@ -589,7 +604,7 @@ export function LiveTrafficTab({
                                     {t("traffic.quickActions.appBlocked")}
                                   </span>
                                 ) : appRule === "allow" ? (
-                                  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-200">
+                                  <span className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-200">
                                     <ShieldCheck
                                       className="h-3 w-3"
                                       aria-hidden="true"
@@ -609,7 +624,7 @@ export function LiveTrafficTab({
                                         null,
                                       )
                                     }
-                                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-rose-500/45 bg-rose-500/15 px-2 py-1 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded border border-rose-500/45 bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
                                   >
                                     <ShieldBan
                                       className="h-3 w-3"
@@ -621,8 +636,11 @@ export function LiveTrafficTab({
 
                               {!remoteIsLoopback &&
                                 (ipRule === "block" ? (
-                                  <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/15 px-2 py-1 text-[11px] font-semibold text-rose-200">
-                                    <Ban className="h-3 w-3" aria-hidden="true" />
+                                  <span className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-200">
+                                    <Ban
+                                      className="h-3 w-3"
+                                      aria-hidden="true"
+                                    />
                                     {t("traffic.quickActions.ipBlocked")}
                                   </span>
                                 ) : (
@@ -638,9 +656,12 @@ export function LiveTrafficTab({
                                         null,
                                       )
                                     }
-                                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-amber-500/45 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded border border-amber-500/45 bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50"
                                   >
-                                    <Ban className="h-3 w-3" aria-hidden="true" />
+                                    <Ban
+                                      className="h-3 w-3"
+                                      aria-hidden="true"
+                                    />
                                     {t("traffic.quickActions.blockIp")}
                                   </button>
                                 ))}
@@ -667,7 +688,7 @@ export function LiveTrafficTab({
                                             null,
                                           )
                                     }
-                                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-50"
                                   >
                                     <CheckCircle2
                                       className="h-3 w-3"
@@ -677,17 +698,252 @@ export function LiveTrafficTab({
                                   </button>
                                 )}
                             </div>
-                          );
-                        })()}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination Footer for Low-Resource DOM */}
+              <div className="flex items-center justify-between border-t border-[#222938] bg-[#171c26] px-4 py-2 text-[11px] text-slate-400">
+                <span>{t("traffic.inspectorHint")}</span>
+                {filteredConnections.length > visibleConnections.length && (
+                  <button
+                    type="button"
+                    data-testid="traffic-show-more"
+                    onClick={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
+                    className="cursor-pointer rounded border border-[#2d364a] bg-[#12161f] px-2.5 py-1 font-medium text-sky-300 transition hover:bg-[#1c2230]"
+                  >
+                    {t("traffic.showMore", {
+                      count: Math.min(
+                        PAGE_SIZE,
+                        filteredConnections.length - visibleConnections.length,
+                      ),
+                    })}
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </section>
+
+        {/* Right-Side Plain-Language Connection Inspector */}
+        {selectedConnection && (
+          <aside
+            data-testid="connection-inspector"
+            className="flex flex-col gap-3 rounded-md border border-[#222938] bg-[#12161f] p-4 xl:sticky xl:top-16 xl:self-start"
+          >
+            {(() => {
+              const appInfo = explainKnownApp(
+                selectedConnection.processName,
+                lang,
+              );
+              const servicePort =
+                selectedConnection.direction === "inbound"
+                  ? selectedConnection.localPort
+                  : selectedConnection.remotePort;
+              const serviceInfo = explainPortService(
+                servicePort,
+                selectedConnection.protocol,
+                lang,
+              );
+              const stateInfo = explainTcpState(selectedConnection.state, lang);
+              const style = RISK_STYLES[selectedConnection.riskLevel];
+              const appRule = selectedConnection.processName
+                ? activeRulesIndex.get(
+                    `app:${selectedConnection.processName.toLowerCase()}`,
+                  )
+                : undefined;
+              const ipRule = activeRulesIndex.get(
+                `ip:${selectedConnection.remoteAddress.toLowerCase()}`,
+              );
+
+              return (
+                <>
+                  <div className="flex items-start justify-between gap-2 border-b border-[#222938] pb-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-mono text-sm font-semibold text-slate-100">
+                          {selectedConnection.processName ??
+                            t("traffic.unknownProcess")}
+                        </h3>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${style.chip}`}
+                        >
+                          {t(
+                            `risk.levels.${selectedConnection.riskLevel}.label`,
+                          )}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-400">
+                        {appInfo.role} · {serviceInfo.name}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(null)}
+                      aria-label={t("guide.close")}
+                      className="cursor-pointer rounded p-1 text-slate-400 hover:bg-[#1c2230] hover:text-slate-100"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  {/* Everyday Plain-Language Summary */}
+                  <div className="rounded-md border border-[#222938] bg-[#171c26] p-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-400">
+                      {t("traffic.inspector.whatIsHappening")}
+                    </p>
+                    <p
+                      data-testid="connection-inspector-summary"
+                      className="mt-1 text-xs leading-relaxed text-slate-200"
+                    >
+                      {explainConnectionInPlainLanguage(
+                        selectedConnection,
+                        lang,
+                      )}
+                    </p>
+                  </div>
+
+                  {/* State & Service Meaning */}
+                  <div className="grid grid-cols-1 gap-2 rounded-md border border-[#222938] bg-[#0b0d11] p-3 text-xs">
+                    <div>
+                      <span className="font-mono text-[11px] font-semibold text-sky-300">
+                        {selectedConnection.state} — {stateInfo.label}
+                      </span>
+                      <p className="mt-0.5 text-[11px] text-slate-400">
+                        {stateInfo.summary}
+                      </p>
+                    </div>
+                    <div className="border-t border-[#222938] pt-2">
+                      <span className="text-[11px] font-semibold text-slate-200">
+                        {serviceInfo.name}
+                      </span>
+                      <p className="mt-0.5 text-[11px] text-slate-400">
+                        {serviceInfo.plainSummary}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Technical Identity */}
+                  <div className="space-y-1.5 rounded-md border border-[#222938] bg-[#0b0d11] p-3 font-mono text-[11px] text-slate-300">
+                    <div>
+                      <span className="text-slate-500">Local: </span>
+                      {selectedConnection.localAddress}:
+                      {selectedConnection.localPort}
+                    </div>
+                    <div>
+                      <span className="text-slate-500">Remote: </span>
+                      {selectedConnection.remoteAddress}:
+                      {selectedConnection.remotePort}
+                    </div>
+                    {selectedConnection.remoteHost && (
+                      <div className="break-all">
+                        <span className="text-slate-500">Host: </span>
+                        <span className="text-sky-300">
+                          {selectedConnection.remoteHost}
+                        </span>
+                      </div>
+                    )}
+                    {selectedConnection.processPath && (
+                      <div className="break-all">
+                        <span className="text-slate-500">
+                          {t("traffic.pathLabel")}:{" "}
+                        </span>
+                        {selectedConnection.processPath}
+                      </div>
+                    )}
+                    {selectedConnection.processSha256 && (
+                      <div className="break-all">
+                        <span className="text-slate-500">SHA-256: </span>
+                        <span className="text-sky-300">
+                          {selectedConnection.processSha256}
+                        </span>
+                      </div>
+                    )}
+                    {selectedConnection.threatCategory && (
+                      <div>
+                        <span className="text-slate-500">
+                          {t("traffic.threatCategoryLabel")}:{" "}
+                        </span>
+                        <span className="text-rose-300">
+                          {selectedConnection.threatCategory}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Risk Reasons */}
+                  {selectedConnection.riskReasons.length > 0 && (
+                    <div>
+                      <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        {t("traffic.columns.reasons")}
+                      </p>
+                      <ul className="space-y-1">
+                        {selectedConnection.riskReasons.map((reason) => (
+                          <li
+                            key={reason}
+                            className="flex items-start gap-1.5 text-xs text-slate-300"
+                          >
+                            <span
+                              className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}`}
+                              aria-hidden="true"
+                            />
+                            <span>{translateRiskReason(t, reason)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* Quick Actions in Inspector */}
+                  <div className="flex flex-wrap gap-1.5 border-t border-[#222938] pt-3">
+                    {selectedConnection.processName && appRule !== "block" && (
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() =>
+                          onQuickRule(
+                            "app",
+                            selectedConnection.processName!,
+                            "block",
+                            null,
+                          )
+                        }
+                        className="inline-flex cursor-pointer items-center gap-1 rounded border border-rose-500/45 bg-rose-500/15 px-2.5 py-1 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/25 disabled:opacity-50"
+                      >
+                        <ShieldBan className="h-3.5 w-3.5" aria-hidden="true" />
+                        {t("traffic.quickActions.cutApp")}
+                      </button>
+                    )}
+                    {!isLoopbackAddress(selectedConnection.remoteAddress) &&
+                      ipRule !== "block" && (
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={() =>
+                            onQuickRule(
+                              "ip",
+                              selectedConnection.remoteAddress,
+                              "block",
+                              null,
+                            )
+                          }
+                          className="inline-flex cursor-pointer items-center gap-1 rounded border border-amber-500/45 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:opacity-50"
+                        >
+                          <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                          {t("traffic.quickActions.blockIp")}
+                        </button>
+                      )}
+                  </div>
+                </>
+              );
+            })()}
+          </aside>
         )}
-      </section>
+      </div>
     </div>
   );
 }
