@@ -7,6 +7,7 @@ pub mod privacy;
 pub mod risk;
 pub mod rules;
 pub mod services_map;
+pub mod telemetry;
 pub mod threat_intel;
 pub mod traffic;
 
@@ -59,6 +60,14 @@ pub use rules::{FirewallRule, RuleAction, RuleEngine, RuleTarget};
 pub use services_map::{
     AppUsageGroup, ServiceAppAtlas, ServiceAppConsumer, ServiceCategory, ServiceUsageGroup,
     build_service_app_atlas, classify_service, identify_known_process,
+};
+pub use telemetry::{
+    AuditFirewallSummary, AuditHostSummary, AuditPrivacySummary, AuditTrafficSummary,
+    AuditWireGuardTunnelSummary, ConnectionChangeEvent, ConnectionChangeKind,
+    InterfaceTelemetryStats, LiveTelemetrySnapshot, MAX_RECENT_CONNECTION_CHANGES,
+    MAX_TELEMETRY_HISTORY_POINTS, SECURITY_AUDIT_SCHEMA_VERSION, SecurityAuditReport,
+    TelemetryAccumulator, ThroughputPoint, build_security_audit_json,
+    build_security_audit_markdown,
 };
 pub use threat_intel::{
     ThreatCategory, ThreatIntelDb, ThreatMatch, assess_listening_port, assess_live_connection,

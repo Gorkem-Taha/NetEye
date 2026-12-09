@@ -1,11 +1,13 @@
-import { memo, useState, type FormEvent } from "react";
+import { memo, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Code2,
+  Copy,
   Globe,
   Info,
   KeyRound,
@@ -199,7 +201,7 @@ const WireGuardProfileCard = memo(function WireGuardProfileCard({
                 : t("privacy.wireguard.inactiveBadge")}
             </span>
             {profile.hasPresharedKey && (
-              <span className="rounded border border-cyan-500/35 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-200">
+              <span className="rounded border border-sky-500/35 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-200">
                 {t("privacy.wireguard.presharedKeyBadge")}
               </span>
             )}
@@ -218,7 +220,7 @@ const WireGuardProfileCard = memo(function WireGuardProfileCard({
               <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 {t("privacy.wireguard.addressLabel")}
               </dt>
-              <dd className="truncate font-mono text-cyan-300">
+              <dd className="truncate font-mono text-sky-300">
                 {profile.interfaceAddresses.join(", ") || "—"}
               </dd>
             </div>
@@ -294,7 +296,7 @@ const WireGuardProfileCard = memo(function WireGuardProfileCard({
             data-testid={`wg-split-mode-${profile.id}`}
             value={displayedMode}
             onChange={(e) => setModeDraft(e.target.value as SplitTunnelMode)}
-            className="rounded-md border border-[#2d3548] bg-[#171c26] px-2 py-1.5 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+            className="rounded-md border border-[#2d3548] bg-[#171c26] px-2 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
           >
             <option value="all_traffic">
               {t("privacy.wireguard.splitTunnel.modes.all_traffic")}
@@ -323,7 +325,7 @@ const WireGuardProfileCard = memo(function WireGuardProfileCard({
             value={displayedMode === "all_traffic" ? "" : displayedApps}
             onChange={(e) => setAppsDraft(e.target.value)}
             placeholder={t("privacy.wireguard.splitTunnel.appsPlaceholder")}
-            className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
           />
         </div>
 
@@ -331,7 +333,7 @@ const WireGuardProfileCard = memo(function WireGuardProfileCard({
           type="submit"
           disabled={busy || savingSplit}
           data-testid={`wg-save-split-${profile.id}`}
-          className="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {t("privacy.wireguard.splitTunnel.saveButton")}
         </button>
@@ -417,10 +419,31 @@ export const PrivacyTab = memo(function PrivacyTab({
 
   // Collapsible privacy nftables preview
   const [showNftables, setShowNftables] = useState<boolean>(false);
+  const [copiedNftables, setCopiedNftables] = useState<boolean>(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyNftables = (preview: string) => {
+    void navigator.clipboard?.writeText(preview);
+    setCopiedNftables(true);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedNftables(false);
+    }, 1500);
+  };
 
   if (!privacy) {
     return (
-      <section className="rounded-lg border border-[#222938] bg-[#12161f] px-4 py-10 text-center text-xs text-slate-400">
+      <section className="rounded-md border border-[#222938] bg-[#12161f] px-4 py-10 text-center text-xs text-slate-400">
         {t("states.loading")}
       </section>
     );
@@ -652,19 +675,28 @@ export const PrivacyTab = memo(function PrivacyTab({
   const showTunnels = activeView === "all" || activeView === "tunnels";
 
   const viewTabs: { id: PrivacyViewFilter; label: string }[] = [
-    { id: "all", label: t("traffic.filters.all") },
-    { id: "dns", label: t("privacy.wireguard.dnsLabel") },
+    {
+      id: "all",
+      label: t("privacy.subtabs.all", { defaultValue: "All" }),
+    },
+    {
+      id: "dns",
+      label: t("privacy.subtabs.dns", { defaultValue: "DNS & Filter" }),
+    },
     {
       id: "tunnels",
-      label: `${t("privacy.audit.tunnels.wireguard")} / ${t("privacy.audit.tunnels.tor")}`,
+      label: t("privacy.subtabs.tunnels", { defaultValue: "WireGuard & Tor" }),
     },
-    { id: "leaks", label: t("privacy.audit.scoreLabel") },
+    {
+      id: "leaks",
+      label: t("privacy.subtabs.leaks", { defaultValue: "Leak Audit & Rules" }),
+    },
   ];
 
   return (
     <div className="flex flex-col gap-4" data-testid="privacy-tab">
       {/* Compact Sub-View Segmented Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#222938] bg-[#12161f] px-3.5 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#222938] bg-[#12161f] px-3.5 py-2.5">
         <div
           role="tablist"
           aria-label={t("privacy.title")}
@@ -682,7 +714,7 @@ export const PrivacyTab = memo(function PrivacyTab({
                 onClick={() => setActiveView(tab.id)}
                 className={`cursor-pointer rounded px-2.5 py-1 text-xs font-semibold transition ${
                   active
-                    ? "bg-[#1c2230] text-cyan-200"
+                    ? "bg-[#1c2230] text-sky-200"
                     : "text-slate-400 hover:bg-[#171c26] hover:text-slate-200"
                 }`}
               >
@@ -710,7 +742,7 @@ export const PrivacyTab = memo(function PrivacyTab({
       {showAuditAndLeaks && (
         <section
           data-testid="privacy-audit-card"
-          className={`flex flex-col gap-3 rounded-lg border bg-[#12161f] p-4 ${
+          className={`flex flex-col gap-3 rounded-md border bg-[#12161f] p-4 ${
             lastLeakAudit
               ? scoreRisk === "safe"
                 ? "border-emerald-500/35"
@@ -722,7 +754,7 @@ export const PrivacyTab = memo(function PrivacyTab({
         >
           <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-start gap-2.5">
-              <div className="rounded-md border border-[#222938] bg-[#171c26] p-2 text-cyan-400">
+              <div className="rounded-md border border-[#222938] bg-[#171c26] p-2 text-sky-400">
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               </div>
               <div>
@@ -748,7 +780,7 @@ export const PrivacyTab = memo(function PrivacyTab({
                 disabled={busy || auditing}
                 data-testid="run-leak-audit-button"
                 onClick={() => void onRunLeakAudit()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-cyan-500/45 bg-cyan-500/15 px-3 py-1.5 text-xs font-bold text-cyan-100 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sky-500/45 bg-sky-500/15 px-3 py-1.5 text-xs font-bold text-sky-100 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Radar
                   className={`h-3.5 w-3.5 ${auditing ? "animate-spin" : ""}`}
@@ -970,11 +1002,11 @@ export const PrivacyTab = memo(function PrivacyTab({
       {showDns && (
         <section
           data-testid="privacy-dns-section"
-          className="flex flex-col gap-3.5 rounded-lg border border-[#222938] bg-[#12161f] p-4"
+          className="flex flex-col gap-3.5 rounded-md border border-[#222938] bg-[#12161f] p-4"
         >
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-start gap-2.5">
-              <div className="rounded-md border border-[#222938] bg-[#171c26] p-2 text-cyan-400">
+              <div className="rounded-md border border-[#222938] bg-[#171c26] p-2 text-sky-400">
                 <Globe className="h-4 w-4" aria-hidden="true" />
               </div>
               <div>
@@ -1071,7 +1103,7 @@ export const PrivacyTab = memo(function PrivacyTab({
               <span className="text-xs font-semibold text-slate-300">
                 {t("privacy.dns.categoriesTitle")}
               </span>
-              <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-cyan-200">
+              <span className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-sky-200">
                 {t("privacy.dns.blocklistEntries", {
                   count: formatNumber(privacy.totalBlocklistEntries, locale),
                 })}
@@ -1105,14 +1137,14 @@ export const PrivacyTab = memo(function PrivacyTab({
                   onClick={() => void handleToggleDnsEnabled()}
                   className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
                     dns.enabled
-                      ? "border-cyan-400/60 bg-cyan-500/35"
+                      ? "border-sky-400/60 bg-sky-500/35"
                       : "border-[#2d3548] bg-[#171c26]"
                   }`}
                 >
                   <span
                     className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
                       dns.enabled
-                        ? "translate-x-5 bg-cyan-300"
+                        ? "translate-x-5 bg-sky-300"
                         : "translate-x-0.5 bg-slate-400"
                     }`}
                   />
@@ -1134,7 +1166,7 @@ export const PrivacyTab = memo(function PrivacyTab({
                     onChange={(e) =>
                       setDnsProtocolDraft(e.target.value as DnsProtocol)
                     }
-                    className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                    className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
                   >
                     {DNS_PROTOCOLS.map((proto) => (
                       <option key={proto} value={proto}>
@@ -1158,7 +1190,7 @@ export const PrivacyTab = memo(function PrivacyTab({
                     onChange={(e) =>
                       setDnsProviderDraft(e.target.value as DnsProviderPreset)
                     }
-                    className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                    className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
                   >
                     {DNS_PROVIDERS.map((prov) => (
                       <option key={prov} value={prov}>
@@ -1183,7 +1215,7 @@ export const PrivacyTab = memo(function PrivacyTab({
                     max={65535}
                     value={displayedListenPort}
                     onChange={(e) => setDnsPortDraft(e.target.value)}
-                    className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                    className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 font-mono text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
                   />
                 </div>
 
@@ -1192,7 +1224,7 @@ export const PrivacyTab = memo(function PrivacyTab({
                     type="submit"
                     disabled={busy || savingDns}
                     data-testid="save-dns-settings-button"
-                    className="w-full cursor-pointer rounded-md border border-cyan-500/45 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="w-full cursor-pointer rounded-md border border-sky-500/45 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-100 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {savingDns
                       ? t("privacy.dns.savingSettings")
@@ -1216,7 +1248,7 @@ export const PrivacyTab = memo(function PrivacyTab({
                     value={displayedCustomEndpoint}
                     onChange={(e) => setDnsCustomEndpointDraft(e.target.value)}
                     placeholder={t("privacy.dns.customEndpointPlaceholder")}
-                    className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                    className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
                   />
                 </div>
               )}
@@ -1239,13 +1271,13 @@ export const PrivacyTab = memo(function PrivacyTab({
                         onClick={() => void handleToggleCategory(category)}
                         className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
                           active
-                            ? "border-cyan-500/45 bg-cyan-500/15 text-cyan-100"
+                            ? "border-sky-500/45 bg-sky-500/15 text-sky-100"
                             : "border-[#222938] bg-[#171c26] text-slate-400 hover:border-[#2d3548] hover:text-slate-200"
                         }`}
                       >
                         <span
                           className={`h-1.5 w-1.5 rounded-full ${
-                            active ? "bg-cyan-300" : "bg-slate-600"
+                            active ? "bg-sky-300" : "bg-slate-600"
                           }`}
                           aria-hidden="true"
                         />
@@ -1286,14 +1318,14 @@ export const PrivacyTab = memo(function PrivacyTab({
                       value={testDomainInput}
                       onChange={(e) => setTestDomainInput(e.target.value)}
                       placeholder={t("privacy.dns.tester.placeholder")}
-                      className="w-full rounded-md border border-[#2d3548] bg-[#171c26] py-1.5 pr-2.5 pl-8 font-mono text-xs text-white placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                      className="w-full rounded-md border border-[#2d3548] bg-[#171c26] py-1.5 pr-2.5 pl-8 font-mono text-xs text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={testingDomain}
                     data-testid="dns-test-submit"
-                    className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-cyan-500/45 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-sky-500/45 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-100 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {testingDomain
                       ? t("privacy.dns.tester.testingButton")
@@ -1499,7 +1531,7 @@ export const PrivacyTab = memo(function PrivacyTab({
               type="button"
               aria-expanded={showRecentDnsLog}
               onClick={() => setShowRecentDnsLog((prev) => !prev)}
-              className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2 text-left transition hover:bg-[#1c2230]"
+              className="flex w-full cursor-pointer items-center justify-between gap-2 bg-[#171c26] px-3.5 py-2 text-left transition hover:bg-[#1c2230]"
             >
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
                 {t("privacy.dns.recentLog.title")} (
@@ -1522,7 +1554,7 @@ export const PrivacyTab = memo(function PrivacyTab({
                   <div className="max-h-56 overflow-auto">
                     <table className="w-full min-w-[580px] border-collapse text-left text-xs">
                       <thead>
-                        <tr className="border-b border-[#222938] bg-[#171c26] text-[10px] uppercase tracking-wider text-slate-400">
+                        <tr className="border-b border-[#222938] bg-[#141923] text-[10px] uppercase tracking-wider text-slate-400">
                           <th className="px-3.5 py-2">
                             {t("privacy.dns.recentLog.columns.domain")}
                           </th>
@@ -1589,7 +1621,7 @@ export const PrivacyTab = memo(function PrivacyTab({
           {/* 3. WireGuard Profile Manager & Split Tunneling */}
           <section
             data-testid="privacy-wireguard-section"
-            className="flex flex-col gap-3.5 rounded-lg border border-[#222938] bg-[#12161f] p-4"
+            className="flex flex-col gap-3.5 rounded-md border border-[#222938] bg-[#12161f] p-4"
           >
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-2.5">
@@ -1633,12 +1665,12 @@ export const PrivacyTab = memo(function PrivacyTab({
               </div>
             </div>
 
-            {/* Inline Import .conf Form */}
+            {/* Inline Import .conf Form (compact 2-column header + textarea) */}
             {showWgImport && (
               <form
                 data-testid="wireguard-import-form"
                 onSubmit={(e) => void handleImportWireguardSubmit(e)}
-                className="flex flex-col gap-2.5 rounded-md border border-[#222938] bg-[#0e1117] p-3.5"
+                className="flex flex-col gap-2 rounded-md border border-[#222938] bg-[#0e1117] p-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-100">
@@ -1650,22 +1682,38 @@ export const PrivacyTab = memo(function PrivacyTab({
                   </span>
                 </div>
 
-                <div className="flex flex-col gap-1">
-                  <label
-                    htmlFor="wg-profile-name-input"
-                    className="text-[10px] font-semibold uppercase tracking-wider text-slate-400"
-                  >
-                    {t("privacy.wireguard.nameLabel")}
-                  </label>
-                  <input
-                    id="wg-profile-name-input"
-                    data-testid="wg-profile-name-input"
-                    type="text"
-                    value={wgName}
-                    onChange={(e) => setWgName(e.target.value)}
-                    placeholder={t("privacy.wireguard.namePlaceholder")}
-                    className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
-                  />
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                  <div className="flex flex-col gap-1 sm:col-span-8">
+                    <label
+                      htmlFor="wg-profile-name-input"
+                      className="text-[10px] font-semibold uppercase tracking-wider text-slate-400"
+                    >
+                      {t("privacy.wireguard.nameLabel")}
+                    </label>
+                    <input
+                      id="wg-profile-name-input"
+                      data-testid="wg-profile-name-input"
+                      type="text"
+                      value={wgName}
+                      onChange={(e) => setWgName(e.target.value)}
+                      placeholder={t("privacy.wireguard.namePlaceholder")}
+                      className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex items-end sm:col-span-4">
+                    <button
+                      type="submit"
+                      disabled={busy || importingWg}
+                      data-testid="wg-import-submit"
+                      className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-emerald-500/45 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-100 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                      {importingWg
+                        ? t("privacy.wireguard.importingButton")
+                        : t("privacy.wireguard.importButton")}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex flex-col gap-1">
@@ -1678,11 +1726,11 @@ export const PrivacyTab = memo(function PrivacyTab({
                   <textarea
                     id="wg-config-textarea"
                     data-testid="wg-config-textarea"
-                    rows={4}
+                    rows={3}
                     value={wgConfigText}
                     onChange={(e) => setWgConfigText(e.target.value)}
                     placeholder={t("privacy.wireguard.configPlaceholder")}
-                    className="rounded-md border border-[#2d3548] bg-[#171c26] p-2.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                    className="rounded-md border border-[#2d3548] bg-[#171c26] p-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
                   />
                 </div>
 
@@ -1691,20 +1739,6 @@ export const PrivacyTab = memo(function PrivacyTab({
                     {wgImportError}
                   </p>
                 )}
-
-                <div className="flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={busy || importingWg}
-                    data-testid="wg-import-submit"
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-emerald-500/45 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-semibold text-emerald-100 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                    {importingWg
-                      ? t("privacy.wireguard.importingButton")
-                      : t("privacy.wireguard.importButton")}
-                  </button>
-                </div>
               </form>
             )}
 
@@ -1735,7 +1769,7 @@ export const PrivacyTab = memo(function PrivacyTab({
           {/* 4. Built-in Tor Mode Section */}
           <section
             data-testid="privacy-tor-section"
-            className="flex flex-col gap-3.5 rounded-lg border border-[#222938] bg-[#12161f] p-4"
+            className="flex flex-col gap-3.5 rounded-md border border-[#222938] bg-[#12161f] p-4"
           >
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-2.5">
@@ -1952,7 +1986,7 @@ export const PrivacyTab = memo(function PrivacyTab({
       {showAuditAndLeaks && (
         <section
           data-testid="privacy-leak-section"
-          className="flex flex-col gap-3 rounded-lg border border-[#222938] bg-[#12161f] p-4"
+          className="flex flex-col gap-3 rounded-md border border-[#222938] bg-[#12161f] p-4"
         >
           <div className="flex items-start gap-2.5">
             <div className="rounded-md border border-[#222938] bg-[#171c26] p-2 text-amber-400">
@@ -1969,7 +2003,7 @@ export const PrivacyTab = memo(function PrivacyTab({
           </div>
 
           {runtime.enforcementMode !== "enforced" && runtime.elevationHint && (
-            <div className="flex items-start gap-2 rounded-md border border-amber-500/30 border-l-[3px] border-l-amber-500 bg-[#1a1712] px-3 py-2 text-xs text-amber-200">
+            <div className="flex items-start gap-2 rounded-md border border-amber-500/30 border-l-2 border-l-amber-500 bg-[#1a1712] px-3 py-2 text-xs text-amber-200">
               <Info
                 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400"
                 aria-hidden="true"
@@ -2052,14 +2086,14 @@ export const PrivacyTab = memo(function PrivacyTab({
                 }
                 className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
                   leakProtection.blockPlainDns
-                    ? "border-cyan-400/60 bg-cyan-500/35"
+                    ? "border-sky-400/60 bg-sky-500/35"
                     : "border-[#2d3548] bg-[#171c26]"
                 }`}
               >
                 <span
                   className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
                     leakProtection.blockPlainDns
-                      ? "translate-x-5 bg-cyan-300"
+                      ? "translate-x-5 bg-sky-300"
                       : "translate-x-0.5 bg-slate-400"
                   }`}
                 />
@@ -2115,37 +2149,64 @@ export const PrivacyTab = memo(function PrivacyTab({
 
           {/* Collapsible Atomic Privacy nftables Preview */}
           <div className="overflow-hidden rounded-md border border-[#222938] bg-[#0e1117]">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#171c26] px-3.5 py-2.5">
               <div className="flex items-center gap-2">
-                <Code2 className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
+                <Code2 className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
                 <span className="text-xs font-semibold text-slate-200">
                   {t("privacy.leakProtection.nftablesTitle")}
                 </span>
               </div>
-              <button
-                type="button"
-                data-testid="toggle-privacy-nftables"
-                onClick={() => setShowNftables((prev) => !prev)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-cyan-500/45 hover:bg-[#1c2230] hover:text-cyan-200"
-              >
-                {showNftables ? (
-                  <>
-                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                    {t("privacy.leakProtection.hideNftables")}
-                  </>
-                ) : (
-                  <>
-                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                    {t("privacy.leakProtection.showNftables")}
-                  </>
-                )}
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="copy-privacy-nftables"
+                  onClick={() =>
+                    handleCopyNftables(privacy.privacyNftablesPreview)
+                  }
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-sky-500/45 hover:bg-[#1c2230] hover:text-sky-200"
+                >
+                  {copiedNftables ? (
+                    <>
+                      <Check
+                        className="h-3.5 w-3.5 text-emerald-400"
+                        aria-hidden="true"
+                      />
+                      <span className="text-emerald-300">
+                        {t("common.copied", { defaultValue: "Copied" })}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t("common.copy", { defaultValue: "Copy" })}</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  data-testid="toggle-privacy-nftables"
+                  onClick={() => setShowNftables((prev) => !prev)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-sky-500/45 hover:bg-[#1c2230] hover:text-sky-200"
+                >
+                  {showNftables ? (
+                    <>
+                      <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                      {t("privacy.leakProtection.hideNftables")}
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      {t("privacy.leakProtection.showNftables")}
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             {showNftables && (
               <pre
                 data-testid="privacy-nftables-code"
-                className="max-h-72 overflow-auto border-t border-[#222938] bg-[#0a0d12] p-3 font-mono text-xs leading-relaxed text-cyan-200"
+                className="max-h-72 overflow-auto border-t border-[#222938] bg-[#0a0d12] p-3 font-mono text-xs leading-relaxed text-sky-200"
               >
                 {privacy.privacyNftablesPreview}
               </pre>

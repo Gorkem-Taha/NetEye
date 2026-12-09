@@ -9,10 +9,16 @@
     --bg-elevated: #171c26;
     --bg-hover: #1c2230;
     --border-hairline: #222938;
+    --border-subtle: #2d364a;
     --accent-primary: #38bdf8;
+    --accent-rx: #22c55e;
+    --accent-tx: #38bdf8;
     --status-safe: #22c55e;
     --status-suspicious: #eab308;
     --status-danger: #ef4444;
+    --radius-panel: 0.375rem;
+    --table-cell-py: 0.625rem;
+    --table-cell-px: 0.875rem;
   }
 
   html,
@@ -45,6 +51,32 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* HWiNFO High-Density Compact Mode */
+[data-density="compact"] {
+  --table-cell-py: 0.275rem;
+  --table-cell-px: 0.625rem;
+}
+
+[data-density="compact"] table thead th {
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+}
+
+[data-density="compact"] table tbody td {
+  padding-top: 0.3rem;
+  padding-bottom: 0.3rem;
+  line-height: 1.25;
+}
+
+[data-density="compact"] .density-row {
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
+}
+
+[data-density="compact"] .density-card {
+  padding: 0.625rem 0.75rem;
+}
+
 /* Native flat scrollbar */
 ::-webkit-scrollbar {
   width: 7px;
@@ -52,11 +84,11 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #0b0d11;
+  background: var(--bg-canvas);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #222938;
+  background: var(--border-hairline);
   border-radius: 4px;
 }
 

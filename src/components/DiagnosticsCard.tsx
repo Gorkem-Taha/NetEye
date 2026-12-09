@@ -1,9 +1,11 @@
-import { memo } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Activity,
   AlertOctagon,
+  Check,
   CheckCircle2,
+  Copy,
   Globe,
   Play,
   RefreshCw,
@@ -33,17 +35,38 @@ export const DiagnosticsCard = memo(function DiagnosticsCard({
   onRunDiagnostics,
 }: DiagnosticsCardProps) {
   const { t } = useTranslation();
+  const [copiedIp, setCopiedIp] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyPublicIp = (ip: string) => {
+    void navigator.clipboard?.writeText(ip);
+    setCopiedIp(true);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedIp(false);
+    }, 1500);
+  };
 
   return (
     <section
       aria-label={t("diagnostics.title")}
       data-testid="diagnostics-card"
-      className="flex flex-col justify-between rounded-lg border border-[#222938] bg-[#12161f] p-4"
+      className="flex flex-col justify-between rounded-md border border-[#222938] bg-[#12161f] p-4"
     >
       <div>
         <div className="flex flex-wrap items-start justify-between gap-2.5">
           <div className="flex items-center gap-2.5">
-            <div className="rounded-md border border-[#222938] bg-[#171c26] p-2 text-cyan-400">
+            <div className="rounded-md border border-[#222938] bg-[#171c26] p-2 text-sky-400">
               <Activity className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
@@ -66,7 +89,7 @@ export const DiagnosticsCard = memo(function DiagnosticsCard({
             type="button"
             onClick={onRunDiagnostics}
             disabled={running}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {running ? (
               <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -83,7 +106,7 @@ export const DiagnosticsCard = memo(function DiagnosticsCard({
             type="checkbox"
             checked={includeExternalIp}
             onChange={(event) => onToggleIncludeExternalIp(event.target.checked)}
-            className="mt-0.5 h-3.5 w-3.5 cursor-pointer rounded border-[#2d3548] bg-[#0e1117] accent-cyan-400"
+            className="mt-0.5 h-3.5 w-3.5 cursor-pointer rounded border-[#2d3548] bg-[#0e1117] accent-sky-400"
           />
           <div>
             <span className="font-semibold text-slate-200">
@@ -159,7 +182,7 @@ export const DiagnosticsCard = memo(function DiagnosticsCard({
                             ? `${probe.latencyMs.toFixed(1)} ms`
                             : "—"}
                         </span>
-                        <span className="text-cyan-300">
+                        <span className="text-sky-300">
                           {t("diagnostics.jitter")}:{" "}
                           {probe.jitterMs !== null
                             ? `${probe.jitterMs.toFixed(1)} ms`
@@ -189,13 +212,47 @@ export const DiagnosticsCard = memo(function DiagnosticsCard({
             {/* External IP + Observed DNS footer */}
             <div className="grid gap-2 sm:grid-cols-2">
               <div className="rounded-md border border-[#222938] bg-[#0e1117] p-2.5 text-xs">
-                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  <Globe className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
-                  {t("diagnostics.externalIpTitle")}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    <Globe className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+                    {t("diagnostics.externalIpTitle")}
+                  </div>
+                  {diagnostics.externalIp && (
+                    <button
+                      type="button"
+                      data-testid="copy-public-ip"
+                      onClick={() =>
+                        handleCopyPublicIp(diagnostics.externalIp!.publicIp)
+                      }
+                      aria-label={t("common.copyPublicIp", {
+                        defaultValue: "Copy public IP",
+                      })}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#2d3548] bg-[#171c26] px-1.5 py-0.5 text-[10px] font-medium text-slate-300 transition hover:border-sky-500/45 hover:text-sky-200"
+                    >
+                      {copiedIp ? (
+                        <>
+                          <Check
+                            className="h-3 w-3 text-emerald-400"
+                            aria-hidden="true"
+                          />
+                          <span className="text-emerald-300">
+                            {t("common.copied", { defaultValue: "Copied" })}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" aria-hidden="true" />
+                          <span>
+                            {t("common.copy", { defaultValue: "Copy" })}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
                 {diagnostics.externalIp ? (
                   <div className="mt-1">
-                    <p className="font-mono text-sm font-bold text-cyan-200">
+                    <p className="font-mono text-sm font-bold text-sky-200">
                       {diagnostics.externalIp.publicIp}
                     </p>
                     <p className="text-[11px] text-slate-400">

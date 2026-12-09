@@ -1,12 +1,14 @@
-import { memo, useMemo, useState, type FormEvent } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
+  Check,
   ChevronDown,
   ChevronUp,
   Code2,
+  Copy,
   Cpu,
   Globe,
   Info,
@@ -75,7 +77,7 @@ function getExitButtonAccent(exit: AndroidUpstreamExit, active: boolean): string
     case "tor":
       return "border-violet-500/50 bg-violet-500/15 text-violet-200";
     default:
-      return "border-cyan-500/50 bg-cyan-500/15 text-cyan-200";
+      return "border-sky-500/50 bg-sky-500/15 text-sky-200";
   }
 }
 
@@ -116,6 +118,27 @@ export const AndroidTab = memo(function AndroidTab({
 
   // Collapsible NetEyeVpnService JSON preview
   const [showVpnPlanJson, setShowVpnPlanJson] = useState<boolean>(false);
+  const [copiedVpnJson, setCopiedVpnJson] = useState<boolean>(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyVpnJson = (json: string) => {
+    void navigator.clipboard?.writeText(json);
+    setCopiedVpnJson(true);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedVpnJson(false);
+    }, 1500);
+  };
 
   const filterCounts = useMemo(() => {
     const apps = android?.apps ?? [];
@@ -152,9 +175,9 @@ export const AndroidTab = memo(function AndroidTab({
     return (
       <section
         data-testid="android-tab-loading"
-        className="flex flex-col items-center justify-center gap-2.5 rounded-lg border border-[#222938] bg-[#12161f] px-4 py-12 text-center"
+        className="flex flex-col items-center justify-center gap-2.5 rounded-md border border-[#222938] bg-[#12161f] px-4 py-12 text-center"
       >
-        <Smartphone className="h-6 w-6 text-cyan-400" aria-hidden="true" />
+        <Smartphone className="h-6 w-6 text-sky-400" aria-hidden="true" />
         <p className="text-xs font-medium text-slate-300">
           {t("android.loading")}
         </p>
@@ -287,12 +310,12 @@ export const AndroidTab = memo(function AndroidTab({
       <section
         data-testid="android-vpn-hero"
         aria-labelledby="android-vpn-heading"
-        className="rounded-lg border border-[#222938] bg-[#12161f] p-4"
+        className="rounded-md border border-[#222938] bg-[#12161f] p-4"
       >
         {/* Hero Header */}
         <div className="flex flex-col gap-3 border-b border-[#222938] pb-3.5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-2.5">
-            <div className="mt-0.5 rounded-md border border-[#222938] bg-[#171c26] p-2 text-cyan-400">
+            <div className="mt-0.5 rounded-md border border-[#222938] bg-[#171c26] p-2 text-sky-400">
               <Smartphone className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
@@ -406,7 +429,7 @@ export const AndroidTab = memo(function AndroidTab({
             </p>
             <p
               data-testid="android-tunnel-mtu"
-              className="mt-1 font-mono text-xl font-bold tabular-nums text-cyan-300"
+              className="mt-1 font-mono text-xl font-bold tabular-nums text-sky-300"
             >
               {android.vpnIntentPlan.mtu}
             </p>
@@ -436,7 +459,7 @@ export const AndroidTab = memo(function AndroidTab({
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
                 {t("android.vpn.exitLabel")}
               </span>
-              <span className="inline-flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-200">
+              <span className="inline-flex items-center gap-1 rounded border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold text-sky-200">
                 <Layers className="h-3 w-3" aria-hidden="true" />
                 Single VpnService
               </span>
@@ -471,7 +494,7 @@ export const AndroidTab = memo(function AndroidTab({
 
             <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-400">
               <Info
-                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400"
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400"
                 aria-hidden="true"
               />
               <span>{t("android.vpn.exitConflictNote")}</span>
@@ -494,7 +517,7 @@ export const AndroidTab = memo(function AndroidTab({
                 value={displayedDns}
                 onChange={(e) => setDnsDraft(e.target.value)}
                 placeholder={t("android.vpn.dnsPlaceholder")}
-                className="rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                className="rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
               />
             </div>
 
@@ -512,7 +535,7 @@ export const AndroidTab = memo(function AndroidTab({
                 onChange={(e) =>
                   setModeDraft(e.target.value as AndroidVpnMode)
                 }
-                className="rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                className="rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
               >
                 <option value="rootless_vpn">
                   {t("android.vpn.modes.rootless_vpn")}
@@ -577,7 +600,7 @@ export const AndroidTab = memo(function AndroidTab({
                     checked
                       ? key === "strictLockdown"
                         ? "border-rose-400/60 bg-rose-500/75"
-                        : "border-cyan-400/60 bg-cyan-500/75"
+                        : "border-sky-400/60 bg-sky-500/75"
                       : "border-[#2d3548] bg-[#171c26]"
                   }`}
                 >
@@ -605,7 +628,7 @@ export const AndroidTab = memo(function AndroidTab({
               type="submit"
               disabled={busy || savingVpn}
               data-testid="android-vpn-save-button"
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-cyan-500/45 bg-cyan-500/15 px-3.5 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sky-500/45 bg-sky-500/15 px-3.5 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
               {savingVpn
@@ -622,7 +645,7 @@ export const AndroidTab = memo(function AndroidTab({
       <section
         data-testid="android-apps-section"
         aria-labelledby="android-apps-heading"
-        className="rounded-lg border border-[#222938] bg-[#12161f] p-4"
+        className="rounded-md border border-[#222938] bg-[#12161f] p-4"
       >
         <div className="flex flex-col gap-2 border-b border-[#222938] pb-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
@@ -658,7 +681,7 @@ export const AndroidTab = memo(function AndroidTab({
                   onClick={() => setFilterKind(id)}
                   className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold transition ${
                     active
-                      ? "border-cyan-500/45 bg-cyan-500/15 text-cyan-200"
+                      ? "border-sky-500/45 bg-sky-500/15 text-sky-200"
                       : "border-[#222938] bg-[#0e1117] text-slate-400 hover:border-[#2d3548] hover:text-slate-200"
                   }`}
                 >
@@ -666,7 +689,7 @@ export const AndroidTab = memo(function AndroidTab({
                   <span
                     className={`rounded px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
                       active
-                        ? "bg-cyan-500/25 text-cyan-100"
+                        ? "bg-sky-500/25 text-sky-100"
                         : "bg-[#171c26] text-slate-300"
                     }`}
                   >
@@ -689,7 +712,7 @@ export const AndroidTab = memo(function AndroidTab({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t("android.apps.searchPlaceholder")}
-              className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] py-1.5 pr-3 pl-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+              className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] py-1.5 pr-3 pl-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
             />
           </div>
         </div>
@@ -718,7 +741,7 @@ export const AndroidTab = memo(function AndroidTab({
                 value={newPackageName}
                 onChange={(e) => setNewPackageName(e.target.value)}
                 placeholder={t("android.apps.addForm.packagePlaceholder")}
-                className="rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                className="rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
               />
             </div>
 
@@ -736,7 +759,7 @@ export const AndroidTab = memo(function AndroidTab({
                 value={newAppName}
                 onChange={(e) => setNewAppName(e.target.value)}
                 placeholder={t("android.apps.addForm.namePlaceholder")}
-                className="rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                className="rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
               />
             </div>
 
@@ -754,7 +777,7 @@ export const AndroidTab = memo(function AndroidTab({
                 onChange={(e) =>
                   setNewCategory(e.target.value as AndroidAppCategory)
                 }
-                className="rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                className="rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
               >
                 <option value="user">{t("android.apps.categories.user")}</option>
                 <option value="system">
@@ -768,7 +791,7 @@ export const AndroidTab = memo(function AndroidTab({
                 type="submit"
                 disabled={busy || addingApp}
                 data-testid="android-add-app-submit"
-                className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-cyan-500/45 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-sky-500/45 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 {addingApp
@@ -830,7 +853,7 @@ export const AndroidTab = memo(function AndroidTab({
                         <h3 className="text-xs font-bold text-slate-100 sm:text-sm">
                           {app.appName}
                         </h3>
-                        <span className="rounded border border-[#222938] bg-[#171c26] px-1.5 py-0.5 font-mono text-[11px] text-cyan-300">
+                        <span className="rounded border border-[#222938] bg-[#171c26] px-1.5 py-0.5 font-mono text-[11px] text-sky-300">
                           {app.packageName}
                         </span>
                         <span
@@ -973,7 +996,7 @@ export const AndroidTab = memo(function AndroidTab({
                         }
                         className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
                           app.allowCellular && !app.blocked
-                            ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-200"
+                            ? "border-sky-500/40 bg-sky-500/15 text-sky-200"
                             : "border-[#222938] bg-[#171c26] text-slate-400 hover:text-slate-200"
                         }`}
                       >
@@ -1019,7 +1042,7 @@ export const AndroidTab = memo(function AndroidTab({
                             routeViaExit: e.target.value as AndroidUpstreamExit,
                           })
                         }
-                        className="rounded-md border border-[#2d3548] bg-[#171c26] px-2 py-1 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                        className="rounded-md border border-[#2d3548] bg-[#171c26] px-2 py-1 text-xs text-slate-100 focus:border-sky-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <option value="direct_filtered">
                           {t("android.vpn.exits.direct_filtered")}
@@ -1050,7 +1073,7 @@ export const AndroidTab = memo(function AndroidTab({
         {/* Optional Root Diagnostics Card */}
         <section
           aria-labelledby="android-root-heading"
-          className="flex flex-col gap-3 rounded-lg border border-[#222938] bg-[#12161f] p-4"
+          className="flex flex-col gap-3 rounded-md border border-[#222938] bg-[#12161f] p-4"
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex items-start gap-2.5">
@@ -1083,7 +1106,7 @@ export const AndroidTab = memo(function AndroidTab({
             </span>
           </div>
 
-          <div className="flex items-start gap-2 rounded-md border border-amber-500/30 border-l-[3px] border-l-amber-500 bg-[#1a1712] p-2.5 text-xs text-amber-100/90">
+          <div className="flex items-start gap-2 rounded-md border border-amber-500/30 border-l-2 border-l-amber-500 bg-[#1a1712] p-2.5 text-xs text-amber-100/90">
             <AlertTriangle
               className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400"
               aria-hidden="true"
@@ -1187,7 +1210,7 @@ export const AndroidTab = memo(function AndroidTab({
               <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 {t("android.root.fields.sockets")}
               </dt>
-              <dd className="mt-1 font-mono text-cyan-300">
+              <dd className="mt-1 font-mono text-sky-300">
                 {rootDiagnostics.socketCount !== null
                   ? rootDiagnostics.socketCount
                   : "—"}
@@ -1204,7 +1227,7 @@ export const AndroidTab = memo(function AndroidTab({
                 {rootDiagnostics.notes.map((note) => (
                   <li key={note} className="flex items-start gap-1.5">
                     <span
-                      className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-cyan-400"
+                      className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-sky-400"
                       aria-hidden="true"
                     />
                     <span>{note}</span>
@@ -1218,7 +1241,7 @@ export const AndroidTab = memo(function AndroidTab({
         {/* ADB Connected Devices Card */}
         <section
           aria-labelledby="android-adb-heading"
-          className="flex flex-col gap-3 rounded-lg border border-[#222938] bg-[#12161f] p-4"
+          className="flex flex-col gap-3 rounded-md border border-[#222938] bg-[#12161f] p-4"
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex items-start gap-2.5">
@@ -1305,7 +1328,7 @@ export const AndroidTab = memo(function AndroidTab({
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-slate-300">
-                    <span className="text-cyan-300">{device.serial}</span>
+                    <span className="text-sky-300">{device.serial}</span>
                     {device.device && (
                       <span>
                         {t("android.adb.deviceLabel")}: {device.device}
@@ -1329,11 +1352,11 @@ export const AndroidTab = memo(function AndroidTab({
       {/* ================================================================= */}
       <section
         aria-labelledby="android-vpn-plan-heading"
-        className="rounded-lg border border-[#222938] bg-[#12161f] p-4"
+        className="rounded-md border border-[#222938] bg-[#12161f] p-4"
       >
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-2.5">
-            <div className="mt-0.5 rounded-md border border-[#222938] bg-[#171c26] p-2 text-cyan-400">
+            <div className="mt-0.5 rounded-md border border-[#222938] bg-[#171c26] p-2 text-sky-400">
               <Code2 className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
@@ -1357,7 +1380,7 @@ export const AndroidTab = memo(function AndroidTab({
                     count: android.vpnIntentPlan.allowedPackages.length,
                   })}
                 </span>
-                <span className="rounded border border-cyan-500/35 bg-cyan-500/10 px-2 py-0.5 text-cyan-200">
+                <span className="rounded border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 text-sky-200">
                   {t("android.vpnPlan.disallowedBadge", {
                     count:
                       android.vpnIntentPlan.disallowedFromVpnPackages.length,
@@ -1367,31 +1390,57 @@ export const AndroidTab = memo(function AndroidTab({
             </div>
           </div>
 
-          <button
-            type="button"
-            aria-expanded={showVpnPlanJson}
-            data-testid="android-toggle-vpn-plan-json"
-            onClick={() => setShowVpnPlanJson((prev) => !prev)}
-            className="inline-flex cursor-pointer items-center gap-1.5 self-start rounded-md border border-[#2d3548] bg-[#171c26] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-cyan-500/45 hover:bg-[#1c2230] hover:text-cyan-200 sm:self-auto"
-          >
-            {showVpnPlanJson ? (
-              <>
-                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("android.vpnPlan.hideButton")}
-              </>
-            ) : (
-              <>
-                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("android.vpnPlan.showButton")}
-              </>
-            )}
-          </button>
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            <button
+              type="button"
+              data-testid="android-copy-vpn-plan-json"
+              onClick={() => handleCopyVpnJson(android.vpnPlanJsonPreview)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-sky-500/45 hover:bg-[#1c2230] hover:text-sky-200"
+            >
+              {copiedVpnJson ? (
+                <>
+                  <Check
+                    className="h-3.5 w-3.5 text-emerald-400"
+                    aria-hidden="true"
+                  />
+                  <span className="text-emerald-300">
+                    {t("common.copied", { defaultValue: "Copied" })}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t("common.copy", { defaultValue: "Copy" })}</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              aria-expanded={showVpnPlanJson}
+              data-testid="android-toggle-vpn-plan-json"
+              onClick={() => setShowVpnPlanJson((prev) => !prev)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#2d3548] bg-[#171c26] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-sky-500/45 hover:bg-[#1c2230] hover:text-sky-200"
+            >
+              {showVpnPlanJson ? (
+                <>
+                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t("android.vpnPlan.hideButton")}
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t("android.vpnPlan.showButton")}
+                </>
+              )}
+            </button>
+          </div>
         </div>
 
         {showVpnPlanJson && (
           <pre
             data-testid="android-vpn-plan-json"
-            className="mt-3 max-h-72 overflow-auto rounded-md border border-[#222938] bg-[#0a0d12] p-3 font-mono text-xs leading-relaxed text-cyan-200"
+            className="mt-3 max-h-72 overflow-auto rounded-md border border-[#222938] bg-[#0a0d12] p-3 font-mono text-xs leading-relaxed text-sky-200"
           >
             {android.vpnPlanJsonPreview}
           </pre>

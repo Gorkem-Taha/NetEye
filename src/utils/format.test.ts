@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatBytes,
   formatNumber,
+  formatRate,
   formatTimestamp,
   truncateHash,
 } from "./format";
@@ -73,5 +74,23 @@ describe("formatTimestamp", () => {
     const formatted = formatTimestamp(1_733_220_000_000, "en-US");
     expect(formatted).not.toBe("—");
     expect(formatted.length).toBeGreaterThan(5);
+  });
+});
+
+describe("formatRate", () => {
+  it("handles zero, negative, and non-finite throughput values", () => {
+    expect(formatRate(0)).toBe("0 B/s");
+    expect(formatRate(-120)).toBe("0 B/s");
+    expect(formatRate(Number.NaN)).toBe("0 B/s");
+    expect(formatRate(Number.POSITIVE_INFINITY)).toBe("0 B/s");
+  });
+
+  it("formats B/s, KB/s, MB/s, and Gbps accurately", () => {
+    expect(formatRate(512)).toBe("512 B/s");
+    expect(formatRate(42.5 * 1024)).toBe("42.5 KB/s");
+    expect(formatRate(250 * 1024)).toBe("250 KB/s");
+    expect(formatRate(12.4 * 1024 ** 2)).toBe("12.4 MB/s");
+    expect(formatRate(150_000_000)).toBe("1.2 Gbps");
+    expect(formatRate(1_250_000_000)).toBe("10.0 Gbps");
   });
 });

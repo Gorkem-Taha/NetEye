@@ -1,10 +1,12 @@
 use neteye_core::{
     AndroidStateSnapshot, BrowserCompanionStateSnapshot, DeepNetworkInventory,
-    FirewallStateSnapshot, LiveTrafficSnapshot, NetworkOverview, PrivacyStateSnapshot,
-    ServiceAppAtlas, build_service_app_atlas,
+    FirewallStateSnapshot, LiveTelemetrySnapshot, LiveTrafficSnapshot, NetworkOverview,
+    PrivacyStateSnapshot, ServiceAppAtlas, build_security_audit_json,
+    build_security_audit_markdown, build_service_app_atlas,
 };
 use neteye_platform::{
     AndroidController, BrowserCompanionController, FirewallController, PrivacyController,
+    TelemetryController,
 };
 use serde::{Deserialize, Serialize};
 
@@ -82,6 +84,46 @@ pub fn collect_android_plan() -> AndroidStateSnapshot {
 /// Loads persisted Browser Companion state and returns its snapshot with Chrome/Firefox host manifests.
 pub fn collect_browser_plan() -> BrowserCompanionStateSnapshot {
     BrowserCompanionController::with_default_storage().snapshot()
+}
+
+/// Collects a one-shot live bandwidth telemetry snapshot using the default platform inspector.
+pub fn collect_live_telemetry() -> LiveTelemetrySnapshot {
+    let inspector = neteye_platform::default_inspector();
+    let mut controller = TelemetryController::new();
+    controller.sample(inspector.as_ref())
+}
+
+/// Collects live host network, traffic, firewall, privacy, and telemetry state into a
+/// secret-free Markdown security audit report.
+pub fn collect_security_report_markdown() -> String {
+    let inspector = neteye_platform::default_inspector();
+    let overview = inspector.collect_overview();
+    let inventory = inspector.collect_deep_inventory();
+    let traffic = inspector.collect_live_traffic();
+    let mut telemetry_controller = TelemetryController::new();
+    let telemetry = telemetry_controller.sample_with_snapshots(&overview, &traffic);
+    let firewall = FirewallController::with_default_storage().snapshot();
+    let privacy = PrivacyController::with_default_storage().snapshot();
+
+    build_security_audit_markdown(
+        &overview, &inventory, &traffic, &firewall, &privacy, &telemetry,
+    )
+}
+
+/// Collects live host state into a structured, secret-free JSON security audit report.
+pub fn collect_security_report_json() -> Result<String, String> {
+    let inspector = neteye_platform::default_inspector();
+    let overview = inspector.collect_overview();
+    let inventory = inspector.collect_deep_inventory();
+    let traffic = inspector.collect_live_traffic();
+    let mut telemetry_controller = TelemetryController::new();
+    let telemetry = telemetry_controller.sample_with_snapshots(&overview, &traffic);
+    let firewall = FirewallController::with_default_storage().snapshot();
+    let privacy = PrivacyController::with_default_storage().snapshot();
+
+    build_security_audit_json(
+        &overview, &inventory, &traffic, &firewall, &privacy, &telemetry,
+    )
 }
 
 /// Runs the Chrome/Firefox Native Messaging 4-byte LE stdio loop against persisted NetEye state.
@@ -241,5 +283,37 @@ mod tests {
         assert_eq!(parsed.total_services, atlas.total_services);
         assert_eq!(parsed.total_apps, atlas.total_apps);
         assert_eq!(parsed.total_connections, atlas.total_connections);
+    }
+
+    #[test]
+    fn collect_live_telemetry_and_security_reports_work_cleanly() {
+        let telemetry = collect_live_telemetry();
+        assert!(telemetry.sampled_at_unix_ms > 0);
+        assert_eq!(telemetry.history.len(), 1);
+        assert!(!telemetry.interfaces.is_empty());
+
+        let json = serde_json::to_string(&telemetry).expect("serialize LiveTelemetrySnapshot");
+        let parsed: LiveTelemetrySnapshot =
+            serde_json::from_str(&json).expect("deserialize LiveTelemetrySnapshot");
+        assert_eq!(parsed.sampled_at_unix_ms, telemetry.sampled_at_unix_ms);
+        assert_eq!(parsed.interfaces.len(), telemetry.interfaces.len());
+
+        let report_md = collect_security_report_markdown();
+        assert!(report_md.contains("# NetEye Security Audit Report"));
+        assert!(report_md.contains("Live Throughput Telemetry"));
+        assert!(report_md.contains("Active Risk Summary"));
+        assert!(report_md.contains("Firewall Rules & Kill-Switch State"));
+        assert!(report_md.contains("Privacy Score & Leak Audit Summary"));
+        assert!(!report_md.contains("PrivateKey"));
+
+        let report_json =
+            collect_security_report_json().expect("collect_security_report_json should succeed");
+        let parsed_report: neteye_core::SecurityAuditReport =
+            serde_json::from_str(&report_json).expect("deserialize SecurityAuditReport");
+        assert_eq!(
+            parsed_report.schema_version,
+            neteye_core::SECURITY_AUDIT_SCHEMA_VERSION
+        );
+        assert!(!parsed_report.host.hostname.is_empty());
     }
 }

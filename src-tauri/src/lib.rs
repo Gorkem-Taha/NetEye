@@ -4,12 +4,14 @@ use neteye_core::{
     AndroidActionResult, AndroidAppCategory, AndroidStateSnapshot, AndroidUpstreamExit,
     AndroidVpnMode, BlocklistCategory, BrowserActionResult, BrowserCompanionStateSnapshot,
     BrowserTelemetryCounters, DeepNetworkInventory, DnsCheckResult, DnsProtocol, DnsProviderPreset,
-    FirewallStateSnapshot, LiveTrafficSnapshot, NetworkDiagnostics, NetworkOverview,
-    PrivacyActionResult, PrivacyStateSnapshot, PromptDecision, QuickActionResult, RuleAction,
-    RuleTargetType, ServiceAppAtlas, SplitTunnelMode, TorRoutingMode, build_service_app_atlas,
+    FirewallStateSnapshot, LiveTelemetrySnapshot, LiveTrafficSnapshot, NetworkDiagnostics,
+    NetworkOverview, PrivacyActionResult, PrivacyStateSnapshot, PromptDecision, QuickActionResult,
+    RuleAction, RuleTargetType, ServiceAppAtlas, SplitTunnelMode, TorRoutingMode,
+    build_security_audit_json, build_security_audit_markdown, build_service_app_atlas,
 };
 use neteye_platform::{
     AndroidController, BrowserCompanionController, FirewallController, PrivacyController,
+    TelemetryController,
 };
 use tauri::State;
 
@@ -17,6 +19,7 @@ type FirewallState = Mutex<FirewallController>;
 type PrivacyState = Mutex<PrivacyController>;
 type AndroidState = Mutex<AndroidController>;
 type BrowserState = Mutex<BrowserCompanionController>;
+type TelemetryState = Mutex<TelemetryController>;
 
 fn lock_firewall<'a>(
     state: &'a FirewallState,
@@ -48,6 +51,14 @@ fn lock_browser<'a>(
     state
         .lock()
         .map_err(|_| "Browser companion controller state lock was poisoned.".to_string())
+}
+
+fn lock_telemetry<'a>(
+    state: &'a TelemetryState,
+) -> Result<std::sync::MutexGuard<'a, TelemetryController>, String> {
+    state
+        .lock()
+        .map_err(|_| "Telemetry controller state lock was poisoned.".to_string())
 }
 
 /// Collects a snapshot of host network interfaces, routing, DNS, and risk posture.
@@ -850,6 +861,100 @@ fn sync_browser_companion_telemetry_impl(
     Ok(controller.sync_telemetry(telemetry))
 }
 
+// ============================================================================
+// Live Bandwidth Telemetry (HWiNFO Min/Avg/Peak), Diff Timeline & Audit Export
+// ============================================================================
+
+/// Samples live host bandwidth telemetry, HWiNFO Min/Avg/Peak counters, and connection diffs.
+#[tauri::command]
+fn sample_live_telemetry(
+    state: State<'_, TelemetryState>,
+) -> Result<LiveTelemetrySnapshot, String> {
+    sample_live_telemetry_impl(state.inner())
+}
+
+fn sample_live_telemetry_impl(state: &TelemetryState) -> Result<LiveTelemetrySnapshot, String> {
+    // Collect OS network snapshots before acquiring the telemetry mutex lock.
+    let inspector = neteye_platform::default_inspector();
+    let overview = inspector.collect_overview();
+    let traffic = inspector.collect_live_traffic();
+
+    let mut controller = lock_telemetry(state)?;
+    Ok(controller.sample_with_snapshots(&overview, &traffic))
+}
+
+/// Resets HWiNFO Min/Avg/Peak counters, session totals, and history while keeping baselines.
+#[tauri::command]
+fn reset_telemetry_stats(
+    state: State<'_, TelemetryState>,
+) -> Result<LiveTelemetrySnapshot, String> {
+    reset_telemetry_stats_impl(state.inner())
+}
+
+fn reset_telemetry_stats_impl(state: &TelemetryState) -> Result<LiveTelemetrySnapshot, String> {
+    let mut controller = lock_telemetry(state)?;
+    Ok(controller.reset_stats())
+}
+
+/// Exports a comprehensive, secret-free security audit report in `"markdown"`/`"md"` or `"json"` format.
+#[tauri::command]
+fn export_security_report(
+    telemetry: State<'_, TelemetryState>,
+    firewall: State<'_, FirewallState>,
+    privacy: State<'_, PrivacyState>,
+    format: String,
+) -> Result<String, String> {
+    export_security_report_impl(
+        telemetry.inner(),
+        firewall.inner(),
+        privacy.inner(),
+        &format,
+    )
+}
+
+fn export_security_report_impl(
+    telemetry_state: &TelemetryState,
+    firewall_state: &FirewallState,
+    privacy_state: &PrivacyState,
+    format: &str,
+) -> Result<String, String> {
+    let normalized = format.trim().to_ascii_lowercase();
+    if !matches!(normalized.as_str(), "markdown" | "md" | "json") {
+        return Err(format!(
+            "Unsupported security report format '{format}'. Expected 'markdown', 'md', or 'json'."
+        ));
+    }
+
+    // Collect OS network snapshots before acquiring any controller mutex lock.
+    let inspector = neteye_platform::default_inspector();
+    let overview = inspector.collect_overview();
+    let inventory = inspector.collect_deep_inventory();
+    let traffic = inspector.collect_live_traffic();
+
+    let telemetry = {
+        let mut controller = lock_telemetry(telemetry_state)?;
+        controller.sample_with_snapshots(&overview, &traffic)
+    };
+    let firewall = {
+        let controller = lock_firewall(firewall_state)?;
+        controller.snapshot()
+    };
+    let privacy = {
+        let controller = lock_privacy(privacy_state)?;
+        controller.snapshot()
+    };
+
+    match normalized.as_str() {
+        "markdown" | "md" => Ok(build_security_audit_markdown(
+            &overview, &inventory, &traffic, &firewall, &privacy, &telemetry,
+        )),
+        "json" => build_security_audit_json(
+            &overview, &inventory, &traffic, &firewall, &privacy, &telemetry,
+        ),
+        _ => unreachable!(),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -858,6 +963,7 @@ pub fn run() {
         .manage(Mutex::new(PrivacyController::with_default_storage()))
         .manage(Mutex::new(AndroidController::with_default_storage()))
         .manage(Mutex::new(BrowserCompanionController::with_default_storage()))
+        .manage(Mutex::new(TelemetryController::new()))
         .invoke_handler(tauri::generate_handler![
             get_network_overview,
             get_deep_network_inventory,
@@ -897,7 +1003,10 @@ pub fn run() {
             update_browser_shield_settings,
             add_browser_exempt_domain,
             remove_browser_exempt_domain,
-            sync_browser_companion_telemetry
+            sync_browser_companion_telemetry,
+            sample_live_telemetry,
+            reset_telemetry_stats,
+            export_security_report
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -1296,5 +1405,52 @@ AllowedIPs = 0.0.0.0/0\n";
             .expect("remove exempt domain");
         assert!(removed.success);
         assert!(removed.state.settings.exempt_domains.is_empty());
+    }
+
+    #[test]
+    fn telemetry_and_security_report_commands_sample_reset_and_export() {
+        let telemetry = Mutex::new(TelemetryController::new());
+        let firewall = Mutex::new(FirewallController::new_in_memory());
+        let privacy = Mutex::new(PrivacyController::new_in_memory());
+
+        let first = sample_live_telemetry_impl(&telemetry).expect("first telemetry sample");
+        assert!(first.sampled_at_unix_ms > 0);
+        assert_eq!(first.history.len(), 1);
+        assert!(!first.interfaces.is_empty());
+
+        let reset = reset_telemetry_stats_impl(&telemetry).expect("reset telemetry stats");
+        assert_eq!(reset.session_rx_bytes, 0);
+        assert_eq!(reset.session_tx_bytes, 0);
+        assert_eq!(reset.peak_rx_bps, 0);
+        assert!(reset.history.is_empty());
+
+        let md = export_security_report_impl(&telemetry, &firewall, &privacy, "markdown")
+            .expect("export markdown report");
+        assert!(md.contains("# NetEye Security Audit Report"));
+        assert!(md.contains("Live Throughput Telemetry"));
+        assert!(md.contains("Active Risk Summary"));
+        assert!(md.contains("Firewall Rules & Kill-Switch State"));
+        assert!(md.contains("Privacy Score & Leak Audit Summary"));
+        assert!(!md.contains("PrivateKey"));
+
+        let md_alias = export_security_report_impl(&telemetry, &firewall, &privacy, "MD")
+            .expect("export md alias report");
+        assert!(md_alias.contains("# NetEye Security Audit Report"));
+
+        let json = export_security_report_impl(&telemetry, &firewall, &privacy, "json")
+            .expect("export json report");
+        let parsed: neteye_core::SecurityAuditReport =
+            serde_json::from_str(&json).expect("deserialize SecurityAuditReport");
+        assert_eq!(
+            parsed.schema_version,
+            neteye_core::SECURITY_AUDIT_SCHEMA_VERSION
+        );
+        assert!(!parsed.host.hostname.is_empty());
+        assert_eq!(parsed.privacy.leak_audit.checks.len(), 6);
+
+        assert!(
+            export_security_report_impl(&telemetry, &firewall, &privacy, "xml").is_err(),
+            "unsupported export format must be rejected"
+        );
     }
 }

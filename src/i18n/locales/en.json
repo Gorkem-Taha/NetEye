@@ -14,7 +14,9 @@
       "defense": "Defense",
       "system": "System"
     },
-    "guideButton": "Guide"
+    "guideButton": "Guide",
+    "collapse": "Collapse sidebar",
+    "expand": "Expand sidebar"
   },
   "header": {
     "subtitles": {
@@ -264,8 +266,11 @@
     "threatCategoryLabel": "Category",
     "empty": "No active connections match your current filters.",
     "noConnections": "No active connections captured in this snapshot.",
-    "inspectorHint": "Click any connection row for a plain-language explanation.",
+    "inspectorHint": "Click any connection row for a plain-language explanation · Right-click for quick actions.",
     "showMore": "Show more (+{{count}})",
+    "exportCsv": "Export CSV",
+    "newBadge": "NEW",
+    "sortByState": "Sort by TCP state",
     "inspector": {
       "whatIsHappening": "What is happening here?"
     }
@@ -369,7 +374,16 @@
       "blockPort": "Block Port",
       "portBlocked": "Port Blocked"
     },
-    "empty": "No listening TCP or UDP sockets detected."
+    "searchPlaceholder": "Search port, service, process, or bind address…",
+    "exportCsv": "Export CSV",
+    "filters": {
+      "all": "All",
+      "exposed": "Exposed 0.0.0.0",
+      "local": "Local Only",
+      "flagged": "Flagged"
+    },
+    "empty": "No listening TCP or UDP sockets detected.",
+    "emptyFiltered": "No listening ports match your current filters."
   },
   "inventory": {
     "title": "Deep Network Inventory",
@@ -1032,5 +1046,87 @@
       "chromeManifestTitle": "Chrome / Chromium Native Host Manifest JSON",
       "firefoxManifestTitle": "Firefox Native Host Manifest JSON"
     }
+  },
+  "telemetry": {
+    "bandwidthTitle": "Live Bandwidth Telemetry",
+    "bandwidthSubtitle": "Real-time aggregate Download (RX) & Upload (TX) throughput across active adapters",
+    "bandwidthChartAria": "Live download and upload throughput chart",
+    "downloadRx": "Download (RX)",
+    "uploadTx": "Upload (TX)",
+    "peakRx": "Peak RX",
+    "peakTx": "Peak TX",
+    "sessionRx": "Session RX",
+    "sessionTx": "Session TX",
+    "resetStats": "Reset Stats",
+    "resetMinMaxAvg": "Reset Min/Max/Avg",
+    "resetStatsTooltip": "Reset HWiNFO Min / Avg / Peak counters and session totals",
+    "statsResetToast": "Telemetry Min/Avg/Peak counters reset",
+    "samplingWaiting": "Collecting initial throughput samples…",
+    "sensorsTitle": "Interface Telemetry Sensors",
+    "sensorsSubtitle": "HWiNFO-style per-adapter Current, Min, Avg, and Peak throughput counters",
+    "sensorColumns": {
+      "interface": "Interface",
+      "status": "Link",
+      "curRx": "Cur RX",
+      "minRx": "Min RX",
+      "avgRx": "Avg RX",
+      "peakRx": "Peak RX",
+      "curTx": "Cur TX",
+      "minTx": "Min TX",
+      "avgTx": "Avg TX",
+      "peakTx": "Peak TX"
+    },
+    "timelineTitle": "Live Activity Timeline",
+    "timelineSubtitle": "Newly opened connections, closed sockets, and first-seen processes",
+    "timelineEmpty": "No recent socket changes recorded yet.",
+    "changeKinds": {
+      "opened": "Opened",
+      "closed": "Closed",
+      "new_process": "New Process"
+    }
+  },
+  "report": {
+    "exportMd": "Export MD",
+    "exportJson": "Export JSON",
+    "exportedToast": "Exported NetEye security report ({{format}})"
+  },
+  "commandPalette": {
+    "title": "Command Palette",
+    "placeholder": "Jump to tab, search live apps/services, or run action…",
+    "empty": "No matching views, apps, or commands.",
+    "triggerLabel": "Quick Jump",
+    "triggerTooltip": "Open Command Palette (Ctrl+K)",
+    "hintNavigate": "↑↓ Navigate · Enter to run",
+    "groups": {
+      "navigation": "Views",
+      "actions": "Quick Actions",
+      "apps": "Active Apps",
+      "services": "Active Services"
+    },
+    "actions": {
+      "switchComfortable": "Switch to Comfortable Density",
+      "switchCompact": "Switch to Compact Density (HWiNFO Mode)",
+      "exportMdHint": "Download full security & telemetry audit as Markdown",
+      "exportJsonHint": "Download structured telemetry snapshot as JSON"
+    }
+  },
+  "contextMenu": {
+    "copyRemoteIp": "Copy Remote IP",
+    "copyAddressPort": "Copy Address:Port",
+    "copySha256": "Copy SHA-256",
+    "copyPath": "Copy Executable Path",
+    "inspectInTraffic": "Inspect in Live Traffic"
+  },
+  "copy": {
+    "copy": "Copy",
+    "copied": "Copied"
+  },
+  "density": {
+    "comfortable": "Comfortable",
+    "compact": "Compact",
+    "tooltip": "Toggle Compact / Comfortable table density (HWiNFO mode)"
+  },
+  "lazyError": {
+    "title": "Failed to load section telemetry"
   }
 }

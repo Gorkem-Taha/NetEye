@@ -1,6 +1,6 @@
-import { memo } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Radio, Shield, Wifi } from "lucide-react";
+import { Check, Copy, Radio, Shield, Wifi } from "lucide-react";
 import type { WifiDetails } from "../types/network";
 import { RISK_STYLES } from "../utils/risk";
 import { RiskIcon } from "./RiskIcons";
@@ -35,6 +35,27 @@ export const WifiCard = memo(function WifiCard({
   compact = false,
 }: WifiCardProps) {
   const { t } = useTranslation();
+  const [copiedBssid, setCopiedBssid] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyBssid = (bssid: string) => {
+    void navigator.clipboard?.writeText(bssid);
+    setCopiedBssid(true);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedBssid(false);
+    }, 1500);
+  };
 
   if (!wifi) {
     if (!showEmpty) {
@@ -43,7 +64,7 @@ export const WifiCard = memo(function WifiCard({
     return (
       <section
         aria-label={t("wifi.title")}
-        className="rounded-lg border border-[#222938] bg-[#12161f] p-4"
+        className="rounded-md border border-[#222938] bg-[#12161f] p-4"
       >
         <div className="flex items-center gap-2.5">
           <div className="rounded-md border border-[#222938] bg-[#171c26] p-2 text-sky-400">
@@ -81,7 +102,7 @@ export const WifiCard = memo(function WifiCard({
     <section
       aria-label={t("wifi.title")}
       data-testid="wifi-card"
-      className="flex flex-col justify-between rounded-lg border border-[#222938] bg-[#12161f] p-4"
+      className="flex flex-col justify-between rounded-md border border-[#222938] bg-[#12161f] p-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-2.5">
         <div className="flex items-center gap-2.5">
@@ -126,9 +147,36 @@ export const WifiCard = memo(function WifiCard({
         </div>
 
         <div className="rounded-md border border-[#222938] bg-[#0e1117] p-2.5">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            {t("wifi.bssid")}
-          </span>
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              {t("wifi.bssid")}
+            </span>
+            {wifi.bssid && (
+              <button
+                type="button"
+                data-testid="copy-wifi-bssid"
+                onClick={() => handleCopyBssid(wifi.bssid!)}
+                aria-label={t("common.copyBssid", {
+                  defaultValue: "Copy BSSID",
+                })}
+                className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#2d3548] bg-[#171c26] px-1.5 py-0.5 text-[10px] font-medium text-slate-300 transition hover:border-sky-500/45 hover:text-sky-200"
+              >
+                {copiedBssid ? (
+                  <>
+                    <Check
+                      className="h-2.5 w-2.5 text-emerald-400"
+                      aria-hidden="true"
+                    />
+                    <span className="text-emerald-300">
+                      {t("common.copied", { defaultValue: "Copied" })}
+                    </span>
+                  </>
+                ) : (
+                  <Copy className="h-2.5 w-2.5" aria-hidden="true" />
+                )}
+              </button>
+            )}
+          </div>
           <p className="mt-1 truncate font-mono text-xs text-slate-200">
             {wifi.bssid ?? "—"}
           </p>
@@ -136,10 +184,10 @@ export const WifiCard = memo(function WifiCard({
 
         <div className="rounded-md border border-[#222938] bg-[#0e1117] p-2.5">
           <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            <Radio className="h-3 w-3 text-cyan-400" aria-hidden="true" />
+            <Radio className="h-3 w-3 text-sky-400" aria-hidden="true" />
             {t("wifi.channelFreq")}
           </span>
-          <p className="mt-1 font-mono text-xs text-cyan-300">
+          <p className="mt-1 font-mono text-xs text-sky-300">
             {channelFreqText}
           </p>
         </div>
@@ -163,7 +211,7 @@ export const WifiCard = memo(function WifiCard({
           <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums text-slate-200">
             {wifi.signalDbm !== null && <span>{wifi.signalDbm} dBm</span>}
             {wifi.linkQualityPercent !== null && (
-              <span className="text-cyan-300">
+              <span className="text-sky-300">
                 {t("wifi.linkQuality")}: {wifi.linkQualityPercent}%
               </span>
             )}

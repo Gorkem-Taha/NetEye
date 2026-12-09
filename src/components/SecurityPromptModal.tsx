@@ -1,4 +1,4 @@
-import { memo, useEffect } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertOctagon,
@@ -8,6 +8,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Cpu,
   FileWarning,
   Fingerprint,
@@ -75,6 +76,27 @@ export const SecurityPromptModal = memo(function SecurityPromptModal({
   onClose,
 }: SecurityPromptModalProps) {
   const { t } = useTranslation();
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyHash = (key: string, value: string) => {
+    void navigator.clipboard?.writeText(value);
+    setCopiedKey(key);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedKey(null);
+    }, 1500);
+  };
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -112,7 +134,7 @@ export const SecurityPromptModal = memo(function SecurityPromptModal({
       ? "border-rose-500/40 bg-rose-500/15 text-rose-200"
       : prompt.riskLevel === "suspicious"
         ? "border-amber-500/40 bg-amber-500/15 text-amber-200"
-        : "border-cyan-500/40 bg-cyan-500/15 text-cyan-200";
+        : "border-sky-500/40 bg-sky-500/15 text-sky-200";
 
   return (
     <div
@@ -130,7 +152,7 @@ export const SecurityPromptModal = memo(function SecurityPromptModal({
         aria-labelledby="security-prompt-modal-title"
         data-testid="security-prompt-modal"
         data-risk={prompt.riskLevel}
-        className="relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-lg border border-[#2d3548] bg-[#12161f] text-slate-100"
+        className="relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-md border border-[#2d3548] bg-[#12161f] text-slate-100"
       >
         {/* Crisp 3px Native Alert Top Bar */}
         <div
@@ -229,7 +251,7 @@ export const SecurityPromptModal = memo(function SecurityPromptModal({
         <div className="flex flex-col gap-3.5 overflow-y-auto p-4">
           {/* Upload Spike Highlight */}
           {prompt.estimatedUploadKbps !== null && (
-            <div className="flex items-center justify-between gap-3 rounded-md border border-rose-500/40 border-l-[3px] border-l-rose-500 bg-[#1b1218] px-3.5 py-2.5">
+            <div className="flex items-center justify-between gap-3 rounded-md border border-rose-500/40 border-l-2 border-l-rose-500 bg-[#1b1218] px-3.5 py-2.5">
               <div className="flex items-center gap-2">
                 <Upload
                   className="h-4 w-4 shrink-0 text-rose-400"
@@ -255,7 +277,7 @@ export const SecurityPromptModal = memo(function SecurityPromptModal({
             {/* Process Identity */}
             <div className="rounded-md border border-[#222938] bg-[#0e1117] p-3">
               <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                <Cpu className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
+                <Cpu className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
                 {t("prompt.processSection")}
               </div>
               <div className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -277,14 +299,44 @@ export const SecurityPromptModal = memo(function SecurityPromptModal({
                 </p>
               )}
               {prompt.processSha256 && !hasHashMismatch && (
-                <div className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-400">
-                  <Fingerprint
-                    className="h-3.5 w-3.5 shrink-0 text-cyan-400"
-                    aria-hidden="true"
-                  />
-                  <span className="font-mono" title={prompt.processSha256}>
-                    SHA-256: {truncateHash(prompt.processSha256, 20)}
-                  </span>
+                <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <Fingerprint
+                      className="h-3.5 w-3.5 shrink-0 text-sky-400"
+                      aria-hidden="true"
+                    />
+                    <span className="truncate font-mono" title={prompt.processSha256}>
+                      SHA-256: {truncateHash(prompt.processSha256, 20)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="copy-prompt-sha256"
+                    onClick={() =>
+                      handleCopyHash("process-sha256", prompt.processSha256!)
+                    }
+                    aria-label={t("common.copySha256", {
+                      defaultValue: "Copy SHA-256",
+                    })}
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-[#2d3548] bg-[#171c26] px-1.5 py-0.5 text-[10px] font-medium text-slate-300 transition hover:border-sky-500/45 hover:text-sky-200"
+                  >
+                    {copiedKey === "process-sha256" ? (
+                      <>
+                        <Check
+                          className="h-2.5 w-2.5 text-emerald-400"
+                          aria-hidden="true"
+                        />
+                        <span className="text-emerald-300">
+                          {t("common.copied", { defaultValue: "Copied" })}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-2.5 w-2.5" aria-hidden="true" />
+                        <span>{t("common.copy", { defaultValue: "Copy" })}</span>
+                      </>
+                    )}
+                  </button>
                 </div>
               )}
             </div>
@@ -302,12 +354,12 @@ export const SecurityPromptModal = memo(function SecurityPromptModal({
                 {prompt.remoteAddress}:{prompt.remotePort}
               </p>
               {prompt.remoteHost && (
-                <p className="mt-0.5 break-all font-mono text-xs text-cyan-300">
+                <p className="mt-0.5 break-all font-mono text-xs text-sky-300">
                   {prompt.remoteHost}
                 </p>
               )}
               <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span className="inline-flex items-center gap-1 rounded border border-[#222938] bg-[#171c26] px-1.5 py-0.5 font-mono font-semibold uppercase text-cyan-300">
+                <span className="inline-flex items-center gap-1 rounded border border-[#222938] bg-[#171c26] px-1.5 py-0.5 font-mono font-semibold uppercase text-sky-300">
                   {prompt.protocol}
                 </span>
                 <span
@@ -343,17 +395,73 @@ export const SecurityPromptModal = memo(function SecurityPromptModal({
               </div>
               <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <div className="rounded-md border border-emerald-500/30 bg-[#0e1117] p-2">
-                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
-                    {t("prompt.expectedHash")}
-                  </span>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
+                      {t("prompt.expectedHash")}
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="copy-expected-sha256"
+                      onClick={() =>
+                        handleCopyHash("expected-sha256", prompt.expectedSha256!)
+                      }
+                      aria-label={t("common.copySha256", {
+                        defaultValue: "Copy SHA-256",
+                      })}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#2d3548] bg-[#171c26] px-1.5 py-0.5 text-[10px] font-medium text-slate-300 transition hover:border-sky-500/45 hover:text-sky-200"
+                    >
+                      {copiedKey === "expected-sha256" ? (
+                        <>
+                          <Check
+                            className="h-2.5 w-2.5 text-emerald-400"
+                            aria-hidden="true"
+                          />
+                          <span className="text-emerald-300">
+                            {t("common.copied", { defaultValue: "Copied" })}
+                          </span>
+                        </>
+                      ) : (
+                        <Copy className="h-2.5 w-2.5" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
                   <code className="mt-1 block break-all font-mono text-[11px] text-emerald-200">
                     {prompt.expectedSha256}
                   </code>
                 </div>
                 <div className="rounded-md border border-rose-500/40 bg-[#0e1117] p-2">
-                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-rose-300">
-                    {t("prompt.currentHash")}
-                  </span>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-rose-300">
+                      {t("prompt.currentHash")}
+                    </span>
+                    {prompt.processSha256 && (
+                      <button
+                        type="button"
+                        data-testid="copy-current-sha256"
+                        onClick={() =>
+                          handleCopyHash("current-sha256", prompt.processSha256!)
+                        }
+                        aria-label={t("common.copySha256", {
+                          defaultValue: "Copy SHA-256",
+                        })}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#2d3548] bg-[#171c26] px-1.5 py-0.5 text-[10px] font-medium text-slate-300 transition hover:border-sky-500/45 hover:text-sky-200"
+                      >
+                        {copiedKey === "current-sha256" ? (
+                          <>
+                            <Check
+                              className="h-2.5 w-2.5 text-emerald-400"
+                              aria-hidden="true"
+                            />
+                            <span className="text-emerald-300">
+                              {t("common.copied", { defaultValue: "Copied" })}
+                            </span>
+                          </>
+                        ) : (
+                          <Copy className="h-2.5 w-2.5" aria-hidden="true" />
+                        )}
+                      </button>
+                    )}
+                  </div>
                   <code className="mt-1 block break-all font-mono text-[11px] text-rose-200">
                     {prompt.processSha256 ?? t("status.notAvailable")}
                   </code>
@@ -399,9 +507,9 @@ export const SecurityPromptModal = memo(function SecurityPromptModal({
               disabled={busy}
               data-testid="prompt-decision-allow-once"
               onClick={() => onResolve(prompt.id, "allow_once")}
-              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-[#2d3548] bg-[#12161f] px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-cyan-500/50 hover:bg-[#1c2230] hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-[#2d3548] bg-[#12161f] px-3 py-2 text-xs font-semibold text-slate-100 transition hover:border-sky-500/50 hover:bg-[#1c2230] hover:text-sky-200 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Check className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
+              <Check className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
               {t("prompt.decisions.allow_once")}
             </button>
 

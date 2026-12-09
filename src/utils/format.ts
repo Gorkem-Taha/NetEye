@@ -25,6 +25,36 @@ export function formatBytes(bytes: number): string {
 }
 
 /**
+ * Formats a throughput rate (bytes/sec) into B/s, KB/s, MB/s, or Gbps.
+ */
+export function formatRate(bytesPerSec: number): string {
+  if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) {
+    return "0 B/s";
+  }
+
+  if (bytesPerSec < 1024) {
+    return `${Math.round(bytesPerSec)} B/s`;
+  }
+
+  // 125,000,000 B/s === 1.0 Gbps
+  if (bytesPerSec >= 125_000_000) {
+    const gbps = (bytesPerSec * 8) / 1_000_000_000;
+    const formatted = gbps >= 100 ? gbps.toFixed(0) : gbps.toFixed(1);
+    return `${formatted} Gbps`;
+  }
+
+  if (bytesPerSec >= 1024 ** 2) {
+    const mbps = bytesPerSec / 1024 ** 2;
+    const formatted = mbps >= 100 ? mbps.toFixed(0) : mbps.toFixed(1);
+    return `${formatted} MB/s`;
+  }
+
+  const kbps = bytesPerSec / 1024;
+  const formatted = kbps >= 100 ? kbps.toFixed(0) : kbps.toFixed(1);
+  return `${formatted} KB/s`;
+}
+
+/**
  * Formats a numeric count with locale grouping separators.
  */
 export function formatNumber(value: number, locale = "en-US"): string {

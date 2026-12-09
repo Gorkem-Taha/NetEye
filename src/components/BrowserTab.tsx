@@ -1,11 +1,13 @@
-import { memo, useState, type FormEvent } from "react";
+import { memo, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Activity,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Code2,
+  Copy,
   Cpu,
   EyeOff,
   Fingerprint,
@@ -107,14 +109,37 @@ export const BrowserTab = memo(function BrowserTab({
   const [showChromeManifest, setShowChromeManifest] = useState<boolean>(false);
   const [showFirefoxManifest, setShowFirefoxManifest] =
     useState<boolean>(false);
+  const [copiedManifest, setCopiedManifest] = useState<
+    "chrome" | "firefox" | null
+  >(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyManifest = (target: "chrome" | "firefox", json: string) => {
+    void navigator.clipboard?.writeText(json);
+    setCopiedManifest(target);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedManifest(null);
+    }, 1500);
+  };
 
   if (!browser) {
     return (
       <section
         data-testid="browser-tab-loading"
-        className="flex flex-col items-center justify-center gap-2.5 rounded-lg border border-[#222938] bg-[#12161f] px-4 py-12 text-center"
+        className="flex flex-col items-center justify-center gap-2.5 rounded-md border border-[#222938] bg-[#12161f] px-4 py-12 text-center"
       >
-        <Puzzle className="h-6 w-6 text-cyan-400" aria-hidden="true" />
+        <Puzzle className="h-6 w-6 text-sky-400" aria-hidden="true" />
         <p className="text-xs font-medium text-slate-300">
           {t("browser.loading")}
         </p>
@@ -215,11 +240,11 @@ export const BrowserTab = memo(function BrowserTab({
       <section
         data-testid="browser-hero-card"
         aria-labelledby="browser-hero-heading"
-        className="rounded-lg border border-[#222938] bg-[#12161f] p-4"
+        className="rounded-md border border-[#222938] bg-[#12161f] p-4"
       >
         <div className="flex flex-col gap-3 border-b border-[#222938] pb-3.5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-2.5">
-            <div className="mt-0.5 rounded-md border border-[#222938] bg-[#171c26] p-2 text-cyan-400">
+            <div className="mt-0.5 rounded-md border border-[#222938] bg-[#171c26] p-2 text-sky-400">
               <Puzzle className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
@@ -259,8 +284,8 @@ export const BrowserTab = memo(function BrowserTab({
                 {t("browser.hero.subtitle")}
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
-                <span className="inline-flex items-center gap-1 rounded border border-[#222938] bg-[#0e1117] px-2 py-0.5 font-mono text-cyan-300">
-                  <Terminal className="h-3 w-3 text-cyan-400" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1 rounded border border-[#222938] bg-[#0e1117] px-2 py-0.5 font-mono text-sky-300">
+                  <Terminal className="h-3 w-3 text-sky-400" aria-hidden="true" />
                   {browser.nativeHostName}
                 </span>
                 <span className="rounded border border-[#222938] bg-[#0e1117] px-2 py-0.5 font-mono text-slate-400">
@@ -279,7 +304,7 @@ export const BrowserTab = memo(function BrowserTab({
             disabled={busy || syncing}
             data-testid="browser-sync-heartbeat-button"
             onClick={handleSyncHeartbeat}
-            className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 self-start rounded-md border border-cyan-500/45 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50 lg:self-center"
+            className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 self-start rounded-md border border-sky-500/45 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-50 lg:self-center"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`}
@@ -293,16 +318,16 @@ export const BrowserTab = memo(function BrowserTab({
 
         {/* 4 Telemetry KPI Tiles */}
         <div className="mt-3.5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-          <div className="rounded-md border border-[#222938] border-l-2 border-l-cyan-500 bg-[#0e1117] p-3">
+          <div className="rounded-md border border-[#222938] border-l-2 border-l-sky-500 bg-[#0e1117] p-3">
             <div className="flex items-center justify-between gap-2">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 {t("browser.telemetry.trackingParams")}
               </p>
-              <Link2 className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
+              <Link2 className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
             </div>
             <p
               data-testid="browser-kpi-tracking-params"
-              className="mt-1 font-mono text-xl font-bold tabular-nums text-cyan-200"
+              className="mt-1 font-mono text-xl font-bold tabular-nums text-sky-200"
             >
               {formatNumber(browser.telemetry.trackingParamsStripped, locale)}
             </p>
@@ -391,7 +416,7 @@ export const BrowserTab = memo(function BrowserTab({
         <section
           data-testid="browser-hardening-card"
           aria-labelledby="browser-hardening-heading"
-          className="rounded-lg border border-[#222938] bg-[#12161f] p-4 xl:col-span-8"
+          className="rounded-md border border-[#222938] bg-[#12161f] p-4 xl:col-span-8"
         >
           <div className="border-b border-[#222938] pb-3">
             <h2
@@ -420,7 +445,7 @@ export const BrowserTab = memo(function BrowserTab({
                   <p className="text-xs font-semibold text-slate-100">
                     {t("browser.hardening.webrtc.label")}
                   </p>
-                  <span className="rounded border border-[#222938] bg-[#171c26] px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">
+                  <span className="rounded border border-[#222938] bg-[#171c26] px-1.5 py-0.5 font-mono text-[10px] text-sky-300">
                     disable_non_proxied_udp
                   </span>
                 </div>
@@ -615,13 +640,13 @@ export const BrowserTab = memo(function BrowserTab({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Link2
-                      className="h-3.5 w-3.5 shrink-0 text-cyan-400"
+                      className="h-3.5 w-3.5 shrink-0 text-sky-400"
                       aria-hidden="true"
                     />
                     <p className="text-xs font-semibold text-slate-100">
                       {t("browser.hardening.trackingParams.label")}
                     </p>
-                    <span className="rounded border border-cyan-500/35 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-200">
+                    <span className="rounded border border-sky-500/35 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] text-sky-200">
                       {t("browser.hardening.trackingParams.countBadge", {
                         count: browser.strippedParamsCount,
                       })}
@@ -640,7 +665,7 @@ export const BrowserTab = memo(function BrowserTab({
                   onClick={() => setTrackingDraft(!displayedTracking)}
                   className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition ${
                     displayedTracking
-                      ? "border-cyan-400/60 bg-cyan-500/75"
+                      ? "border-sky-400/60 bg-sky-500/75"
                       : "border-[#2d3548] bg-[#171c26]"
                   }`}
                 >
@@ -748,7 +773,7 @@ export const BrowserTab = memo(function BrowserTab({
                 type="submit"
                 disabled={busy || savingSettings}
                 data-testid="browser-save-settings-button"
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-cyan-500/45 bg-cyan-500/15 px-3.5 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sky-500/45 bg-sky-500/15 px-3.5 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 {savingSettings
@@ -763,7 +788,7 @@ export const BrowserTab = memo(function BrowserTab({
         <section
           data-testid="browser-exemptions-card"
           aria-labelledby="browser-exemptions-heading"
-          className="flex flex-col rounded-lg border border-[#222938] bg-[#12161f] p-4 xl:col-span-4"
+          className="flex flex-col rounded-md border border-[#222938] bg-[#12161f] p-4 xl:col-span-4"
         >
           <div className="flex items-start justify-between gap-2 border-b border-[#222938] pb-3">
             <div>
@@ -802,14 +827,14 @@ export const BrowserTab = memo(function BrowserTab({
                   if (domainError) setDomainError(null);
                 }}
                 placeholder={t("browser.exemptions.inputPlaceholder")}
-                className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
               />
             </div>
             <button
               type="submit"
               disabled={busy || addingDomain}
               data-testid="browser-add-exempt-submit"
-              className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1 rounded-md border border-cyan-500/45 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1 rounded-md border border-sky-500/45 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               {addingDomain
@@ -866,7 +891,7 @@ export const BrowserTab = memo(function BrowserTab({
       <section
         data-testid="browser-install-card"
         aria-labelledby="browser-install-heading"
-        className="rounded-lg border border-[#222938] bg-[#12161f] p-4"
+        className="rounded-md border border-[#222938] bg-[#12161f] p-4"
       >
         <div className="flex flex-col gap-2 border-b border-[#222938] pb-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -880,7 +905,7 @@ export const BrowserTab = memo(function BrowserTab({
               {t("browser.install.subtitle")}
             </p>
           </div>
-          <span className="rounded border border-[#222938] bg-[#0e1117] px-2 py-0.5 font-mono text-xs text-cyan-300">
+          <span className="rounded border border-[#222938] bg-[#0e1117] px-2 py-0.5 font-mono text-xs text-sky-300">
             {t("browser.install.installedSummary", {
               installed: installedCount,
               total: browser.nativeHostTargets.length,
@@ -928,16 +953,16 @@ export const BrowserTab = memo(function BrowserTab({
         {/* Concise 3-Step Unpacked Extension Load Instructions */}
         <div className="mt-3.5 rounded-md border border-[#222938] bg-[#171c26] p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+            <h3 className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
               {t("browser.install.stepsTitle")}
             </h3>
-            <span className="rounded border border-[#2d3548] bg-[#0e1117] px-2 py-0.5 font-mono text-[11px] text-cyan-300">
+            <span className="rounded border border-[#2d3548] bg-[#0e1117] px-2 py-0.5 font-mono text-[11px] text-sky-300">
               extensions/browser-companion/
             </span>
           </div>
           <ol className="mt-2.5 grid grid-cols-1 gap-2 text-xs text-slate-300 md:grid-cols-3">
             <li className="rounded-md border border-[#222938] bg-[#0e1117] p-2.5">
-              <span className="font-mono text-[11px] font-bold text-cyan-400">
+              <span className="font-mono text-[11px] font-bold text-sky-400">
                 01
               </span>
               <p className="mt-0.5 leading-relaxed">
@@ -945,7 +970,7 @@ export const BrowserTab = memo(function BrowserTab({
               </p>
             </li>
             <li className="rounded-md border border-[#222938] bg-[#0e1117] p-2.5">
-              <span className="font-mono text-[11px] font-bold text-cyan-400">
+              <span className="font-mono text-[11px] font-bold text-sky-400">
                 02
               </span>
               <p className="mt-0.5 leading-relaxed">
@@ -953,7 +978,7 @@ export const BrowserTab = memo(function BrowserTab({
               </p>
             </li>
             <li className="rounded-md border border-[#222938] bg-[#0e1117] p-2.5">
-              <span className="font-mono text-[11px] font-bold text-cyan-400">
+              <span className="font-mono text-[11px] font-bold text-sky-400">
                 03
               </span>
               <p className="mt-0.5 leading-relaxed">
@@ -971,30 +996,60 @@ export const BrowserTab = memo(function BrowserTab({
         <div className="mt-3.5 grid grid-cols-1 gap-3 lg:grid-cols-2">
           {/* Chrome/Chromium Manifest */}
           <div className="overflow-hidden rounded-md border border-[#222938] bg-[#0e1117]">
-            <button
-              type="button"
-              data-testid="browser-toggle-chrome-manifest"
-              aria-expanded={showChromeManifest}
-              onClick={() => setShowChromeManifest((prev) => !prev)}
-              className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-200 transition hover:bg-[#1c2230]"
-            >
-              <span className="inline-flex items-center gap-2">
-                <Code2 className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
-                {t("browser.install.chromeManifestTitle")}
-              </span>
-              {showChromeManifest ? (
-                <ChevronUp className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-              ) : (
-                <ChevronDown
-                  className="h-3.5 w-3.5 text-slate-400"
-                  aria-hidden="true"
-                />
-              )}
-            </button>
+            <div className="flex items-center justify-between gap-2 bg-[#171c26] pr-2.5">
+              <button
+                type="button"
+                data-testid="browser-toggle-chrome-manifest"
+                aria-expanded={showChromeManifest}
+                onClick={() => setShowChromeManifest((prev) => !prev)}
+                className="flex flex-1 cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-200 transition hover:bg-[#1c2230]"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Code2 className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+                  {t("browser.install.chromeManifestTitle")}
+                </span>
+                {showChromeManifest ? (
+                  <ChevronUp className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                ) : (
+                  <ChevronDown
+                    className="h-3.5 w-3.5 text-slate-400"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+              <button
+                type="button"
+                data-testid="browser-copy-chrome-manifest"
+                onClick={() =>
+                  handleCopyManifest("chrome", browser.chromeHostManifestJson)
+                }
+                aria-label={t("common.copyChromeManifest", {
+                  defaultValue: "Copy Chrome manifest JSON",
+                })}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-[#2d3548] bg-[#0e1117] px-2 py-1 text-[11px] font-semibold text-slate-300 transition hover:border-sky-500/45 hover:text-sky-200"
+              >
+                {copiedManifest === "chrome" ? (
+                  <>
+                    <Check
+                      className="h-3 w-3 text-emerald-400"
+                      aria-hidden="true"
+                    />
+                    <span className="text-emerald-300">
+                      {t("common.copied", { defaultValue: "Copied" })}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3 w-3" aria-hidden="true" />
+                    <span>{t("common.copy", { defaultValue: "Copy" })}</span>
+                  </>
+                )}
+              </button>
+            </div>
             {showChromeManifest && (
               <pre
                 data-testid="browser-chrome-manifest-json"
-                className="max-h-64 overflow-auto border-t border-[#222938] bg-[#0a0d12] p-3 font-mono text-xs leading-relaxed text-cyan-200"
+                className="max-h-64 overflow-auto border-t border-[#222938] bg-[#0a0d12] p-3 font-mono text-xs leading-relaxed text-sky-200"
               >
                 {browser.chromeHostManifestJson}
               </pre>
@@ -1003,26 +1058,56 @@ export const BrowserTab = memo(function BrowserTab({
 
           {/* Firefox Manifest */}
           <div className="overflow-hidden rounded-md border border-[#222938] bg-[#0e1117]">
-            <button
-              type="button"
-              data-testid="browser-toggle-firefox-manifest"
-              aria-expanded={showFirefoxManifest}
-              onClick={() => setShowFirefoxManifest((prev) => !prev)}
-              className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-200 transition hover:bg-[#1c2230]"
-            >
-              <span className="inline-flex items-center gap-2">
-                <Code2 className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-                {t("browser.install.firefoxManifestTitle")}
-              </span>
-              {showFirefoxManifest ? (
-                <ChevronUp className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-              ) : (
-                <ChevronDown
-                  className="h-3.5 w-3.5 text-slate-400"
-                  aria-hidden="true"
-                />
-              )}
-            </button>
+            <div className="flex items-center justify-between gap-2 bg-[#171c26] pr-2.5">
+              <button
+                type="button"
+                data-testid="browser-toggle-firefox-manifest"
+                aria-expanded={showFirefoxManifest}
+                onClick={() => setShowFirefoxManifest((prev) => !prev)}
+                className="flex flex-1 cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-200 transition hover:bg-[#1c2230]"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Code2 className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+                  {t("browser.install.firefoxManifestTitle")}
+                </span>
+                {showFirefoxManifest ? (
+                  <ChevronUp className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                ) : (
+                  <ChevronDown
+                    className="h-3.5 w-3.5 text-slate-400"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+              <button
+                type="button"
+                data-testid="browser-copy-firefox-manifest"
+                onClick={() =>
+                  handleCopyManifest("firefox", browser.firefoxHostManifestJson)
+                }
+                aria-label={t("common.copyFirefoxManifest", {
+                  defaultValue: "Copy Firefox manifest JSON",
+                })}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-[#2d3548] bg-[#0e1117] px-2 py-1 text-[11px] font-semibold text-slate-300 transition hover:border-sky-500/45 hover:text-sky-200"
+              >
+                {copiedManifest === "firefox" ? (
+                  <>
+                    <Check
+                      className="h-3 w-3 text-emerald-400"
+                      aria-hidden="true"
+                    />
+                    <span className="text-emerald-300">
+                      {t("common.copied", { defaultValue: "Copied" })}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3 w-3" aria-hidden="true" />
+                    <span>{t("common.copy", { defaultValue: "Copy" })}</span>
+                  </>
+                )}
+              </button>
+            </div>
             {showFirefoxManifest && (
               <pre
                 data-testid="browser-firefox-manifest-json"

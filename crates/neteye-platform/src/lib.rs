@@ -5,6 +5,7 @@ pub mod firewall;
 pub mod inventory;
 pub mod parsers;
 pub mod privacy;
+pub mod telemetry;
 pub mod traffic;
 pub mod windows;
 
@@ -20,6 +21,7 @@ pub use privacy::{
     DnsProxySharedState, LocalDnsProxyHandle, PrivacyController, check_tor_socks_reachable,
     generate_privacy_nftables_script,
 };
+pub use telemetry::TelemetryController;
 
 use std::net::IpAddr;
 use std::time::{SystemTime, UNIX_EPOCH};
