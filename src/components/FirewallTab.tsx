@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { memo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Activity,
@@ -74,7 +74,7 @@ function getEnforcementStyle(mode: FirewallEnforcementMode): string {
   }
 }
 
-export function FirewallTab({
+export const FirewallTab = memo(function FirewallTab({
   firewall,
   busy,
   scanning,
@@ -107,7 +107,7 @@ export function FirewallTab({
 
   if (!firewall) {
     return (
-      <section className="rounded-2xl border border-slate-800/80 bg-slate-900/75 px-6 py-12 text-center text-sm text-slate-400">
+      <section className="rounded-lg border border-[#222938] bg-[#12161f] px-4 py-10 text-center text-xs text-slate-400">
         {t("states.loading")}
       </section>
     );
@@ -188,28 +188,28 @@ export function FirewallTab({
   const { capabilities } = firewall;
 
   return (
-    <div className="flex flex-col gap-5" data-testid="firewall-tab">
+    <div className="flex flex-col gap-4" data-testid="firewall-tab">
       {/* Status & Protection Controls Bar */}
-      <section className="flex flex-col gap-4 rounded-2xl border border-slate-800/80 bg-slate-900/75 p-4 sm:p-5">
+      <section className="flex flex-col gap-3 rounded-lg border border-[#222938] bg-[#12161f] p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/10 p-2 text-cyan-400">
+            <div className="rounded-md border border-[#222938] bg-[#171c26] p-2 text-cyan-400">
               <Shield className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-white">
+              <h2 className="text-sm font-semibold text-slate-100">
                 {t("firewall.title")}
               </h2>
               <p className="text-xs text-slate-400">{t("firewall.subtitle")}</p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             {/* OS Firewall Capabilities Badge */}
             <span
               data-testid="firewall-capabilities-badge"
               title={capabilities.elevationHint}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${getEnforcementStyle(capabilities.enforcementMode)}`}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold ${getEnforcementStyle(capabilities.enforcementMode)}`}
             >
               {capabilities.enforcementMode === "enforced" ? (
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
@@ -230,12 +230,9 @@ export function FirewallTab({
               onClick={() => void onScanPrompts()}
               disabled={busy || scanning}
               data-testid="firewall-scan-now"
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <ScanSearch
-                className={`h-3.5 w-3.5 ${scanning ? "animate-pulse" : ""}`}
-                aria-hidden="true"
-              />
+              <ScanSearch className="h-3.5 w-3.5" aria-hidden="true" />
               {scanning ? t("firewall.scanningNow") : t("firewall.scanNow")}
             </button>
           </div>
@@ -244,9 +241,9 @@ export function FirewallTab({
         {/* Elevation hint banner when not fully enforced */}
         {capabilities.enforcementMode !== "enforced" &&
           capabilities.elevationHint && (
-            <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-950/25 px-3.5 py-2.5 text-xs text-amber-200">
+            <div className="flex items-start gap-2 rounded-md border border-amber-500/30 border-l-[3px] border-l-amber-500 bg-[#1a1712] px-3 py-2 text-xs text-amber-200">
               <Info
-                className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400"
                 aria-hidden="true"
               />
               <div>
@@ -261,14 +258,14 @@ export function FirewallTab({
           )}
 
         {/* Interactive Mode & Exfiltration Threshold Controls */}
-        <div className="grid grid-cols-1 gap-4 border-t border-slate-800/80 pt-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 border-t border-[#222938] pt-3 lg:grid-cols-2">
           {/* Interactive Mode Toggle */}
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3">
+          <div className="flex items-center justify-between gap-3 rounded-md border border-[#222938] bg-[#0e1117] px-3.5 py-2.5">
             <div>
-              <p className="text-xs font-semibold text-white">
+              <p className="text-xs font-semibold text-slate-100">
                 {t("firewall.interactiveMode")}
               </p>
-              <p className="mt-0.5 text-xs text-slate-400">
+              <p className="mt-0.5 text-[11px] text-slate-400">
                 {t("firewall.interactiveModeHint")}
               </p>
             </div>
@@ -280,17 +277,17 @@ export function FirewallTab({
               data-testid="interactive-mode-toggle"
               disabled={busy || savingSettings}
               onClick={() => void handleToggleInteractiveMode()}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
+              className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
                 firewall.interactiveModeEnabled
                   ? "border-cyan-400/60 bg-cyan-500/35"
-                  : "border-slate-700 bg-slate-800"
+                  : "border-[#2d3548] bg-[#171c26]"
               }`}
             >
               <span
-                className={`inline-block h-4 w-4 transform rounded-full transition ${
+                className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
                   firewall.interactiveModeEnabled
                     ? "translate-x-5 bg-cyan-300"
-                    : "translate-x-1 bg-slate-400"
+                    : "translate-x-0.5 bg-slate-400"
                 }`}
               />
             </button>
@@ -299,17 +296,17 @@ export function FirewallTab({
           {/* Exfiltration Threshold Form */}
           <form
             onSubmit={(e) => void handleSaveThreshold(e)}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#222938] bg-[#0e1117] px-3.5 py-2.5"
           >
             <label
               htmlFor="exfiltration-threshold-input"
-              className="flex items-center gap-2 text-xs font-semibold text-white"
+              className="flex items-center gap-2 text-xs font-semibold text-slate-100"
             >
               <Upload className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
               {t("firewall.exfiltrationThreshold")}
             </label>
             <div className="flex items-center gap-2">
-              <div className="flex items-center rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1">
+              <div className="flex items-center rounded-md border border-[#2d3548] bg-[#12161f] px-2.5 py-1">
                 <input
                   id="exfiltration-threshold-input"
                   type="number"
@@ -326,7 +323,7 @@ export function FirewallTab({
               <button
                 type="submit"
                 disabled={busy || savingSettings}
-                className="cursor-pointer rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-100 transition hover:border-cyan-500/50 hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-50"
+                className="cursor-pointer rounded-md border border-[#2d3548] bg-[#171c26] px-3 py-1 text-xs font-semibold text-slate-100 transition hover:border-cyan-500/50 hover:bg-[#1c2230] hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {savingSettings
                   ? t("firewall.savingSettings")
@@ -341,14 +338,14 @@ export function FirewallTab({
       {firewall.pendingPrompts.length > 0 && (
         <section
           data-testid="firewall-pending-prompts"
-          className="flex flex-col gap-3 rounded-2xl border border-rose-500/45 bg-rose-950/25 p-4 sm:p-5"
+          className="flex flex-col gap-3 rounded-lg border border-rose-500/40 border-l-[3px] border-l-rose-500 bg-[#1b1218] p-4"
         >
           <div className="flex items-center gap-2.5">
-            <div className="rounded-lg border border-rose-500/40 bg-rose-500/20 p-2 text-rose-300">
-              <BellRing className="h-4 w-4 animate-pulse" aria-hidden="true" />
+            <div className="rounded-md border border-rose-500/35 bg-rose-500/15 p-1.5 text-rose-300">
+              <BellRing className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-rose-100 sm:text-base">
+              <h3 className="text-sm font-bold text-rose-100">
                 {t("firewall.pendingSection.title")} (
                 {firewall.pendingPrompts.length})
               </h3>
@@ -362,11 +359,11 @@ export function FirewallTab({
             {firewall.pendingPrompts.map((prompt, index) => (
               <li
                 key={prompt.id}
-                className="flex flex-col justify-between gap-3 rounded-xl border border-rose-500/30 bg-slate-950/75 p-3.5 sm:flex-row sm:items-center"
+                className="flex flex-col justify-between gap-2.5 rounded-md border border-rose-500/30 bg-[#0e1117] px-3.5 py-2.5 sm:flex-row sm:items-center"
               >
                 <div className="flex flex-col gap-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-200">
+                    <span className="rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-rose-200">
                       {t(`prompt.triggers.${prompt.trigger}`)}
                     </span>
                     <span className="font-mono text-xs font-bold text-white">
@@ -394,7 +391,7 @@ export function FirewallTab({
                   <button
                     type="button"
                     onClick={() => onOpenPromptModal(index)}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-amber-500/50 bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-500/30"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-amber-500/45 bg-amber-500/15 px-2.5 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-500/25"
                   >
                     <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
                     {t("firewall.pendingSection.reviewButton")}
@@ -409,7 +406,7 @@ export function FirewallTab({
                           prompt.processName ?? "unknown",
                         )
                       }
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-rose-500/50 bg-rose-600/25 px-3 py-1.5 text-xs font-semibold text-rose-100 transition hover:bg-rose-600/40 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-rose-500/50 bg-rose-600/20 px-2.5 py-1.5 text-xs font-semibold text-rose-100 transition hover:bg-rose-600/35 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Skull className="h-3.5 w-3.5" aria-hidden="true" />
                       {t("firewall.pendingSection.killProcessButton", {
@@ -425,10 +422,10 @@ export function FirewallTab({
       )}
 
       {/* Quick Add Rule Form */}
-      <section className="rounded-2xl border border-slate-800/80 bg-slate-900/75 p-4 sm:p-5">
+      <section className="rounded-lg border border-[#222938] bg-[#12161f] p-4">
         <div className="flex items-center gap-2">
           <Plus className="h-4 w-4 text-cyan-400" aria-hidden="true" />
-          <h3 className="text-sm font-semibold text-white sm:text-base">
+          <h3 className="text-sm font-semibold text-slate-100">
             {t("firewall.addRule.title")}
           </h3>
         </div>
@@ -439,13 +436,13 @@ export function FirewallTab({
         <form
           onSubmit={(e) => void handleRuleSubmit(e)}
           data-testid="add-rule-form"
-          className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-12"
+          className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-12"
         >
           {/* Target Type */}
           <div className="md:col-span-2">
             <label
               htmlFor="rule-target-type"
-              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400"
+              className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400"
             >
               {t("firewall.addRule.targetType")}
             </label>
@@ -456,7 +453,7 @@ export function FirewallTab({
                 setTargetType(e.target.value as RuleTargetType);
                 setFormError(null);
               }}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950/90 px-2.5 py-2 text-xs text-slate-100 focus:border-cyan-500/60 focus:outline-none focus:ring-1 focus:ring-cyan-500/40"
+              className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 text-xs text-slate-100 focus:border-cyan-500/60 focus:outline-none"
             >
               <option value="app">{t("firewall.targetTypes.app")}</option>
               <option value="domain">{t("firewall.targetTypes.domain")}</option>
@@ -469,7 +466,7 @@ export function FirewallTab({
           <div className="md:col-span-4">
             <label
               htmlFor="rule-target-value"
-              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400"
+              className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400"
             >
               {t("firewall.addRule.targetValue")}
             </label>
@@ -482,7 +479,7 @@ export function FirewallTab({
                 if (formError) setFormError(null);
               }}
               placeholder={t(`firewall.addRule.placeholders.${targetType}`)}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500/60 focus:outline-none focus:ring-1 focus:ring-cyan-500/40"
+              className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500/60 focus:outline-none"
             />
           </div>
 
@@ -490,7 +487,7 @@ export function FirewallTab({
           <div className="md:col-span-2">
             <label
               htmlFor="rule-action"
-              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400"
+              className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400"
             >
               {t("firewall.addRule.action")}
             </label>
@@ -498,7 +495,7 @@ export function FirewallTab({
               id="rule-action"
               value={action}
               onChange={(e) => setAction(e.target.value as RuleAction)}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950/90 px-2.5 py-2 text-xs text-slate-100 focus:border-cyan-500/60 focus:outline-none focus:ring-1 focus:ring-cyan-500/40"
+              className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 text-xs text-slate-100 focus:border-cyan-500/60 focus:outline-none"
             >
               <option value="block">{t("firewall.actions.block")}</option>
               <option value="allow">{t("firewall.actions.allow")}</option>
@@ -510,7 +507,7 @@ export function FirewallTab({
           <div className="md:col-span-2">
             <label
               htmlFor="rule-note"
-              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400"
+              className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-400"
             >
               {t("firewall.addRule.note")}
             </label>
@@ -520,7 +517,7 @@ export function FirewallTab({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={t("firewall.addRule.notePlaceholder")}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950/90 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500/60 focus:outline-none focus:ring-1 focus:ring-cyan-500/40"
+              className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500/60 focus:outline-none"
             />
           </div>
 
@@ -530,7 +527,7 @@ export function FirewallTab({
               type="submit"
               disabled={busy || submittingRule}
               data-testid="add-rule-submit"
-              className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-cyan-500/50 bg-cyan-500/20 px-3 py-2 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-cyan-500/45 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               {submittingRule
@@ -544,7 +541,7 @@ export function FirewallTab({
           <p
             data-testid="add-rule-error"
             aria-live="polite"
-            className="mt-2.5 text-xs font-medium text-rose-300"
+            className="mt-2 text-xs font-medium text-rose-300"
           >
             {formError}
           </p>
@@ -552,11 +549,11 @@ export function FirewallTab({
       </section>
 
       {/* Active Rules Table */}
-      <section className="overflow-hidden rounded-2xl border border-slate-800/80 bg-slate-900/75">
-        <div className="border-b border-slate-800/80 p-4 sm:px-5">
+      <section className="overflow-hidden rounded-lg border border-[#222938] bg-[#12161f]">
+        <div className="border-b border-[#222938] bg-[#171c26] px-4 py-3">
           <div className="flex items-center gap-2">
             <ShieldBan className="h-4 w-4 text-cyan-400" aria-hidden="true" />
-            <h3 className="text-base font-semibold text-white">
+            <h3 className="text-sm font-semibold text-slate-100">
               {t("firewall.rulesTable.title")} ({firewall.rules.length})
             </h3>
           </div>
@@ -566,63 +563,63 @@ export function FirewallTab({
         </div>
 
         {firewall.rules.length === 0 ? (
-          <div className="px-5 py-10 text-center text-sm text-slate-400">
+          <div className="px-4 py-8 text-center text-xs text-slate-400">
             {t("firewall.rulesTable.empty")}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table
               data-testid="firewall-rules-table"
-              className="w-full min-w-[720px] border-collapse text-left text-sm"
+              className="w-full min-w-[680px] border-collapse text-left text-xs"
             >
               <thead>
-                <tr className="border-b border-slate-800/80 bg-slate-950/60 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  <th className="px-4 py-3">
+                <tr className="border-b border-[#222938] bg-[#0e1117] text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <th className="px-3.5 py-2.5">
                     {t("firewall.rulesTable.columns.type")}
                   </th>
-                  <th className="px-4 py-3">
+                  <th className="px-3.5 py-2.5">
                     {t("firewall.rulesTable.columns.target")}
                   </th>
-                  <th className="px-4 py-3">
+                  <th className="px-3.5 py-2.5">
                     {t("firewall.rulesTable.columns.action")}
                   </th>
-                  <th className="px-4 py-3">
+                  <th className="px-3.5 py-2.5">
                     {t("firewall.rulesTable.columns.status")}
                   </th>
-                  <th className="px-4 py-3">
+                  <th className="px-3.5 py-2.5">
                     {t("firewall.rulesTable.columns.note")}
                   </th>
-                  <th className="px-4 py-3 text-right">
+                  <th className="px-3.5 py-2.5 text-right">
                     {t("firewall.rulesTable.columns.manage")}
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70">
+              <tbody className="divide-y divide-[#222938]">
                 {firewall.rules.map((rule) => (
                   <tr
                     key={rule.id}
-                    className={`transition hover:bg-slate-800/35 ${
+                    className={`transition hover:bg-[#1c2230] ${
                       rule.enabled ? "" : "opacity-60"
                     }`}
                   >
-                    <td className="px-4 py-3 align-middle">
+                    <td className="px-3.5 py-2.5 align-middle">
                       <span
-                        className={`inline-flex rounded-md border px-2 py-0.5 text-xs font-semibold ${TARGET_TYPE_BADGES[rule.targetType]}`}
+                        className={`inline-flex rounded border px-2 py-0.5 text-[11px] font-semibold ${TARGET_TYPE_BADGES[rule.targetType]}`}
                       >
                         {t(`firewall.targetTypes.${rule.targetType}`)}
                       </span>
                     </td>
-                    <td className="px-4 py-3 align-middle font-mono text-xs font-semibold text-white">
+                    <td className="px-3.5 py-2.5 align-middle font-mono text-xs font-semibold text-slate-100">
                       {rule.targetValue}
                     </td>
-                    <td className="px-4 py-3 align-middle">
+                    <td className="px-3.5 py-2.5 align-middle">
                       <span
-                        className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${RULE_ACTION_BADGES[rule.action]}`}
+                        className={`inline-flex rounded border px-2 py-0.5 text-[11px] font-semibold ${RULE_ACTION_BADGES[rule.action]}`}
                       >
                         {t(`firewall.actions.${rule.action}`)}
                       </span>
                     </td>
-                    <td className="px-4 py-3 align-middle">
+                    <td className="px-3.5 py-2.5 align-middle">
                       <button
                         type="button"
                         role="switch"
@@ -633,10 +630,10 @@ export function FirewallTab({
                         data-testid={`toggle-rule-${rule.id}`}
                         disabled={busy}
                         onClick={() => void onToggleRule(rule.id, !rule.enabled)}
-                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
                           rule.enabled
                             ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25"
-                            : "border-slate-700 bg-slate-800 text-slate-400 hover:text-slate-200"
+                            : "border-[#2d3548] bg-[#171c26] text-slate-400 hover:text-slate-200"
                         }`}
                       >
                         <span
@@ -650,10 +647,10 @@ export function FirewallTab({
                           : t("firewall.rulesTable.disabled")}
                       </button>
                     </td>
-                    <td className="px-4 py-3 align-middle text-xs text-slate-300">
+                    <td className="px-3.5 py-2.5 align-middle text-xs text-slate-300">
                       {rule.note ?? <span className="text-slate-500">—</span>}
                     </td>
-                    <td className="px-4 py-3 text-right align-middle">
+                    <td className="px-3.5 py-2.5 text-right align-middle">
                       <button
                         type="button"
                         disabled={busy}
@@ -662,7 +659,7 @@ export function FirewallTab({
                         })}
                         data-testid={`delete-rule-${rule.id}`}
                         onClick={() => void onRemoveRule(rule.id)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-rose-500/35 bg-rose-500/10 px-2 py-1 text-xs font-medium text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -675,98 +672,168 @@ export function FirewallTab({
         )}
       </section>
 
-      {/* Process Integrity Registry (SHA-256) */}
-      <section className="overflow-hidden rounded-2xl border border-slate-800/80 bg-slate-900/75">
-        <div className="border-b border-slate-800/80 p-4 sm:px-5">
-          <div className="flex items-center gap-2">
-            <Fingerprint className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-            <h3 className="text-base font-semibold text-white">
-              {t("firewall.integrity.title")} (
-              {firewall.trustedProcesses.length})
-            </h3>
+      {/* Side-by-Side: Process Integrity Registry + Security Event Log */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        {/* Process Integrity Registry (SHA-256) */}
+        <section className="flex flex-col overflow-hidden rounded-lg border border-[#222938] bg-[#12161f]">
+          <div className="border-b border-[#222938] bg-[#171c26] px-4 py-3">
+            <div className="flex items-center gap-2">
+              <Fingerprint
+                className="h-4 w-4 text-emerald-400"
+                aria-hidden="true"
+              />
+              <h3 className="text-sm font-semibold text-slate-100">
+                {t("firewall.integrity.title")} (
+                {firewall.trustedProcesses.length})
+              </h3>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-400">
+              {t("firewall.integrity.subtitle")}
+            </p>
           </div>
-          <p className="mt-0.5 text-xs text-slate-400">
-            {t("firewall.integrity.subtitle")}
-          </p>
-        </div>
 
-        {firewall.trustedProcesses.length === 0 ? (
-          <div className="px-5 py-8 text-center text-xs text-slate-400">
-            {t("firewall.integrity.empty")}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table
-              data-testid="trusted-processes-table"
-              className="w-full min-w-[720px] border-collapse text-left text-sm"
-            >
-              <thead>
-                <tr className="border-b border-slate-800/80 bg-slate-950/60 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  <th className="px-4 py-3">
-                    {t("firewall.integrity.columns.process")}
-                  </th>
-                  <th className="px-4 py-3">
-                    {t("firewall.integrity.columns.path")}
-                  </th>
-                  <th className="px-4 py-3">
-                    {t("firewall.integrity.columns.sha256")}
-                  </th>
-                  <th className="px-4 py-3">
-                    {t("firewall.integrity.columns.approvedAt")}
-                  </th>
-                  <th className="px-4 py-3 text-right">
-                    {t("firewall.integrity.columns.manage")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/70">
-                {firewall.trustedProcesses.map((proc) => (
-                  <tr
-                    key={`${proc.processName}-${proc.executablePath}`}
-                    className="transition hover:bg-slate-800/35"
-                  >
-                    <td className="px-4 py-3 align-middle font-mono text-xs font-semibold text-white">
-                      {proc.processName}
-                    </td>
-                    <td className="px-4 py-3 align-middle break-all font-mono text-xs text-slate-300">
-                      {proc.executablePath}
-                    </td>
-                    <td
-                      className="px-4 py-3 align-middle font-mono text-xs text-cyan-300"
-                      title={proc.trustedSha256}
-                    >
-                      {truncateHash(proc.trustedSha256, 16)}
-                    </td>
-                    <td className="px-4 py-3 align-middle font-mono text-xs text-slate-400">
-                      {formatTimestamp(proc.approvedAtUnixMs, locale)}
-                    </td>
-                    <td className="px-4 py-3 text-right align-middle">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          void onRemoveTrustedProcess(proc.processName)
-                        }
-                        className="cursor-pointer rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {t("firewall.integrity.revokeTrust")}
-                      </button>
-                    </td>
+          {firewall.trustedProcesses.length === 0 ? (
+            <div className="px-4 py-8 text-center text-xs text-slate-400">
+              {t("firewall.integrity.empty")}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table
+                data-testid="trusted-processes-table"
+                className="w-full min-w-[520px] border-collapse text-left text-xs"
+              >
+                <thead>
+                  <tr className="border-b border-[#222938] bg-[#0e1117] text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    <th className="px-3.5 py-2.5">
+                      {t("firewall.integrity.columns.process")}
+                    </th>
+                    <th className="px-3.5 py-2.5">
+                      {t("firewall.integrity.columns.path")}
+                    </th>
+                    <th className="px-3.5 py-2.5">
+                      {t("firewall.integrity.columns.sha256")}
+                    </th>
+                    <th className="px-3.5 py-2.5">
+                      {t("firewall.integrity.columns.approvedAt")}
+                    </th>
+                    <th className="px-3.5 py-2.5 text-right">
+                      {t("firewall.integrity.columns.manage")}
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-[#222938]">
+                  {firewall.trustedProcesses.map((proc) => (
+                    <tr
+                      key={`${proc.processName}-${proc.executablePath}`}
+                      className="transition hover:bg-[#1c2230]"
+                    >
+                      <td className="px-3.5 py-2.5 align-middle font-mono text-xs font-semibold text-slate-100">
+                        {proc.processName}
+                      </td>
+                      <td className="px-3.5 py-2.5 align-middle break-all font-mono text-[11px] text-slate-300">
+                        {proc.executablePath}
+                      </td>
+                      <td
+                        className="px-3.5 py-2.5 align-middle font-mono text-[11px] text-cyan-300"
+                        title={proc.trustedSha256}
+                      >
+                        {truncateHash(proc.trustedSha256, 14)}
+                      </td>
+                      <td className="px-3.5 py-2.5 align-middle font-mono text-[11px] text-slate-400">
+                        {formatTimestamp(proc.approvedAtUnixMs, locale)}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right align-middle">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void onRemoveTrustedProcess(proc.processName)
+                          }
+                          className="cursor-pointer rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {t("firewall.integrity.revokeTrust")}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {/* Security Event Log */}
+        <section className="flex flex-col overflow-hidden rounded-lg border border-[#222938] bg-[#12161f]">
+          <div className="border-b border-[#222938] bg-[#171c26] px-4 py-3">
+            <div className="flex items-center gap-2">
+              <Activity className="h-4 w-4 text-cyan-400" aria-hidden="true" />
+              <h3 className="text-sm font-semibold text-slate-100">
+                {t("firewall.events.title")} ({firewall.recentEvents.length})
+              </h3>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-400">
+              {t("firewall.events.subtitle")}
+            </p>
           </div>
-        )}
-      </section>
+
+          {firewall.recentEvents.length === 0 ? (
+            <div className="px-4 py-8 text-center text-xs text-slate-400">
+              {t("firewall.events.empty")}
+            </div>
+          ) : (
+            <ul
+              data-testid="security-events-log"
+              className="max-h-80 divide-y divide-[#222938] overflow-y-auto"
+            >
+              {firewall.recentEvents.map((evt) => {
+                const style = RISK_STYLES[evt.severity];
+                return (
+                  <li
+                    key={evt.id}
+                    className="flex flex-col justify-between gap-1.5 px-4 py-2.5 transition hover:bg-[#1c2230] sm:flex-row sm:items-center"
+                  >
+                    <div className="flex items-start gap-2">
+                      <span
+                        className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}`}
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${style.chip}`}
+                          >
+                            {t(`firewall.events.kinds.${evt.kind}`)}
+                          </span>
+                          <span className="text-xs font-medium text-slate-100">
+                            {evt.summary}
+                          </span>
+                        </div>
+                        {evt.detail && (
+                          <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+                            {evt.detail}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-500">
+                      {formatTimestamp(evt.timestampUnixMs, locale)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </div>
 
       {/* Collapsible Atomic nftables Rule Plan Preview */}
-      <section className="overflow-hidden rounded-2xl border border-slate-800/80 bg-slate-900/75">
-        <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      <section className="overflow-hidden rounded-lg border border-[#222938] bg-[#12161f]">
+        <div className="flex flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-2">
               <Code2 className="h-4 w-4 text-cyan-400" aria-hidden="true" />
-              <h3 className="text-base font-semibold text-white">
+              <h3 className="text-sm font-semibold text-slate-100">
                 {t("firewall.nftables.title")}
               </h3>
             </div>
@@ -788,7 +855,7 @@ export function FirewallTab({
               aria-expanded={showNftables}
               data-testid="toggle-nftables-preview"
               onClick={() => setShowNftables((prev) => !prev)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950/80 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-cyan-500/40 hover:text-cyan-200"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#2d3548] bg-[#171c26] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-cyan-500/40 hover:bg-[#1c2230] hover:text-cyan-200"
             >
               {showNftables ? (
                 <>
@@ -806,80 +873,16 @@ export function FirewallTab({
         </div>
 
         {showNftables && (
-          <div className="border-t border-slate-800/80 bg-slate-950/90 p-4 sm:px-5">
+          <div className="border-t border-[#222938] bg-[#0e1117] p-3.5">
             <pre
               data-testid="nftables-preview-code"
-              className="max-h-72 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-3.5 font-mono text-xs leading-relaxed text-cyan-200"
+              className="max-h-72 overflow-auto rounded-md border border-[#222938] bg-[#0a0d12] p-3 font-mono text-xs leading-relaxed text-cyan-200"
             >
               <code>{firewall.nftablesPreview}</code>
             </pre>
           </div>
         )}
       </section>
-
-      {/* Security Event Log */}
-      <section className="overflow-hidden rounded-2xl border border-slate-800/80 bg-slate-900/75">
-        <div className="border-b border-slate-800/80 p-4 sm:px-5">
-          <div className="flex items-center gap-2">
-            <Activity className="h-4 w-4 text-cyan-400" aria-hidden="true" />
-            <h3 className="text-base font-semibold text-white">
-              {t("firewall.events.title")} ({firewall.recentEvents.length})
-            </h3>
-          </div>
-          <p className="mt-0.5 text-xs text-slate-400">
-            {t("firewall.events.subtitle")}
-          </p>
-        </div>
-
-        {firewall.recentEvents.length === 0 ? (
-          <div className="px-5 py-8 text-center text-xs text-slate-400">
-            {t("firewall.events.empty")}
-          </div>
-        ) : (
-          <ul
-            data-testid="security-events-log"
-            className="divide-y divide-slate-800/70"
-          >
-            {firewall.recentEvents.map((evt) => {
-              const style = RISK_STYLES[evt.severity];
-              return (
-                <li
-                  key={evt.id}
-                  className="flex flex-col justify-between gap-2 px-4 py-3 sm:flex-row sm:items-center sm:px-5"
-                >
-                  <div className="flex items-start gap-2.5">
-                    <span
-                      className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${style.dot}`}
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${style.chip}`}
-                        >
-                          {t(`firewall.events.kinds.${evt.kind}`)}
-                        </span>
-                        <span className="text-xs font-medium text-slate-100">
-                          {evt.summary}
-                        </span>
-                      </div>
-                      {evt.detail && (
-                        <p className="mt-0.5 font-mono text-[11px] text-slate-400">
-                          {evt.detail}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-slate-500">
-                    {formatTimestamp(evt.timestampUnixMs, locale)}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
     </div>
   );
-}
+});

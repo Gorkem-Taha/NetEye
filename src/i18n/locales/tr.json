@@ -2,21 +2,55 @@
   "app": {
     "name": "NetEye",
     "subtitle": "Ağ İstihbaratı ve Güvenliği",
-    "phaseBadge": "Faz 5 · Tarayıcı Eşlikçi Kalkanı",
+    "phaseBadge": "NetEye Masaüstü",
     "previewMode": "Tarayıcı Önizlemesi",
+    "previewShort": "Önizleme",
     "offlineFirstNote": "Çevrimdışı-öncelikli telemetri · Tüm tanılama verileri yalnızca cihazınızda kalır",
     "lastUpdated": "Son güncelleme: {{time}}"
   },
+  "sidebar": {
+    "categories": {
+      "monitor": "İzleme",
+      "defense": "Koruma",
+      "system": "Sistem"
+    },
+    "guideButton": "Rehber"
+  },
+  "header": {
+    "subtitles": {
+      "overview": "Bağlantı durumu, ağ geçidi, DNS çözümleyicileri ve aktif ağ bağdaştırıcıları",
+      "services": "Hangi uygulamanın hangi internet servisini kullandığını görün ve tek tıkla kesin",
+      "traffic": "Süreç bazlı canlı TCP/UDP bağlantıları ve sade dilde bağlantı açıklamaları",
+      "ports": "Bilgisayarınızda dışarıdan bağlantı bekleyen açık soketler",
+      "firewall": "Uygulama, alan adı, IP ve portları engelleyin; dosya bütünlüğünü denetleyin",
+      "privacy": "Şifreli DNS, WireGuard bölünmüş tünel, Tor yönlendirmesi ve sızıntı denetimi",
+      "system": "Ağ donanımı envanteri, Android mobil kalkanı ve tarayıcı eklentisi"
+    }
+  },
   "tabs": {
     "label": "NetEye Görünümleri",
-    "overview": "Genel Bakış",
+    "overview": "Özet",
+    "services": "Uygulama & Servisler",
     "traffic": "Canlı Trafik",
     "ports": "Açık Portlar",
     "inventory": "Derin Ağ",
     "firewall": "Güvenlik Duvarı",
-    "privacy": "Gizlilik Kalkanı",
+    "privacy": "Gizlilik & Tünel",
+    "system": "Ağ & Cihazlar",
     "android": "Android APK",
     "browser": "Tarayıcı Kalkanı"
+  },
+  "system": {
+    "subTabsLabel": "Sistem ve Cihaz alt sekmeleri",
+    "subTabs": {
+      "hardware": "Ağ Donanımı",
+      "android": "Android APK",
+      "browser": "Tarayıcı Eklentisi"
+    }
+  },
+  "polling": {
+    "label": "Yenileme aralığı",
+    "paused": "Duraklat"
   },
   "actions": {
     "refresh": "Yenile",
@@ -26,8 +60,9 @@
     "showVirtual": "Loopback ve sanalları göster ({{count}})",
     "hideVirtual": "Loopback ve sanalları gizle ({{count}})",
     "openLiveTraffic": "Canlı Trafiği İncele",
+    "openServicesAtlas": "Uygulama & Servisler",
     "openDeepInventory": "Derin Ağ Envanterini Aç",
-    "autoRefreshOn": "Oto-yenileme: AÇIK (2sn)",
+    "autoRefreshOn": "Oto-yenileme: AÇIK",
     "autoRefreshOff": "Oto-yenileme: Duraklatıldı",
     "clearFilters": "Filtreleri temizle",
     "showDetails": "Detaylar",
@@ -228,7 +263,86 @@
     "sha256Label": "SHA-256",
     "threatCategoryLabel": "Kategori",
     "empty": "Mevcut filtrelere uyan aktif bağlantı bulunamadı.",
-    "noConnections": "Bu anlık görüntüde aktif bağlantı yakalanmadı."
+    "noConnections": "Bu anlık görüntüde aktif bağlantı yakalanmadı.",
+    "inspectorHint": "Sade dilde açıklama görmek için herhangi bir bağlantı satırına tıklayın.",
+    "showMore": "Daha fazla göster (+{{count}})",
+    "inspector": {
+      "whatIsHappening": "Burada ne oluyor?"
+    }
+  },
+  "services": {
+    "loading": "Canlı servis ve uygulama haritası hazırlanıyor…",
+    "modeLabel": "Gruplama görünümü",
+    "modes": {
+      "byService": "Servislere Göre",
+      "byApp": "Uygulamalara Göre"
+    },
+    "searchPlaceholder": "Servis, port, uygulama veya IP ara…",
+    "summary": {
+      "totalServices": "Aktif Servis",
+      "totalApps": "Ağ Uygulaması",
+      "totalConnections": "Eşlenen Soket",
+      "needsReview": "İnceleme Gereken"
+    },
+    "categories": {
+      "all": "Tüm Kategoriler",
+      "web": "Web",
+      "dns": "DNS",
+      "remote": "Uzak Erişim",
+      "local_network": "Yerel Ağ",
+      "vpn_privacy": "VPN & Tor",
+      "database": "Veritabanı",
+      "mail": "E-Posta",
+      "system": "Sistem",
+      "danger": "Yüksek Risk",
+      "custom": "Özel"
+    },
+    "appKinds": {
+      "all": "Tüm Uygulamalar",
+      "user": "Kullanıcı",
+      "system": "Sistem Servisleri",
+      "unrecognized": "Tanınmayan"
+    },
+    "badges": {
+      "system": "Sistem",
+      "unrecognized": "Tanınmayan"
+    },
+    "appsCount": "{{count}} uygulama",
+    "appsCount_other": "{{count}} uygulama",
+    "connCount": "{{count}} bağl.",
+    "connCount_other": "{{count}} bağl.",
+    "servicesCount": "{{count}} servis",
+    "servicesCount_other": "{{count}} servis",
+    "emptyServices": "Mevcut filtrelere uyan aktif ağ servisi bulunamadı.",
+    "emptyApps": "Mevcut filtrelere uyan aktif uygulama bulunamadı.",
+    "inspector": {
+      "whatIsService": "Bu servis nedir?",
+      "isItSafe": "Güvenli mi?",
+      "appsUsingService": "Şu an bu servisi kullanan uygulamalar ({{count}})",
+      "whatIsApp": "Bu uygulama nedir?",
+      "cutAppInternet": "Uygulamanın İnternetini Kes",
+      "servicesUsed": "Kullandığı Servisler ve Portlar",
+      "listeningPorts": "Dinlediği portlar",
+      "remoteEndpoints": "Bağlandığı Uzak Adresler",
+      "binaryIdentity": "Dosya Kimliği",
+      "selectHint": "Sade dilde açıklama ve ayrıntılar için soldan bir servis veya uygulama seçin."
+    }
+  },
+  "guide": {
+    "title": "Ağ ve Güvenlik Rehberi",
+    "subtitle": "NetEye'daki tüm terimlerin, bağlantı durumlarının ve kalkanların sade açıklamaları",
+    "close": "Kapat",
+    "whatIsThis": "Bu nedir?",
+    "searchPlaceholder": "Terim ara (DNS, ağ geçidi, ESTABLISHED, 0.0.0.0, Kill-Switch…)",
+    "categoryLabel": "Rehber kategorileri",
+    "empty": "Aramanızla eşleşen rehber kaydı bulunamadı.",
+    "categories": {
+      "all": "Tüm Konular",
+      "basics": "Ağ Temelleri",
+      "states": "Bağlantı Durumları",
+      "risks": "Risk Renkleri",
+      "protection": "Koruma Araçları"
+    }
   },
   "ports": {
     "title": "Açık Portlar (Dinleyen Soketler)",

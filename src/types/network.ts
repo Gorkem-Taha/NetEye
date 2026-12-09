@@ -598,3 +598,79 @@ export interface BrowserActionResult {
   message: string;
   state: BrowserCompanionStateSnapshot;
 }
+
+// ============================================================================
+// Service -> Apps & App -> Services Atlas
+// ============================================================================
+
+export type ServiceCategory =
+  | "web"
+  | "dns"
+  | "remote"
+  | "local_network"
+  | "vpn_privacy"
+  | "database"
+  | "mail"
+  | "system"
+  | "danger"
+  | "custom";
+
+export interface ServiceAppConsumer {
+  processName: string;
+  knownAppKey: string | null;
+  pids: number[];
+  processPath: string | null;
+  processSha256: string | null;
+  connectionCount: number;
+  outboundCount: number;
+  inboundCount: number;
+  listeningCount: number;
+  remoteAddresses: string[];
+  isBlockedByRule: boolean;
+  riskLevel: RiskLevel;
+}
+
+export interface ServiceUsageGroup {
+  id: string;
+  serviceKey: string;
+  serviceName: string;
+  port: number;
+  protocols: TransportProtocol[];
+  category: ServiceCategory;
+  isEncrypted: boolean;
+  riskLevel: RiskLevel;
+  riskReasons: string[];
+  totalConnections: number;
+  outboundCount: number;
+  inboundCount: number;
+  listeningCount: number;
+  apps: ServiceAppConsumer[];
+}
+
+export interface AppUsageGroup {
+  processName: string;
+  knownAppKey: string | null;
+  isSystemProcess: boolean;
+  pids: number[];
+  processPath: string | null;
+  processSha256: string | null;
+  totalConnections: number;
+  outboundCount: number;
+  inboundCount: number;
+  listeningPorts: number[];
+  servicesUsed: string[];
+  serviceKeys: string[];
+  remoteAddresses: string[];
+  isBlockedByRule: boolean;
+  riskLevel: RiskLevel;
+  riskReasons: string[];
+}
+
+export interface ServiceAppAtlas {
+  services: ServiceUsageGroup[];
+  apps: AppUsageGroup[];
+  totalServices: number;
+  totalApps: number;
+  totalConnections: number;
+  collectedAtUnixMs: number;
+}

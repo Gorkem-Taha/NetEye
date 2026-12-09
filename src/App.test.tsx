@@ -20,6 +20,7 @@ import type {
   RiskLevel,
   RuleAction,
   RuleTargetType,
+  ServiceAppAtlas,
   SplitTunnelMode,
 } from "./types/network";
 import type {
@@ -37,6 +38,7 @@ const mockFetchDeepNetworkInventory =
   vi.fn<() => Promise<DeepNetworkInventory>>();
 const mockFetchLiveTrafficSnapshot =
   vi.fn<() => Promise<LiveTrafficSnapshot>>();
+const mockFetchServiceAppAtlas = vi.fn<() => Promise<ServiceAppAtlas>>();
 const mockRunNetworkDiagnostics =
   vi.fn<(includeExternalIp: boolean) => Promise<NetworkDiagnostics>>();
 const mockFetchFirewallState = vi.fn<() => Promise<FirewallStateSnapshot>>();
@@ -134,6 +136,7 @@ vi.mock("./services/network", () => ({
   fetchNetworkOverview: () => mockFetchNetworkOverview(),
   fetchDeepNetworkInventory: () => mockFetchDeepNetworkInventory(),
   fetchLiveTrafficSnapshot: () => mockFetchLiveTrafficSnapshot(),
+  fetchServiceAppAtlas: () => mockFetchServiceAppAtlas(),
   runNetworkDiagnostics: (includeExternalIp: boolean) =>
     mockRunNetworkDiagnostics(includeExternalIp),
   fetchFirewallState: () => mockFetchFirewallState(),
@@ -826,11 +829,193 @@ function makeBrowserCompanionState(
   };
 }
 
+function makeServiceAppAtlas(
+  overrides: Partial<ServiceAppAtlas> = {},
+): ServiceAppAtlas {
+  return {
+    services: [
+      {
+        id: "svc-danger-4444",
+        serviceKey: "suspicious_service",
+        serviceName: "Reverse Shell / Suspicious (4444)",
+        port: 4444,
+        protocols: ["tcp"],
+        category: "danger",
+        isEncrypted: false,
+        riskLevel: "danger",
+        riskReasons: ["blocklisted_ip", "suspicious_port"],
+        totalConnections: 1,
+        outboundCount: 1,
+        inboundCount: 0,
+        listeningCount: 0,
+        apps: [
+          {
+            processName: "rogue-bin",
+            knownAppKey: null,
+            pids: [7777],
+            processPath: "/tmp/rogue-bin",
+            processSha256:
+              "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+            connectionCount: 1,
+            outboundCount: 1,
+            inboundCount: 0,
+            listeningCount: 0,
+            remoteAddresses: ["198.51.100.77"],
+            isBlockedByRule: false,
+            riskLevel: "danger",
+          },
+        ],
+      },
+      {
+        id: "svc-https-443",
+        serviceKey: "https",
+        serviceName: "HTTPS",
+        port: 443,
+        protocols: ["tcp"],
+        category: "web",
+        isEncrypted: true,
+        riskLevel: "safe",
+        riskReasons: ["encrypted_known_service"],
+        totalConnections: 4,
+        outboundCount: 4,
+        inboundCount: 0,
+        listeningCount: 0,
+        apps: [
+          {
+            processName: "firefox",
+            knownAppKey: "firefox",
+            pids: [3001],
+            processPath: "/usr/lib/firefox/firefox",
+            processSha256:
+              "9999888877776666555544443333222211110000ffffeeeeddddccccbbbbaaaa",
+            connectionCount: 3,
+            outboundCount: 3,
+            inboundCount: 0,
+            listeningCount: 0,
+            remoteAddresses: ["140.82.121.4"],
+            isBlockedByRule: false,
+            riskLevel: "safe",
+          },
+          {
+            processName: "code",
+            knownAppKey: "code",
+            pids: [5190],
+            processPath: "/usr/share/code/code",
+            processSha256: null,
+            connectionCount: 1,
+            outboundCount: 1,
+            inboundCount: 0,
+            listeningCount: 0,
+            remoteAddresses: ["20.190.159.2"],
+            isBlockedByRule: false,
+            riskLevel: "safe",
+          },
+        ],
+      },
+      {
+        id: "svc-dns-53",
+        serviceKey: "dns",
+        serviceName: "DNS",
+        port: 53,
+        protocols: ["udp"],
+        category: "dns",
+        isEncrypted: false,
+        riskLevel: "suspicious",
+        riskReasons: ["plain_dns"],
+        totalConnections: 1,
+        outboundCount: 1,
+        inboundCount: 0,
+        listeningCount: 0,
+        apps: [
+          {
+            processName: "systemd-resolved",
+            knownAppKey: "systemd-resolved",
+            pids: [612],
+            processPath: "/usr/lib/systemd/systemd-resolved",
+            processSha256: null,
+            connectionCount: 1,
+            outboundCount: 1,
+            inboundCount: 0,
+            listeningCount: 0,
+            remoteAddresses: ["1.1.1.1"],
+            isBlockedByRule: false,
+            riskLevel: "suspicious",
+          },
+        ],
+      },
+    ],
+    apps: [
+      {
+        processName: "rogue-bin",
+        knownAppKey: null,
+        isSystemProcess: false,
+        pids: [7777],
+        processPath: "/tmp/rogue-bin",
+        processSha256:
+          "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+        totalConnections: 1,
+        outboundCount: 1,
+        inboundCount: 0,
+        listeningPorts: [],
+        servicesUsed: ["Reverse Shell / Suspicious (4444)"],
+        serviceKeys: ["suspicious_service"],
+        remoteAddresses: ["198.51.100.77"],
+        isBlockedByRule: false,
+        riskLevel: "danger",
+        riskReasons: ["blocklisted_ip", "suspicious_port"],
+      },
+      {
+        processName: "firefox",
+        knownAppKey: "firefox",
+        isSystemProcess: false,
+        pids: [3001],
+        processPath: "/usr/lib/firefox/firefox",
+        processSha256:
+          "9999888877776666555544443333222211110000ffffeeeeddddccccbbbbaaaa",
+        totalConnections: 3,
+        outboundCount: 3,
+        inboundCount: 0,
+        listeningPorts: [],
+        servicesUsed: ["HTTPS (443)"],
+        serviceKeys: ["https"],
+        remoteAddresses: ["140.82.121.4"],
+        isBlockedByRule: false,
+        riskLevel: "safe",
+        riskReasons: ["encrypted_known_service"],
+      },
+      {
+        processName: "systemd-resolved",
+        knownAppKey: "systemd-resolved",
+        isSystemProcess: true,
+        pids: [612],
+        processPath: "/usr/lib/systemd/systemd-resolved",
+        processSha256: null,
+        totalConnections: 1,
+        outboundCount: 1,
+        inboundCount: 0,
+        listeningPorts: [53],
+        servicesUsed: ["DNS (53)"],
+        serviceKeys: ["dns"],
+        remoteAddresses: ["1.1.1.1"],
+        isBlockedByRule: false,
+        riskLevel: "suspicious",
+        riskReasons: ["plain_dns"],
+      },
+    ],
+    totalServices: 3,
+    totalApps: 3,
+    totalConnections: 6,
+    collectedAtUnixMs: 1_733_220_000_000,
+    ...overrides,
+  };
+}
+
 describe("App", () => {
   beforeEach(() => {
     mockFetchNetworkOverview.mockReset();
     mockFetchDeepNetworkInventory.mockReset();
     mockFetchLiveTrafficSnapshot.mockReset();
+    mockFetchServiceAppAtlas.mockReset();
     mockRunNetworkDiagnostics.mockReset();
     mockFetchFirewallState.mockReset();
     mockAddFirewallRule.mockReset();
@@ -869,6 +1054,7 @@ describe("App", () => {
 
     mockFetchDeepNetworkInventory.mockResolvedValue(makeInventory());
     mockFetchLiveTrafficSnapshot.mockResolvedValue(makeTraffic());
+    mockFetchServiceAppAtlas.mockResolvedValue(makeServiceAppAtlas());
     mockFetchFirewallState.mockResolvedValue(makeFirewallState());
     mockFetchPrivacyState.mockResolvedValue(makePrivacyState());
     mockFetchAndroidState.mockResolvedValue(makeAndroidState());
@@ -1053,13 +1239,13 @@ describe("App", () => {
     );
     expect(screen.getByTestId("listening-ports-table")).toBeInTheDocument();
 
-    // Switch to Deep Inventory
-    fireEvent.click(screen.getByTestId("tab-inventory"));
-    expect(screen.getByTestId("tab-inventory")).toHaveAttribute(
+    // Switch to System -> Network Hardware (Deep Inventory)
+    fireEvent.click(screen.getByTestId("tab-system"));
+    expect(screen.getByTestId("tab-system")).toHaveAttribute(
       "aria-selected",
       "true",
     );
-    expect(screen.getByTestId("routing-table")).toBeInTheDocument();
+    expect(await screen.findByTestId("routing-table")).toBeInTheDocument();
     expect(screen.getByTestId("arp-table")).toBeInTheDocument();
 
     // Switch back to Overview
@@ -1161,10 +1347,10 @@ describe("App", () => {
     render(<App />);
 
     expect(await screen.findByText("workstation-01")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("tab-inventory"));
+    fireEvent.click(screen.getByTestId("tab-system"));
 
     // ARP Spoof banner
-    const spoofBanner = screen.getByTestId("arp-spoof-banner");
+    const spoofBanner = await screen.findByTestId("arp-spoof-banner");
     expect(spoofBanner).toHaveTextContent("Potential ARP Spoofing Detected");
 
     // Wi-Fi panel
@@ -1393,9 +1579,9 @@ describe("App", () => {
 
     expect(await screen.findByText("workstation-01")).toBeInTheDocument();
 
-    // Navigate to Firewall tab
+    // Navigate to Firewall tab (lazy-loaded)
     fireEvent.click(screen.getByTestId("tab-firewall"));
-    expect(screen.getByTestId("firewall-tab")).toBeInTheDocument();
+    expect(await screen.findByTestId("firewall-tab")).toBeInTheDocument();
 
     // Add a new domain block rule
     fireEvent.change(screen.getByLabelText("Target Type"), {
@@ -1553,10 +1739,12 @@ describe("App", () => {
 
     expect(await screen.findByText("workstation-01")).toBeInTheDocument();
 
-    // Open Privacy Shield tab
+    // Open Privacy Shield tab (lazy-loaded)
     fireEvent.click(screen.getByTestId("tab-privacy"));
-    expect(screen.getByTestId("privacy-tab")).toBeInTheDocument();
-    expect(screen.getByTestId("privacy-score-value")).toHaveTextContent("—");
+    expect(await screen.findByTestId("privacy-tab")).toBeInTheDocument();
+    expect(await screen.findByTestId("privacy-score-value")).toHaveTextContent(
+      "—",
+    );
 
     // Run Leak Audit
     fireEvent.click(screen.getByTestId("run-leak-audit-button"));
@@ -1600,7 +1788,7 @@ describe("App", () => {
     fireEvent.click(screen.getByTestId("tab-privacy"));
 
     // Test a blocked ad domain
-    fireEvent.change(screen.getByTestId("dns-test-input"), {
+    fireEvent.change(await screen.findByTestId("dns-test-input"), {
       target: { value: "doubleclick.net" },
     });
     fireEvent.click(screen.getByTestId("dns-test-submit"));
@@ -1678,7 +1866,7 @@ describe("App", () => {
     fireEvent.click(screen.getByTestId("tab-privacy"));
 
     // Import WireGuard .conf profile
-    fireEvent.change(screen.getByTestId("wg-profile-name-input"), {
+    fireEvent.change(await screen.findByTestId("wg-profile-name-input"), {
       target: { value: "Zurich-WG" },
     });
     fireEvent.change(screen.getByTestId("wg-config-textarea"), {
@@ -1757,7 +1945,7 @@ describe("App", () => {
     fireEvent.click(screen.getByTestId("tab-privacy"));
 
     // Toggle Tor Mode ON
-    const torToggle = screen.getByTestId("tor-mode-toggle");
+    const torToggle = await screen.findByTestId("tor-mode-toggle");
     expect(torToggle).toHaveAttribute("aria-checked", "false");
     fireEvent.click(torToggle);
 
@@ -1795,16 +1983,16 @@ describe("App", () => {
 
     expect(await screen.findByText("workstation-01")).toBeInTheDocument();
 
-    // Verify 7th tab shows blocked-apps count badge (1)
-    const androidTabButton = screen.getByTestId("tab-android");
-    expect(androidTabButton).toHaveTextContent("Android APK");
-    expect(androidTabButton).toHaveTextContent("1");
+    // Navigate to System -> Android APK sub-tab
+    fireEvent.click(screen.getByTestId("tab-system"));
+    const androidSubTab = await screen.findByTestId("system-subtab-android");
+    expect(androidSubTab).toHaveTextContent("Android APK");
 
-    fireEvent.click(androidTabButton);
-    expect(screen.getByTestId("android-tab")).toBeInTheDocument();
-    expect(screen.getByTestId("android-platform-pill")).toHaveTextContent(
-      "Desktop Staging / ADB Bridge",
-    );
+    fireEvent.click(androidSubTab);
+    expect(await screen.findByTestId("android-tab")).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("android-platform-pill"),
+    ).toHaveTextContent("Desktop Staging / ADB Bridge");
     expect(screen.getByTestId("android-vpn-enabled-toggle")).toHaveAttribute(
       "aria-checked",
       "true",
@@ -1872,9 +2060,10 @@ describe("App", () => {
 
     render(<App />);
     expect(await screen.findByText("workstation-01")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("tab-android"));
+    fireEvent.click(screen.getByTestId("tab-system"));
+    fireEvent.click(await screen.findByTestId("system-subtab-android"));
 
-    const instagramBtn = screen.getByTestId(
+    const instagramBtn = await screen.findByTestId(
       "android-app-block-com.instagram.android",
     );
     expect(instagramBtn).toHaveTextContent("Block Internet");
@@ -1938,10 +2127,11 @@ describe("App", () => {
 
     render(<App />);
     expect(await screen.findByText("workstation-01")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("tab-android"));
+    fireEvent.click(screen.getByTestId("tab-system"));
+    fireEvent.click(await screen.findByTestId("system-subtab-android"));
 
     // Select WireGuard Tunnel exit, update DNS, enable Strict Lockdown, and save
-    fireEvent.click(screen.getByTestId("android-exit-wireguard"));
+    fireEvent.click(await screen.findByTestId("android-exit-wireguard"));
     fireEvent.change(screen.getByTestId("android-dns-input"), {
       target: { value: "https://dns.quad9.net/dns-query" },
     });
@@ -2037,10 +2227,11 @@ describe("App", () => {
 
     render(<App />);
     expect(await screen.findByText("workstation-01")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("tab-android"));
+    fireEvent.click(screen.getByTestId("tab-system"));
+    fireEvent.click(await screen.findByTestId("system-subtab-android"));
 
     // 1. Add custom package entry
-    fireEvent.change(screen.getByTestId("android-add-package-input"), {
+    fireEvent.change(await screen.findByTestId("android-add-package-input"), {
       target: { value: "com.example.tracker" },
     });
     fireEvent.change(screen.getByTestId("android-add-name-input"), {
@@ -2097,20 +2288,16 @@ describe("App", () => {
 
     expect(await screen.findByText("workstation-01")).toBeInTheDocument();
 
-    // Overview roadmap strip marks Browser Companion shield as active
-    const browserShieldCard = document.querySelector('[data-shield="browser"]');
-    expect(browserShieldCard).toHaveAttribute("data-status", "active");
+    // Navigate to System -> Browser Extension sub-tab
+    fireEvent.click(screen.getByTestId("tab-system"));
+    const browserSubTab = await screen.findByTestId("system-subtab-browser");
+    expect(browserSubTab).toHaveTextContent("Browser Extension");
 
-    // Verify 8th tab shows active protected tabs badge (12)
-    const browserTabButton = screen.getByTestId("tab-browser");
-    expect(browserTabButton).toHaveTextContent("Browser Shield");
-    expect(browserTabButton).toHaveTextContent("12");
-
-    fireEvent.click(browserTabButton);
-    expect(screen.getByTestId("browser-tab")).toBeInTheDocument();
-    expect(screen.getByTestId("browser-connection-badge")).toHaveTextContent(
-      "Connected",
-    );
+    fireEvent.click(browserSubTab);
+    expect(await screen.findByTestId("browser-tab")).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("browser-connection-badge"),
+    ).toHaveTextContent("Connected");
     expect(screen.getByTestId("browser-kpi-tracking-params")).toHaveTextContent(
       "148",
     );
@@ -2164,9 +2351,10 @@ describe("App", () => {
 
     render(<App />);
     expect(await screen.findByText("workstation-01")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("tab-browser"));
+    fireEvent.click(screen.getByTestId("tab-system"));
+    fireEvent.click(await screen.findByTestId("system-subtab-browser"));
 
-    const webrtcToggle = screen.getByTestId("browser-toggle-webrtc");
+    const webrtcToggle = await screen.findByTestId("browser-toggle-webrtc");
     const fingerprintToggle = screen.getByTestId("browser-toggle-fingerprint");
     const gpcToggle = screen.getByTestId("browser-toggle-gpc");
 
@@ -2241,10 +2429,11 @@ describe("App", () => {
 
     render(<App />);
     expect(await screen.findByText("workstation-01")).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("tab-browser"));
+    fireEvent.click(screen.getByTestId("tab-system"));
+    fireEvent.click(await screen.findByTestId("system-subtab-browser"));
 
     // Add exempt domain
-    fireEvent.change(screen.getByTestId("browser-exempt-domain-input"), {
+    fireEvent.change(await screen.findByTestId("browser-exempt-domain-input"), {
       target: { value: "figma.com" },
     });
     fireEvent.click(screen.getByTestId("browser-add-exempt-submit"));
@@ -2281,5 +2470,207 @@ describe("App", () => {
     expect(screen.getByTestId("browser-kpi-tracking-params")).toHaveTextContent(
       "155",
     );
+  });
+
+  // ==========================================================================
+  // Pro UI, Lazy Loading, Service-App Atlas & Plain-Language Beginner Guide
+  // ==========================================================================
+
+  it("loads secondary telemetry lazily on demand rather than on initial mount", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+
+    render(<App />);
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+
+    // Core data fetched on mount
+    expect(mockFetchNetworkOverview).toHaveBeenCalledTimes(1);
+    expect(mockFetchLiveTrafficSnapshot).toHaveBeenCalledTimes(1);
+    expect(mockFetchFirewallState).toHaveBeenCalledTimes(1);
+
+    // Secondary heavy sections are NOT fetched until visited
+    expect(mockFetchServiceAppAtlas).not.toHaveBeenCalled();
+    expect(mockFetchPrivacyState).not.toHaveBeenCalled();
+    expect(mockFetchDeepNetworkInventory).not.toHaveBeenCalled();
+    expect(mockFetchAndroidState).not.toHaveBeenCalled();
+    expect(mockFetchBrowserCompanionState).not.toHaveBeenCalled();
+
+    // Visit Apps & Services -> triggers lazy atlas fetch once
+    fireEvent.click(screen.getByTestId("tab-services"));
+    await waitFor(() => {
+      expect(mockFetchServiceAppAtlas).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("renders Apps & Services Atlas in By Service and By Application modes with one-click blocking", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+    mockAddFirewallRule.mockImplementation(
+      async (targetType, targetValue, action, note) => ({
+        success: true,
+        message: `Applied ${action} for ${targetType} ${targetValue}`,
+        enforcementMode: "dry_run",
+        processKilled: false,
+        state: makeFirewallState({
+          rules: [
+            {
+              id: `rule-${targetType}-${targetValue}`,
+              targetType,
+              targetValue,
+              action,
+              enabled: true,
+              note: note ?? null,
+              createdAtUnixMs: 1_733_220_090_000,
+            },
+            ...makeFirewallState().rules,
+          ],
+        }),
+      }),
+    );
+
+    render(<App />);
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("tab-services"));
+    expect(await screen.findByTestId("atlas-services-list")).toBeInTheDocument();
+    expect(screen.getByTestId("atlas-total-services")).toHaveTextContent("3");
+    expect(screen.getByTestId("atlas-total-apps")).toHaveTextContent("3");
+
+    // Select HTTPS service and verify plain-language guide + consumers list
+    fireEvent.click(screen.getByTestId("atlas-service-row-svc-https-443"));
+    const inspector = screen.getByTestId("atlas-detail-inspector");
+    expect(inspector).toHaveTextContent("What is this service?");
+    expect(inspector).toHaveTextContent("HTTPS encrypts communication");
+    expect(within(inspector).getByTestId("atlas-consumer-firefox")).toBeInTheDocument();
+    expect(within(inspector).getByTestId("atlas-consumer-code")).toBeInTheDocument();
+
+    // One-click Cut App on code from By Service inspector
+    fireEvent.click(within(inspector).getByTestId("atlas-cut-app-code"));
+    await waitFor(() => {
+      expect(mockAddFirewallRule).toHaveBeenCalledWith(
+        "app",
+        "code",
+        "block",
+        "Blocked from HTTPS atlas",
+      );
+    });
+
+    // One-click Block Port 443
+    fireEvent.click(within(inspector).getByTestId("atlas-block-port-443"));
+    await waitFor(() => {
+      expect(mockAddFirewallRule).toHaveBeenCalledWith(
+        "port",
+        "443",
+        "block",
+        "Blocked HTTPS (port 443)",
+      );
+    });
+
+    // Switch to By Application mode
+    fireEvent.click(screen.getByTestId("atlas-mode-apps"));
+    expect(screen.getByTestId("atlas-apps-list")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("atlas-app-row-rogue-bin"));
+    expect(inspector).toHaveTextContent("What is this app?");
+    expect(inspector).toHaveTextContent("/tmp/rogue-bin");
+
+    // Cut rogue-bin internet from By Application inspector
+    fireEvent.click(within(inspector).getByTestId("atlas-app-cut-rogue-bin"));
+    await waitFor(() => {
+      expect(mockAddFirewallRule).toHaveBeenCalledWith(
+        "app",
+        "rogue-bin",
+        "block",
+        "Blocked via Apps & Services Atlas",
+      );
+    });
+  });
+
+  it("opens plain-language Live Traffic Connection Inspector on row click and paginates >50 rows", async () => {
+    const manyConnections = Array.from({ length: 65 }, (_, index) => ({
+      id: `conn-bulk-${index}`,
+      protocol: "tcp" as const,
+      direction: "outbound" as const,
+      state: "ESTABLISHED",
+      localAddress: "10.0.0.25",
+      localPort: 40000 + index,
+      remoteAddress: "140.82.121.4",
+      remotePort: 443,
+      remoteHost: `host-${index}.example.org`,
+      pid: 3001,
+      processName: "firefox",
+      processPath: "/usr/lib/firefox/firefox",
+      processSha256: null,
+      isEncryptedPort: true,
+      riskLevel: "safe" as const,
+      riskReasons: ["encrypted_known_service"],
+      threatCategory: null,
+      promptRecommended: false,
+    }));
+
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+    mockFetchLiveTrafficSnapshot.mockResolvedValueOnce(
+      makeTraffic({
+        connections: manyConnections,
+        summary: {
+          totalConnections: 65,
+          outboundCount: 65,
+          inboundCount: 0,
+          listeningCount: 0,
+          safeCount: 65,
+          suspiciousCount: 0,
+          dangerCount: 0,
+        },
+      }),
+    );
+
+    render(<App />);
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("tab-traffic"));
+    const table = screen.getByTestId("live-traffic-table");
+
+    // Only 50 rows mounted initially for low-resource DOM
+    expect(within(table).getAllByRole("row")).toHaveLength(51); // 1 header + 50 rows
+
+    // Click row to open plain-language Connection Inspector
+    fireEvent.click(screen.getByTestId("traffic-row-conn-bulk-0"));
+    expect(screen.getByTestId("connection-inspector")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("connection-inspector-summary"),
+    ).toHaveTextContent("Mozilla Firefox (PID 3001)");
+
+    // Click Show more (+15) to render remaining rows
+    fireEvent.click(screen.getByTestId("traffic-show-more"));
+    expect(within(table).getAllByRole("row")).toHaveLength(66); // 1 header + 65 rows
+  });
+
+  it("opens Beginner Glossary Drawer and contextual InfoTip popovers in EN and TR", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+
+    render(<App />);
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+
+    // Open contextual InfoTip on Default Gateway
+    fireEvent.click(screen.getByTestId("infotip-gateway"));
+    const popover = screen.getByTestId("infotip-popover-gateway");
+    expect(popover).toHaveTextContent("Default Gateway (Your Router)");
+
+    // Open Glossary Drawer from sidebar footer
+    fireEvent.click(screen.getByTestId("open-glossary-button"));
+    const drawer = screen.getByTestId("glossary-drawer");
+    expect(drawer).toHaveTextContent("Network & Security Guide");
+
+    // Filter glossary by search query
+    fireEvent.change(screen.getByTestId("glossary-search-input"), {
+      target: { value: "ESTABLISHED" },
+    });
+    expect(
+      within(drawer).getByTestId("glossary-entry-state-established"),
+    ).toBeInTheDocument();
+    expect(
+      within(drawer).queryByTestId("glossary-entry-ip-address"),
+    ).not.toBeInTheDocument();
+
+    // Close drawer
+    fireEvent.click(screen.getByTestId("glossary-close-button"));
+    expect(screen.queryByTestId("glossary-drawer")).not.toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { memo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Activity,
@@ -70,7 +70,7 @@ function getBrowserBadgeLabel(browser: NativeHostBrowser): string {
   }
 }
 
-export function BrowserTab({
+export const BrowserTab = memo(function BrowserTab({
   browser,
   busy,
   syncing,
@@ -112,13 +112,10 @@ export function BrowserTab({
     return (
       <section
         data-testid="browser-tab-loading"
-        className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-slate-800/80 bg-slate-900/60 px-6 py-16 text-center"
+        className="flex flex-col items-center justify-center gap-2.5 rounded-lg border border-[#222938] bg-[#12161f] px-4 py-12 text-center"
       >
-        <Puzzle
-          className="h-8 w-8 animate-pulse text-cyan-400"
-          aria-hidden="true"
-        />
-        <p className="text-sm font-medium text-slate-300">
+        <Puzzle className="h-6 w-6 text-cyan-400" aria-hidden="true" />
+        <p className="text-xs font-medium text-slate-300">
           {t("browser.loading")}
         </p>
       </section>
@@ -211,32 +208,32 @@ export function BrowserTab({
   ).length;
 
   return (
-    <div data-testid="browser-tab" className="flex flex-col gap-6">
+    <div data-testid="browser-tab" className="flex flex-col gap-4">
       {/* ================================================================= */}
       {/* 1. Browser Companion Status & Telemetry Hero Card                 */}
       {/* ================================================================= */}
       <section
         data-testid="browser-hero-card"
         aria-labelledby="browser-hero-heading"
-        className="rounded-2xl border border-slate-800/80 bg-slate-900/80 p-4 sm:p-5"
+        className="rounded-lg border border-[#222938] bg-[#12161f] p-4"
       >
-        <div className="flex flex-col gap-4 border-b border-slate-800/80 pb-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-start gap-3">
-            <div className="mt-0.5 rounded-xl border border-cyan-500/35 bg-cyan-500/15 p-2.5 text-cyan-300">
-              <Puzzle className="h-5 w-5" aria-hidden="true" />
+        <div className="flex flex-col gap-3 border-b border-[#222938] pb-3.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-start gap-2.5">
+            <div className="mt-0.5 rounded-md border border-[#222938] bg-[#171c26] p-2 text-cyan-400">
+              <Puzzle className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2
                   id="browser-hero-heading"
-                  className="text-base font-bold text-white sm:text-lg"
+                  className="text-sm font-bold text-slate-100 sm:text-base"
                 >
                   {t("browser.hero.title")}
                 </h2>
                 <span
                   data-testid="browser-connection-badge"
                   data-connected={browser.companionConnected ? "true" : "false"}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
                     browser.companionConnected
                       ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
                       : "border-amber-500/40 bg-amber-500/15 text-amber-200"
@@ -254,19 +251,19 @@ export function BrowserTab({
                     ? t("browser.hero.connected")
                     : t("browser.hero.standby")}
                 </span>
-                <span className="rounded-full border border-slate-700 bg-slate-950/80 px-2.5 py-0.5 font-mono text-[11px] text-slate-300">
+                <span className="rounded border border-[#222938] bg-[#0e1117] px-2 py-0.5 font-mono text-[11px] text-slate-300">
                   v{browser.extensionVersion}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-0.5 text-xs text-slate-400">
                 {t("browser.hero.subtitle")}
               </p>
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
-                <span className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-950/80 px-2 py-0.5 font-mono text-cyan-200">
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="inline-flex items-center gap-1 rounded border border-[#222938] bg-[#0e1117] px-2 py-0.5 font-mono text-cyan-300">
                   <Terminal className="h-3 w-3 text-cyan-400" aria-hidden="true" />
                   {browser.nativeHostName}
                 </span>
-                <span className="rounded-md border border-slate-800 bg-slate-950/80 px-2 py-0.5 font-mono text-slate-400">
+                <span className="rounded border border-[#222938] bg-[#0e1117] px-2 py-0.5 font-mono text-slate-400">
                   {t("browser.hero.lastHeartbeat", {
                     time: browser.lastHeartbeatUnixMs
                       ? formatTimestamp(browser.lastHeartbeatUnixMs, locale)
@@ -282,7 +279,7 @@ export function BrowserTab({
             disabled={busy || syncing}
             data-testid="browser-sync-heartbeat-button"
             onClick={handleSyncHeartbeat}
-            className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 self-start rounded-lg border border-cyan-500/45 bg-cyan-500/15 px-3.5 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50 lg:self-center"
+            className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 self-start rounded-md border border-cyan-500/45 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50 lg:self-center"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`}
@@ -295,30 +292,30 @@ export function BrowserTab({
         </div>
 
         {/* 4 Telemetry KPI Tiles */}
-        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <div className="rounded-xl border border-cyan-500/25 bg-cyan-950/20 p-3.5">
+        <div className="mt-3.5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+          <div className="rounded-md border border-[#222938] border-l-2 border-l-cyan-500 bg-[#0e1117] p-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-cyan-300">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 {t("browser.telemetry.trackingParams")}
               </p>
               <Link2 className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
             </div>
             <p
               data-testid="browser-kpi-tracking-params"
-              className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-cyan-100"
+              className="mt-1 font-mono text-xl font-bold tabular-nums text-cyan-200"
             >
               {formatNumber(browser.telemetry.trackingParamsStripped, locale)}
             </p>
-            <p className="mt-1 text-[11px] text-slate-400">
+            <p className="mt-0.5 text-[11px] text-slate-400">
               {t("browser.telemetry.trackingParamsSub", {
                 count: browser.strippedParamsCount,
               })}
             </p>
           </div>
 
-          <div className="rounded-xl border border-violet-500/25 bg-violet-950/20 p-3.5">
+          <div className="rounded-md border border-[#222938] border-l-2 border-l-violet-500 bg-[#0e1117] p-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-violet-300">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 {t("browser.telemetry.fingerprintMitigated")}
               </p>
               <Fingerprint
@@ -328,21 +325,21 @@ export function BrowserTab({
             </div>
             <p
               data-testid="browser-kpi-fingerprint"
-              className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-violet-100"
+              className="mt-1 font-mono text-xl font-bold tabular-nums text-violet-200"
             >
               {formatNumber(
                 browser.telemetry.fingerprintAttemptsMitigated,
                 locale,
               )}
             </p>
-            <p className="mt-1 text-[11px] text-slate-400">
+            <p className="mt-0.5 text-[11px] text-slate-400">
               {t("browser.telemetry.fingerprintSub")}
             </p>
           </div>
 
-          <div className="rounded-xl border border-rose-500/25 bg-rose-950/20 p-3.5">
+          <div className="rounded-md border border-[#222938] border-l-2 border-l-rose-500 bg-[#0e1117] p-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-rose-300">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 {t("browser.telemetry.webrtcBlocked")}
               </p>
               <WifiOff
@@ -352,18 +349,18 @@ export function BrowserTab({
             </div>
             <p
               data-testid="browser-kpi-webrtc"
-              className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-rose-100"
+              className="mt-1 font-mono text-xl font-bold tabular-nums text-rose-200"
             >
               {formatNumber(browser.telemetry.webrtcLeaksBlocked, locale)}
             </p>
-            <p className="mt-1 text-[11px] text-slate-400">
+            <p className="mt-0.5 text-[11px] text-slate-400">
               {t("browser.telemetry.webrtcSub")}
             </p>
           </div>
 
-          <div className="rounded-xl border border-emerald-500/25 bg-emerald-950/20 p-3.5">
+          <div className="rounded-md border border-[#222938] border-l-2 border-l-emerald-500 bg-[#0e1117] p-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 {t("browser.telemetry.protectedTabs")}
               </p>
               <Activity
@@ -373,11 +370,11 @@ export function BrowserTab({
             </div>
             <p
               data-testid="browser-kpi-tabs"
-              className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-emerald-100"
+              className="mt-1 font-mono text-xl font-bold tabular-nums text-emerald-200"
             >
               {formatNumber(browser.telemetry.activeProtectedTabs, locale)}
             </p>
-            <p className="mt-1 text-[11px] text-slate-400">
+            <p className="mt-0.5 text-[11px] text-slate-400">
               {t("browser.telemetry.trackersBlockedSub", {
                 count: browser.telemetry.blockedTrackersCount,
               })}
@@ -387,480 +384,481 @@ export function BrowserTab({
       </section>
 
       {/* ================================================================= */}
-      {/* 2. Web & Fingerprint Hardening Controls Card                      */}
+      {/* 2 & 3. Hardening Controls + Site Exemption Allowlist (2-Column)   */}
       {/* ================================================================= */}
-      <section
-        data-testid="browser-hardening-card"
-        aria-labelledby="browser-hardening-heading"
-        className="rounded-2xl border border-slate-800/80 bg-slate-900/80 p-4 sm:p-5"
-      >
-        <div className="border-b border-slate-800/80 pb-4">
-          <h2
-            id="browser-hardening-heading"
-            className="text-base font-bold text-white"
-          >
-            {t("browser.hardening.title")}
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-400">
-            {t("browser.hardening.subtitle")}
-          </p>
-        </div>
-
-        <form
-          onSubmit={(e) => void handleSaveSettings(e)}
-          className="mt-4 flex flex-col gap-3.5"
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        {/* 2. Web & Fingerprint Hardening Controls Card */}
+        <section
+          data-testid="browser-hardening-card"
+          aria-labelledby="browser-hardening-heading"
+          className="rounded-lg border border-[#222938] bg-[#12161f] p-4 xl:col-span-8"
         >
-          {/* WebRTC IP Leak Protection */}
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <WifiOff
-                  className="h-4 w-4 shrink-0 text-rose-400"
-                  aria-hidden="true"
-                />
-                <p className="text-xs font-semibold text-slate-100 sm:text-sm">
-                  {t("browser.hardening.webrtc.label")}
-                </p>
-                <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">
-                  disable_non_proxied_udp
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-slate-400">
-                {t("browser.hardening.webrtc.description")}
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={displayedWebrtc}
-              aria-label={t("browser.hardening.webrtc.label")}
-              data-testid="browser-toggle-webrtc"
-              onClick={() => setWebrtcDraft(!displayedWebrtc)}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition ${
-                displayedWebrtc
-                  ? "border-emerald-400/60 bg-emerald-500/80"
-                  : "border-slate-700 bg-slate-800"
-              }`}
+          <div className="border-b border-[#222938] pb-3">
+            <h2
+              id="browser-hardening-heading"
+              className="text-sm font-bold text-slate-100"
             >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
-                  displayedWebrtc ? "translate-x-5" : "translate-x-1"
-                }`}
-              />
-            </button>
+              {t("browser.hardening.title")}
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-400">
+              {t("browser.hardening.subtitle")}
+            </p>
           </div>
 
-          {/* Fingerprint Hardening Master + 3 Sub-Toggles */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-            <div className="flex items-center justify-between gap-3">
+          <form
+            onSubmit={(e) => void handleSaveSettings(e)}
+            className="mt-3.5 flex flex-col gap-3"
+          >
+            {/* WebRTC IP Leak Protection */}
+            <div className="flex items-center justify-between gap-3 rounded-md border border-[#222938] bg-[#0e1117] px-3.5 py-2.5">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Fingerprint
-                    className="h-4 w-4 shrink-0 text-violet-400"
-                    aria-hidden="true"
-                  />
-                  <p className="text-xs font-semibold text-slate-100 sm:text-sm">
-                    {t("browser.hardening.fingerprint.label")}
-                  </p>
-                </div>
-                <p className="mt-1 text-xs text-slate-400">
-                  {t("browser.hardening.fingerprint.description")}
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={displayedFingerprint}
-                aria-label={t("browser.hardening.fingerprint.label")}
-                data-testid="browser-toggle-fingerprint"
-                onClick={() => setFingerprintDraft(!displayedFingerprint)}
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition ${
-                  displayedFingerprint
-                    ? "border-violet-400/60 bg-violet-500/80"
-                    : "border-slate-700 bg-slate-800"
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
-                    displayedFingerprint ? "translate-x-5" : "translate-x-1"
-                  }`}
-                />
-              </button>
-            </div>
-
-            <div
-              className={`mt-3.5 grid grid-cols-1 gap-2.5 border-t border-slate-800/80 pt-3.5 md:grid-cols-3 ${
-                displayedFingerprint ? "" : "opacity-60"
-              }`}
-            >
-              {/* Canvas 2D Noise */}
-              <div className="flex items-center justify-between gap-2.5 rounded-lg border border-slate-800/90 bg-slate-900/70 px-3 py-2.5">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <EyeOff
-                      className="h-3.5 w-3.5 shrink-0 text-violet-300"
-                      aria-hidden="true"
-                    />
-                    <p className="text-xs font-semibold text-slate-200">
-                      {t("browser.hardening.canvas.label")}
-                    </p>
-                  </div>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    {t("browser.hardening.canvas.description")}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={displayedCanvas}
-                  aria-label={t("browser.hardening.canvas.label")}
-                  data-testid="browser-toggle-canvas"
-                  disabled={!displayedFingerprint}
-                  onClick={() => setCanvasDraft(!displayedCanvas)}
-                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed ${
-                    displayedCanvas && displayedFingerprint
-                      ? "border-violet-400/60 bg-violet-500/80"
-                      : "border-slate-700 bg-slate-800"
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition ${
-                      displayedCanvas ? "translate-x-4" : "translate-x-0.5"
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {/* WebGL Vendor/Renderer Masking */}
-              <div className="flex items-center justify-between gap-2.5 rounded-lg border border-slate-800/90 bg-slate-900/70 px-3 py-2.5">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <Cpu
-                      className="h-3.5 w-3.5 shrink-0 text-violet-300"
-                      aria-hidden="true"
-                    />
-                    <p className="text-xs font-semibold text-slate-200">
-                      {t("browser.hardening.webgl.label")}
-                    </p>
-                  </div>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    {t("browser.hardening.webgl.description")}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={displayedWebgl}
-                  aria-label={t("browser.hardening.webgl.label")}
-                  data-testid="browser-toggle-webgl"
-                  disabled={!displayedFingerprint}
-                  onClick={() => setWebglDraft(!displayedWebgl)}
-                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed ${
-                    displayedWebgl && displayedFingerprint
-                      ? "border-violet-400/60 bg-violet-500/80"
-                      : "border-slate-700 bg-slate-800"
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition ${
-                      displayedWebgl ? "translate-x-4" : "translate-x-0.5"
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {/* AudioContext Micro-Noise */}
-              <div className="flex items-center justify-between gap-2.5 rounded-lg border border-slate-800/90 bg-slate-900/70 px-3 py-2.5">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <Volume2
-                      className="h-3.5 w-3.5 shrink-0 text-violet-300"
-                      aria-hidden="true"
-                    />
-                    <p className="text-xs font-semibold text-slate-200">
-                      {t("browser.hardening.audio.label")}
-                    </p>
-                  </div>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    {t("browser.hardening.audio.description")}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={displayedAudio}
-                  aria-label={t("browser.hardening.audio.label")}
-                  data-testid="browser-toggle-audio"
-                  disabled={!displayedFingerprint}
-                  onClick={() => setAudioDraft(!displayedAudio)}
-                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed ${
-                    displayedAudio && displayedFingerprint
-                      ? "border-violet-400/60 bg-violet-500/80"
-                      : "border-slate-700 bg-slate-800"
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition ${
-                      displayedAudio ? "translate-x-4" : "translate-x-0.5"
-                    }`}
-                  />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* URL Tracking Param Stripper, GPC, and Kill-Switch Sync */}
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-            {/* URL Tracking Parameter Stripper */}
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Link2
-                    className="h-3.5 w-3.5 shrink-0 text-cyan-400"
-                    aria-hidden="true"
-                  />
-                  <p className="text-xs font-semibold text-slate-100">
-                    {t("browser.hardening.trackingParams.label")}
-                  </p>
-                  <span className="rounded-full border border-cyan-500/35 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-200">
-                    {t("browser.hardening.trackingParams.countBadge", {
-                      count: browser.strippedParamsCount,
-                    })}
-                  </span>
-                </div>
-                <p className="mt-1 text-[11px] text-slate-400">
-                  {t("browser.hardening.trackingParams.description")}
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={displayedTracking}
-                aria-label={t("browser.hardening.trackingParams.label")}
-                data-testid="browser-toggle-tracking-params"
-                onClick={() => setTrackingDraft(!displayedTracking)}
-                className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition ${
-                  displayedTracking
-                    ? "border-cyan-400/60 bg-cyan-500/80"
-                    : "border-slate-700 bg-slate-800"
-                }`}
-              >
-                <span
-                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition ${
-                    displayedTracking ? "translate-x-5" : "translate-x-0.5"
-                  }`}
-                />
-              </button>
-            </div>
-
-            {/* Global Privacy Control (Sec-GPC: 1) */}
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Globe
-                    className="h-3.5 w-3.5 shrink-0 text-emerald-400"
-                    aria-hidden="true"
-                  />
-                  <p className="text-xs font-semibold text-slate-100">
-                    {t("browser.hardening.gpc.label")}
-                  </p>
-                  <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
-                    Sec-GPC: 1
-                  </span>
-                </div>
-                <p className="mt-1 text-[11px] text-slate-400">
-                  {t("browser.hardening.gpc.description")}
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={displayedGpc}
-                aria-label={t("browser.hardening.gpc.label")}
-                data-testid="browser-toggle-gpc"
-                onClick={() => setGpcDraft(!displayedGpc)}
-                className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition ${
-                  displayedGpc
-                    ? "border-emerald-400/60 bg-emerald-500/80"
-                    : "border-slate-700 bg-slate-800"
-                }`}
-              >
-                <span
-                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition ${
-                    displayedGpc ? "translate-x-5" : "translate-x-0.5"
-                  }`}
-                />
-              </button>
-            </div>
-
-            {/* Sync with Desktop Kill-Switch */}
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Power
+                  <WifiOff
                     className="h-3.5 w-3.5 shrink-0 text-rose-400"
                     aria-hidden="true"
                   />
                   <p className="text-xs font-semibold text-slate-100">
-                    {t("browser.hardening.killSwitchSync.label")}
+                    {t("browser.hardening.webrtc.label")}
                   </p>
+                  <span className="rounded border border-[#222938] bg-[#171c26] px-1.5 py-0.5 font-mono text-[10px] text-cyan-300">
+                    disable_non_proxied_udp
+                  </span>
                 </div>
-                <p className="mt-1 text-[11px] text-slate-400">
-                  {t("browser.hardening.killSwitchSync.description")}
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  {t("browser.hardening.webrtc.description")}
                 </p>
               </div>
               <button
                 type="button"
                 role="switch"
-                aria-checked={displayedKillSwitchSync}
-                aria-label={t("browser.hardening.killSwitchSync.label")}
-                data-testid="browser-toggle-kill-switch-sync"
-                onClick={() =>
-                  setKillSwitchSyncDraft(!displayedKillSwitchSync)
-                }
+                aria-checked={displayedWebrtc}
+                aria-label={t("browser.hardening.webrtc.label")}
+                data-testid="browser-toggle-webrtc"
+                onClick={() => setWebrtcDraft(!displayedWebrtc)}
                 className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition ${
-                  displayedKillSwitchSync
-                    ? "border-rose-400/60 bg-rose-500/80"
-                    : "border-slate-700 bg-slate-800"
+                  displayedWebrtc
+                    ? "border-emerald-400/60 bg-emerald-500/75"
+                    : "border-[#2d3548] bg-[#171c26]"
                 }`}
               >
                 <span
-                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition ${
-                    displayedKillSwitchSync
-                      ? "translate-x-5"
-                      : "translate-x-0.5"
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+                    displayedWebrtc ? "translate-x-5" : "translate-x-0.5"
                   }`}
                 />
               </button>
             </div>
-          </div>
 
-          {settingsError && (
-            <p
-              role="alert"
-              className="rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs text-rose-200"
-            >
-              {settingsError}
-            </p>
-          )}
-
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={busy || savingSettings}
-              data-testid="browser-save-settings-button"
-              className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-cyan-500/45 bg-cyan-500/15 px-4 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-              {savingSettings
-                ? t("browser.hardening.savingButton")
-                : t("browser.hardening.saveButton")}
-            </button>
-          </div>
-        </form>
-      </section>
-
-      {/* ================================================================= */}
-      {/* 3. Site Exemption Allowlist Card                                  */}
-      {/* ================================================================= */}
-      <section
-        data-testid="browser-exemptions-card"
-        aria-labelledby="browser-exemptions-heading"
-        className="rounded-2xl border border-slate-800/80 bg-slate-900/80 p-4 sm:p-5"
-      >
-        <div className="flex flex-col gap-1 border-b border-slate-800/80 pb-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2
-              id="browser-exemptions-heading"
-              className="text-base font-bold text-white"
-            >
-              {t("browser.exemptions.title")}
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-400">
-              {t("browser.exemptions.subtitle")}
-            </p>
-          </div>
-          <span className="rounded-full border border-slate-700 bg-slate-950/80 px-2.5 py-0.5 font-mono text-xs text-slate-300">
-            {t("browser.exemptions.countBadge", {
-              count: browser.settings.exemptDomains.length,
-            })}
-          </span>
-        </div>
-
-        <form
-          onSubmit={(e) => void handleAddExemptSubmit(e)}
-          className="mt-4 flex flex-col gap-2.5 sm:flex-row"
-        >
-          <div className="flex-1">
-            <label htmlFor="browser-exempt-domain" className="sr-only">
-              {t("browser.exemptions.inputLabel")}
-            </label>
-            <input
-              id="browser-exempt-domain"
-              type="text"
-              data-testid="browser-exempt-domain-input"
-              value={domainInput}
-              onChange={(e) => {
-                setDomainInput(e.target.value);
-                if (domainError) setDomainError(null);
-              }}
-              placeholder={t("browser.exemptions.inputPlaceholder")}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950/80 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={busy || addingDomain}
-            data-testid="browser-add-exempt-submit"
-            className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-cyan-500/45 bg-cyan-500/15 px-4 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            {addingDomain
-              ? t("browser.exemptions.addingButton")
-              : t("browser.exemptions.addButton")}
-          </button>
-        </form>
-
-        {domainError && (
-          <p
-            role="alert"
-            data-testid="browser-exempt-error"
-            className="mt-2.5 rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-1.5 text-xs text-rose-200"
-          >
-            {domainError}
-          </p>
-        )}
-
-        <div data-testid="browser-exempt-list" className="mt-4">
-          {browser.settings.exemptDomains.length === 0 ? (
-            <p className="rounded-xl border border-slate-800 bg-slate-950/50 px-4 py-6 text-center text-xs text-slate-400">
-              {t("browser.exemptions.empty")}
-            </p>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {browser.settings.exemptDomains.map((domain) => (
-                <span
-                  key={domain}
-                  data-testid={`browser-exempt-pill-${domain}`}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-950/85 py-1 pr-1.5 pl-3 font-mono text-xs text-slate-200"
+            {/* Fingerprint Hardening Master + 3 Sub-Toggles */}
+            <div className="rounded-md border border-[#222938] bg-[#0e1117] p-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Fingerprint
+                      className="h-3.5 w-3.5 shrink-0 text-violet-400"
+                      aria-hidden="true"
+                    />
+                    <p className="text-xs font-semibold text-slate-100">
+                      {t("browser.hardening.fingerprint.label")}
+                    </p>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    {t("browser.hardening.fingerprint.description")}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={displayedFingerprint}
+                  aria-label={t("browser.hardening.fingerprint.label")}
+                  data-testid="browser-toggle-fingerprint"
+                  onClick={() => setFingerprintDraft(!displayedFingerprint)}
+                  className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition ${
+                    displayedFingerprint
+                      ? "border-violet-400/60 bg-violet-500/75"
+                      : "border-[#2d3548] bg-[#171c26]"
+                  }`}
                 >
-                  <span>{domain}</span>
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+                      displayedFingerprint ? "translate-x-5" : "translate-x-0.5"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div
+                className={`mt-3 grid grid-cols-1 gap-2 border-t border-[#222938] pt-3 md:grid-cols-3 ${
+                  displayedFingerprint ? "" : "opacity-60"
+                }`}
+              >
+                {/* Canvas 2D Noise */}
+                <div className="flex items-center justify-between gap-2 rounded-md border border-[#222938] bg-[#171c26] px-2.5 py-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <EyeOff
+                        className="h-3.5 w-3.5 shrink-0 text-violet-300"
+                        aria-hidden="true"
+                      />
+                      <p className="text-xs font-semibold text-slate-200">
+                        {t("browser.hardening.canvas.label")}
+                      </p>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      {t("browser.hardening.canvas.description")}
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    disabled={busy}
-                    data-testid={`browser-remove-exempt-${domain}`}
-                    aria-label={t("browser.exemptions.removeAria", { domain })}
-                    onClick={() => void onRemoveExemptDomain(domain)}
-                    className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-slate-400 transition hover:bg-rose-500/20 hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-50"
+                    role="switch"
+                    aria-checked={displayedCanvas}
+                    aria-label={t("browser.hardening.canvas.label")}
+                    data-testid="browser-toggle-canvas"
+                    disabled={!displayedFingerprint}
+                    onClick={() => setCanvasDraft(!displayedCanvas)}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed ${
+                      displayedCanvas && displayedFingerprint
+                        ? "border-violet-400/60 bg-violet-500/75"
+                        : "border-[#2d3548] bg-[#12161f]"
+                    }`}
                   >
-                    <X className="h-3 w-3" aria-hidden="true" />
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+                        displayedCanvas ? "translate-x-4" : "translate-x-0.5"
+                      }`}
+                    />
                   </button>
-                </span>
-              ))}
+                </div>
+
+                {/* WebGL Vendor/Renderer Masking */}
+                <div className="flex items-center justify-between gap-2 rounded-md border border-[#222938] bg-[#171c26] px-2.5 py-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <Cpu
+                        className="h-3.5 w-3.5 shrink-0 text-violet-300"
+                        aria-hidden="true"
+                      />
+                      <p className="text-xs font-semibold text-slate-200">
+                        {t("browser.hardening.webgl.label")}
+                      </p>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      {t("browser.hardening.webgl.description")}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={displayedWebgl}
+                    aria-label={t("browser.hardening.webgl.label")}
+                    data-testid="browser-toggle-webgl"
+                    disabled={!displayedFingerprint}
+                    onClick={() => setWebglDraft(!displayedWebgl)}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed ${
+                      displayedWebgl && displayedFingerprint
+                        ? "border-violet-400/60 bg-violet-500/75"
+                        : "border-[#2d3548] bg-[#12161f]"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+                        displayedWebgl ? "translate-x-4" : "translate-x-0.5"
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {/* AudioContext Micro-Noise */}
+                <div className="flex items-center justify-between gap-2 rounded-md border border-[#222938] bg-[#171c26] px-2.5 py-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <Volume2
+                        className="h-3.5 w-3.5 shrink-0 text-violet-300"
+                        aria-hidden="true"
+                      />
+                      <p className="text-xs font-semibold text-slate-200">
+                        {t("browser.hardening.audio.label")}
+                      </p>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      {t("browser.hardening.audio.description")}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={displayedAudio}
+                    aria-label={t("browser.hardening.audio.label")}
+                    data-testid="browser-toggle-audio"
+                    disabled={!displayedFingerprint}
+                    onClick={() => setAudioDraft(!displayedAudio)}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed ${
+                      displayedAudio && displayedFingerprint
+                        ? "border-violet-400/60 bg-violet-500/75"
+                        : "border-[#2d3548] bg-[#12161f]"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+                        displayedAudio ? "translate-x-4" : "translate-x-0.5"
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
             </div>
+
+            {/* URL Tracking Param Stripper, GPC, and Kill-Switch Sync */}
+            <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-3">
+              {/* URL Tracking Parameter Stripper */}
+              <div className="flex items-center justify-between gap-2.5 rounded-md border border-[#222938] bg-[#0e1117] px-3 py-2.5">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Link2
+                      className="h-3.5 w-3.5 shrink-0 text-cyan-400"
+                      aria-hidden="true"
+                    />
+                    <p className="text-xs font-semibold text-slate-100">
+                      {t("browser.hardening.trackingParams.label")}
+                    </p>
+                    <span className="rounded border border-cyan-500/35 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-200">
+                      {t("browser.hardening.trackingParams.countBadge", {
+                        count: browser.strippedParamsCount,
+                      })}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    {t("browser.hardening.trackingParams.description")}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={displayedTracking}
+                  aria-label={t("browser.hardening.trackingParams.label")}
+                  data-testid="browser-toggle-tracking-params"
+                  onClick={() => setTrackingDraft(!displayedTracking)}
+                  className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition ${
+                    displayedTracking
+                      ? "border-cyan-400/60 bg-cyan-500/75"
+                      : "border-[#2d3548] bg-[#171c26]"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+                      displayedTracking ? "translate-x-5" : "translate-x-0.5"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Global Privacy Control (Sec-GPC: 1) */}
+              <div className="flex items-center justify-between gap-2.5 rounded-md border border-[#222938] bg-[#0e1117] px-3 py-2.5">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Globe
+                      className="h-3.5 w-3.5 shrink-0 text-emerald-400"
+                      aria-hidden="true"
+                    />
+                    <p className="text-xs font-semibold text-slate-100">
+                      {t("browser.hardening.gpc.label")}
+                    </p>
+                    <span className="rounded border border-[#222938] bg-[#171c26] px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
+                      Sec-GPC: 1
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    {t("browser.hardening.gpc.description")}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={displayedGpc}
+                  aria-label={t("browser.hardening.gpc.label")}
+                  data-testid="browser-toggle-gpc"
+                  onClick={() => setGpcDraft(!displayedGpc)}
+                  className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition ${
+                    displayedGpc
+                      ? "border-emerald-400/60 bg-emerald-500/75"
+                      : "border-[#2d3548] bg-[#171c26]"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+                      displayedGpc ? "translate-x-5" : "translate-x-0.5"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* Sync with Desktop Kill-Switch */}
+              <div className="flex items-center justify-between gap-2.5 rounded-md border border-[#222938] bg-[#0e1117] px-3 py-2.5">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Power
+                      className="h-3.5 w-3.5 shrink-0 text-rose-400"
+                      aria-hidden="true"
+                    />
+                    <p className="text-xs font-semibold text-slate-100">
+                      {t("browser.hardening.killSwitchSync.label")}
+                    </p>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    {t("browser.hardening.killSwitchSync.description")}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={displayedKillSwitchSync}
+                  aria-label={t("browser.hardening.killSwitchSync.label")}
+                  data-testid="browser-toggle-kill-switch-sync"
+                  onClick={() =>
+                    setKillSwitchSyncDraft(!displayedKillSwitchSync)
+                  }
+                  className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition ${
+                    displayedKillSwitchSync
+                      ? "border-rose-400/60 bg-rose-500/75"
+                      : "border-[#2d3548] bg-[#171c26]"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+                      displayedKillSwitchSync
+                        ? "translate-x-5"
+                        : "translate-x-0.5"
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+
+            {settingsError && (
+              <p
+                role="alert"
+                className="rounded-md border border-rose-500/40 bg-[#1b1218] px-3 py-2 text-xs text-rose-200"
+              >
+                {settingsError}
+              </p>
+            )}
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={busy || savingSettings}
+                data-testid="browser-save-settings-button"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-cyan-500/45 bg-cyan-500/15 px-3.5 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                {savingSettings
+                  ? t("browser.hardening.savingButton")
+                  : t("browser.hardening.saveButton")}
+              </button>
+            </div>
+          </form>
+        </section>
+
+        {/* 3. Site Exemption Allowlist Card */}
+        <section
+          data-testid="browser-exemptions-card"
+          aria-labelledby="browser-exemptions-heading"
+          className="flex flex-col rounded-lg border border-[#222938] bg-[#12161f] p-4 xl:col-span-4"
+        >
+          <div className="flex items-start justify-between gap-2 border-b border-[#222938] pb-3">
+            <div>
+              <h2
+                id="browser-exemptions-heading"
+                className="text-sm font-bold text-slate-100"
+              >
+                {t("browser.exemptions.title")}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-400">
+                {t("browser.exemptions.subtitle")}
+              </p>
+            </div>
+            <span className="shrink-0 rounded border border-[#222938] bg-[#0e1117] px-2 py-0.5 font-mono text-[11px] text-slate-300">
+              {t("browser.exemptions.countBadge", {
+                count: browser.settings.exemptDomains.length,
+              })}
+            </span>
+          </div>
+
+          <form
+            onSubmit={(e) => void handleAddExemptSubmit(e)}
+            className="mt-3.5 flex gap-2"
+          >
+            <div className="min-w-0 flex-1">
+              <label htmlFor="browser-exempt-domain" className="sr-only">
+                {t("browser.exemptions.inputLabel")}
+              </label>
+              <input
+                id="browser-exempt-domain"
+                type="text"
+                data-testid="browser-exempt-domain-input"
+                value={domainInput}
+                onChange={(e) => {
+                  setDomainInput(e.target.value);
+                  if (domainError) setDomainError(null);
+                }}
+                placeholder={t("browser.exemptions.inputPlaceholder")}
+                className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={busy || addingDomain}
+              data-testid="browser-add-exempt-submit"
+              className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1 rounded-md border border-cyan-500/45 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {addingDomain
+                ? t("browser.exemptions.addingButton")
+                : t("browser.exemptions.addButton")}
+            </button>
+          </form>
+
+          {domainError && (
+            <p
+              role="alert"
+              data-testid="browser-exempt-error"
+              className="mt-2 rounded-md border border-rose-500/40 bg-[#1b1218] px-2.5 py-1.5 text-xs text-rose-200"
+            >
+              {domainError}
+            </p>
           )}
-        </div>
-      </section>
+
+          <div data-testid="browser-exempt-list" className="mt-3 flex-1">
+            {browser.settings.exemptDomains.length === 0 ? (
+              <p className="rounded-md border border-[#222938] bg-[#0e1117] px-3.5 py-5 text-center text-xs text-slate-400">
+                {t("browser.exemptions.empty")}
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {browser.settings.exemptDomains.map((domain) => (
+                  <span
+                    key={domain}
+                    data-testid={`browser-exempt-pill-${domain}`}
+                    className="inline-flex items-center gap-1 rounded-md border border-[#2d3548] bg-[#0e1117] py-1 pr-1 pl-2.5 font-mono text-xs text-slate-200"
+                  >
+                    <span>{domain}</span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      data-testid={`browser-remove-exempt-${domain}`}
+                      aria-label={t("browser.exemptions.removeAria", { domain })}
+                      onClick={() => void onRemoveExemptDomain(domain)}
+                      className="inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-slate-400 transition hover:bg-rose-500/20 hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <X className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
 
       {/* ================================================================= */}
       {/* 4. Chrome & Firefox MV3 Installation & Native Host Manifests Card */}
@@ -868,13 +866,13 @@ export function BrowserTab({
       <section
         data-testid="browser-install-card"
         aria-labelledby="browser-install-heading"
-        className="rounded-2xl border border-slate-800/80 bg-slate-900/80 p-4 sm:p-5"
+        className="rounded-lg border border-[#222938] bg-[#12161f] p-4"
       >
-        <div className="flex flex-col gap-2 border-b border-slate-800/80 pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 border-b border-[#222938] pb-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2
               id="browser-install-heading"
-              className="text-base font-bold text-white"
+              className="text-sm font-bold text-slate-100"
             >
               {t("browser.install.title")}
             </h2>
@@ -882,7 +880,7 @@ export function BrowserTab({
               {t("browser.install.subtitle")}
             </p>
           </div>
-          <span className="rounded-full border border-slate-700 bg-slate-950/80 px-2.5 py-0.5 font-mono text-xs text-cyan-200">
+          <span className="rounded border border-[#222938] bg-[#0e1117] px-2 py-0.5 font-mono text-xs text-cyan-300">
             {t("browser.install.installedSummary", {
               installed: installedCount,
               total: browser.nativeHostTargets.length,
@@ -893,23 +891,23 @@ export function BrowserTab({
         {/* Detected Native Host Targets */}
         <div
           data-testid="browser-native-targets"
-          className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3"
+          className="mt-3.5 grid grid-cols-1 gap-2.5 lg:grid-cols-3"
         >
           {browser.nativeHostTargets.map((target) => (
             <article
               key={target.browser}
               data-testid={`browser-target-${target.browser}`}
-              className="flex flex-col justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/65 p-3.5"
+              className="flex flex-col justify-between gap-1.5 rounded-md border border-[#222938] bg-[#0e1117] p-3"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-white">
+                <span className="text-xs font-bold text-slate-100">
                   {getBrowserBadgeLabel(target.browser)}
                 </span>
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                  className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
                     target.installed
                       ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
-                      : "border-slate-700 bg-slate-800/80 text-slate-400"
+                      : "border-[#2d3548] bg-[#171c26] text-slate-400"
                   }`}
                 >
                   {target.installed && (
@@ -928,67 +926,67 @@ export function BrowserTab({
         </div>
 
         {/* Concise 3-Step Unpacked Extension Load Instructions */}
-        <div className="mt-4 rounded-xl border border-cyan-500/25 bg-cyan-950/15 p-4">
+        <div className="mt-3.5 rounded-md border border-[#222938] bg-[#171c26] p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-200">
+            <h3 className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
               {t("browser.install.stepsTitle")}
             </h3>
-            <span className="rounded border border-cyan-500/30 bg-slate-950/80 px-2 py-0.5 font-mono text-[11px] text-cyan-300">
+            <span className="rounded border border-[#2d3548] bg-[#0e1117] px-2 py-0.5 font-mono text-[11px] text-cyan-300">
               extensions/browser-companion/
             </span>
           </div>
-          <ol className="mt-2.5 grid grid-cols-1 gap-2.5 text-xs text-slate-300 md:grid-cols-3">
-            <li className="rounded-lg border border-slate-800/80 bg-slate-950/60 p-3">
+          <ol className="mt-2.5 grid grid-cols-1 gap-2 text-xs text-slate-300 md:grid-cols-3">
+            <li className="rounded-md border border-[#222938] bg-[#0e1117] p-2.5">
               <span className="font-mono text-[11px] font-bold text-cyan-400">
                 01
               </span>
-              <p className="mt-1 leading-relaxed">
+              <p className="mt-0.5 leading-relaxed">
                 {t("browser.install.step1")}
               </p>
             </li>
-            <li className="rounded-lg border border-slate-800/80 bg-slate-950/60 p-3">
+            <li className="rounded-md border border-[#222938] bg-[#0e1117] p-2.5">
               <span className="font-mono text-[11px] font-bold text-cyan-400">
                 02
               </span>
-              <p className="mt-1 leading-relaxed">
+              <p className="mt-0.5 leading-relaxed">
                 {t("browser.install.step2")}
               </p>
             </li>
-            <li className="rounded-lg border border-slate-800/80 bg-slate-950/60 p-3">
+            <li className="rounded-md border border-[#222938] bg-[#0e1117] p-2.5">
               <span className="font-mono text-[11px] font-bold text-cyan-400">
                 03
               </span>
-              <p className="mt-1 leading-relaxed">
+              <p className="mt-0.5 leading-relaxed">
                 {t("browser.install.step3")}
               </p>
             </li>
           </ol>
-          <p className="mt-2.5 font-mono text-[11px] text-slate-400">
+          <p className="mt-2 font-mono text-[11px] text-slate-400">
             {t("browser.install.firefoxIdLabel")}:{" "}
             <span className="text-slate-200">{browser.firefoxExtensionId}</span>
           </p>
         </div>
 
         {/* Collapsible Chrome & Firefox Native Host Manifest JSON Previews */}
-        <div className="mt-4 flex flex-col gap-3">
+        <div className="mt-3.5 grid grid-cols-1 gap-3 lg:grid-cols-2">
           {/* Chrome/Chromium Manifest */}
-          <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-950/60">
+          <div className="overflow-hidden rounded-md border border-[#222938] bg-[#0e1117]">
             <button
               type="button"
               data-testid="browser-toggle-chrome-manifest"
               aria-expanded={showChromeManifest}
               onClick={() => setShowChromeManifest((prev) => !prev)}
-              className="flex w-full cursor-pointer items-center justify-between gap-2 px-4 py-3 text-left text-xs font-semibold text-slate-200 transition hover:bg-slate-800/40"
+              className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-200 transition hover:bg-[#1c2230]"
             >
               <span className="inline-flex items-center gap-2">
-                <Code2 className="h-4 w-4 text-cyan-400" aria-hidden="true" />
+                <Code2 className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
                 {t("browser.install.chromeManifestTitle")}
               </span>
               {showChromeManifest ? (
-                <ChevronUp className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                <ChevronUp className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
               ) : (
                 <ChevronDown
-                  className="h-4 w-4 text-slate-400"
+                  className="h-3.5 w-3.5 text-slate-400"
                   aria-hidden="true"
                 />
               )}
@@ -996,7 +994,7 @@ export function BrowserTab({
             {showChromeManifest && (
               <pre
                 data-testid="browser-chrome-manifest-json"
-                className="overflow-x-auto border-t border-slate-800 bg-slate-950 p-4 font-mono text-xs leading-relaxed text-cyan-200"
+                className="max-h-64 overflow-auto border-t border-[#222938] bg-[#0a0d12] p-3 font-mono text-xs leading-relaxed text-cyan-200"
               >
                 {browser.chromeHostManifestJson}
               </pre>
@@ -1004,23 +1002,23 @@ export function BrowserTab({
           </div>
 
           {/* Firefox Manifest */}
-          <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-950/60">
+          <div className="overflow-hidden rounded-md border border-[#222938] bg-[#0e1117]">
             <button
               type="button"
               data-testid="browser-toggle-firefox-manifest"
               aria-expanded={showFirefoxManifest}
               onClick={() => setShowFirefoxManifest((prev) => !prev)}
-              className="flex w-full cursor-pointer items-center justify-between gap-2 px-4 py-3 text-left text-xs font-semibold text-slate-200 transition hover:bg-slate-800/40"
+              className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-200 transition hover:bg-[#1c2230]"
             >
               <span className="inline-flex items-center gap-2">
-                <Code2 className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                <Code2 className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
                 {t("browser.install.firefoxManifestTitle")}
               </span>
               {showFirefoxManifest ? (
-                <ChevronUp className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                <ChevronUp className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
               ) : (
                 <ChevronDown
-                  className="h-4 w-4 text-slate-400"
+                  className="h-3.5 w-3.5 text-slate-400"
                   aria-hidden="true"
                 />
               )}
@@ -1028,7 +1026,7 @@ export function BrowserTab({
             {showFirefoxManifest && (
               <pre
                 data-testid="browser-firefox-manifest-json"
-                className="overflow-x-auto border-t border-slate-800 bg-slate-950 p-4 font-mono text-xs leading-relaxed text-amber-200"
+                className="max-h-64 overflow-auto border-t border-[#222938] bg-[#0a0d12] p-3 font-mono text-xs leading-relaxed text-amber-200"
               >
                 {browser.firefoxHostManifestJson}
               </pre>
@@ -1038,4 +1036,4 @@ export function BrowserTab({
       </section>
     </div>
   );
-}
+});

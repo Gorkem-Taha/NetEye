@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { memo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertTriangle,
@@ -69,6 +69,8 @@ interface PrivacyTabProps {
   onRunLeakAudit: () => Promise<void>;
 }
 
+type PrivacyViewFilter = "all" | "dns" | "tunnels" | "leaks";
+
 const ALL_CATEGORIES: BlocklistCategory[] = [
   "ads",
   "trackers",
@@ -133,7 +135,7 @@ interface WireGuardProfileCardProps {
   onRemove: (profileId: string) => Promise<void>;
 }
 
-function WireGuardProfileCard({
+const WireGuardProfileCard = memo(function WireGuardProfileCard({
   profile,
   busy,
   onToggleActive,
@@ -167,23 +169,23 @@ function WireGuardProfileCard({
   return (
     <article
       data-testid={`wg-profile-${profile.id}`}
-      className={`flex flex-col gap-3 rounded-xl border p-4 transition ${
+      className={`flex flex-col gap-2.5 rounded-md border p-3 transition ${
         profile.active
-          ? "border-emerald-500/45 bg-emerald-950/20"
-          : "border-slate-800 bg-slate-950/60"
+          ? "border-emerald-500/40 border-l-2 border-l-emerald-500 bg-[#101918]"
+          : "border-[#222938] bg-[#0e1117]"
       }`}
     >
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+      <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-start">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h4 className="font-mono text-sm font-bold text-white">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <h4 className="font-mono text-xs font-bold text-slate-100 sm:text-sm">
               {profile.name}
             </h4>
             <span
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+              className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-semibold ${
                 profile.active
                   ? "border-emerald-500/45 bg-emerald-500/15 text-emerald-200"
-                  : "border-slate-700 bg-slate-800/80 text-slate-300"
+                  : "border-[#2d3548] bg-[#171c26] text-slate-300"
               }`}
             >
               <span
@@ -203,18 +205,20 @@ function WireGuardProfileCard({
             )}
           </div>
 
-          <dl className="mt-2.5 grid grid-cols-1 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-2 lg:grid-cols-4">
+          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
             <div>
               <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 {t("privacy.wireguard.endpointLabel")}
               </dt>
-              <dd className="font-mono text-slate-200">{profile.endpoint}</dd>
+              <dd className="truncate font-mono text-slate-200">
+                {profile.endpoint}
+              </dd>
             </div>
             <div>
               <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 {t("privacy.wireguard.addressLabel")}
               </dt>
-              <dd className="font-mono text-cyan-200">
+              <dd className="truncate font-mono text-cyan-300">
                 {profile.interfaceAddresses.join(", ") || "—"}
               </dd>
             </div>
@@ -222,7 +226,7 @@ function WireGuardProfileCard({
               <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 {t("privacy.wireguard.peerKeyLabel")}
               </dt>
-              <dd className="font-mono text-slate-300">
+              <dd className="truncate font-mono text-slate-300">
                 {profile.peerPublicKeyPreview}
               </dd>
             </div>
@@ -231,7 +235,7 @@ function WireGuardProfileCard({
                 {t("privacy.wireguard.dnsLabel")} /{" "}
                 {t("privacy.wireguard.mtuLabel")}
               </dt>
-              <dd className="font-mono text-slate-300">
+              <dd className="truncate font-mono text-slate-300">
                 {profile.dnsServers.length > 0
                   ? profile.dnsServers.join(", ")
                   : "—"}
@@ -241,13 +245,13 @@ function WireGuardProfileCard({
           </dl>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             disabled={busy}
             data-testid={`wg-toggle-${profile.id}`}
             onClick={() => void onToggleActive(profile.id, !profile.active)}
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
               profile.active
                 ? "border-rose-500/45 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
                 : "border-emerald-500/45 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25"
@@ -265,7 +269,7 @@ function WireGuardProfileCard({
             data-testid={`wg-delete-${profile.id}`}
             aria-label={`${t("privacy.wireguard.deleteButton")} ${profile.name}`}
             onClick={() => void onRemove(profile.id)}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-rose-500/45 hover:bg-rose-950/40 hover:text-rose-200 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#2d3548] bg-[#171c26] px-2 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-rose-500/45 hover:bg-rose-500/15 hover:text-rose-200 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -275,12 +279,12 @@ function WireGuardProfileCard({
       {/* Split Tunneling Controls */}
       <form
         onSubmit={(e) => void handleSaveSplit(e)}
-        className="flex flex-col gap-2.5 border-t border-slate-800/80 pt-3 lg:flex-row lg:items-end"
+        className="flex flex-col gap-2 border-t border-[#222938] pt-2.5 sm:flex-row sm:items-end"
       >
-        <div className="flex flex-col gap-1 sm:w-52">
+        <div className="flex flex-col gap-1 sm:w-44">
           <label
             htmlFor={`wg-split-mode-${profile.id}`}
-            className="text-[11px] font-semibold uppercase tracking-wider text-slate-400"
+            className="text-[10px] font-semibold uppercase tracking-wider text-slate-400"
           >
             {t("privacy.wireguard.splitTunnel.title")} ·{" "}
             {t("privacy.wireguard.splitTunnel.modeLabel")}
@@ -290,7 +294,7 @@ function WireGuardProfileCard({
             data-testid={`wg-split-mode-${profile.id}`}
             value={displayedMode}
             onChange={(e) => setModeDraft(e.target.value as SplitTunnelMode)}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+            className="rounded-md border border-[#2d3548] bg-[#171c26] px-2 py-1.5 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
           >
             <option value="all_traffic">
               {t("privacy.wireguard.splitTunnel.modes.all_traffic")}
@@ -304,10 +308,10 @@ function WireGuardProfileCard({
           </select>
         </div>
 
-        <div className="flex flex-1 flex-col gap-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           <label
             htmlFor={`wg-split-apps-${profile.id}`}
-            className="text-[11px] font-semibold uppercase tracking-wider text-slate-400"
+            className="text-[10px] font-semibold uppercase tracking-wider text-slate-400"
           >
             {t("privacy.wireguard.splitTunnel.appsLabel")}
           </label>
@@ -319,7 +323,7 @@ function WireGuardProfileCard({
             value={displayedMode === "all_traffic" ? "" : displayedApps}
             onChange={(e) => setAppsDraft(e.target.value)}
             placeholder={t("privacy.wireguard.splitTunnel.appsPlaceholder")}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
           />
         </div>
 
@@ -327,16 +331,16 @@ function WireGuardProfileCard({
           type="submit"
           disabled={busy || savingSplit}
           data-testid={`wg-save-split-${profile.id}`}
-          className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {t("privacy.wireguard.splitTunnel.saveButton")}
         </button>
       </form>
     </article>
   );
-}
+});
 
-export function PrivacyTab({
+export const PrivacyTab = memo(function PrivacyTab({
   privacy,
   busy,
   auditing,
@@ -356,8 +360,14 @@ export function PrivacyTab({
 }: PrivacyTabProps) {
   const { t } = useTranslation();
 
+  // Compact sub-tab filter (defaults to "all" so every section is immediately accessible)
+  const [activeView, setActiveView] = useState<PrivacyViewFilter>("all");
+
   // Audit checks collapse toggle (expanded by default)
   const [showAuditChecks, setShowAuditChecks] = useState<boolean>(true);
+
+  // Recent DNS query log drawer (collapsed by default to cut vertical height)
+  const [showRecentDnsLog, setShowRecentDnsLog] = useState<boolean>(false);
 
   // DNS settings drafts (null = mirror server snapshot)
   const [dnsProtocolDraft, setDnsProtocolDraft] = useState<DnsProtocol | null>(
@@ -410,7 +420,7 @@ export function PrivacyTab({
 
   if (!privacy) {
     return (
-      <section className="rounded-2xl border border-slate-800/80 bg-slate-900/75 px-6 py-12 text-center text-sm text-slate-400">
+      <section className="rounded-lg border border-[#222938] bg-[#12161f] px-4 py-10 text-center text-xs text-slate-400">
         {t("states.loading")}
       </section>
     );
@@ -637,1213 +647,1319 @@ export function PrivacyTab({
     ? lastLeakAudit.checks.filter((c) => c.passed).length
     : 0;
 
+  const showAuditAndLeaks = activeView === "all" || activeView === "leaks";
+  const showDns = activeView === "all" || activeView === "dns";
+  const showTunnels = activeView === "all" || activeView === "tunnels";
+
+  const viewTabs: { id: PrivacyViewFilter; label: string }[] = [
+    { id: "all", label: t("traffic.filters.all") },
+    { id: "dns", label: t("privacy.wireguard.dnsLabel") },
+    {
+      id: "tunnels",
+      label: `${t("privacy.audit.tunnels.wireguard")} / ${t("privacy.audit.tunnels.tor")}`,
+    },
+    { id: "leaks", label: t("privacy.audit.scoreLabel") },
+  ];
+
   return (
-    <div className="flex flex-col gap-5" data-testid="privacy-tab">
-      {/* 1. Privacy Score & Leak Audit Hero Card */}
-      <section
-        data-testid="privacy-audit-card"
-        className={`flex flex-col gap-4 rounded-2xl border p-4 sm:p-5 ${
-          lastLeakAudit ? scoreStyle.banner : "border-slate-800/80 bg-slate-900/75"
-        }`}
-      >
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-start gap-3">
-            <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/15 p-2.5 text-cyan-300">
-              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-white sm:text-lg">
-                {t("privacy.audit.title")}
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-300/85">
-                {t("privacy.audit.subtitle")}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            {lastLeakAudit && (
-              <span className="font-mono text-[11px] text-slate-300">
-                {t("privacy.audit.auditedAt", {
-                  time: formatTimestamp(lastLeakAudit.auditedAtUnixMs, locale),
-                })}
-              </span>
-            )}
-            <button
-              type="button"
-              disabled={busy || auditing}
-              data-testid="run-leak-audit-button"
-              onClick={() => void onRunLeakAudit()}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-cyan-500/50 bg-cyan-500/20 px-3.5 py-2 text-xs font-bold text-cyan-100 transition hover:bg-cyan-500/30 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Radar
-                className={`h-4 w-4 ${auditing ? "animate-spin" : ""}`}
-                aria-hidden="true"
-              />
-              {auditing
-                ? t("privacy.audit.runningButton")
-                : t("privacy.audit.runButton")}
-            </button>
-          </div>
-        </div>
-
-        {/* Score Gauge + 3 Key Posture Indicators */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="flex flex-col justify-between rounded-xl border border-white/10 bg-slate-950/65 p-3.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                {t("privacy.audit.scoreLabel")}
-              </span>
-              {lastLeakAudit && (
-                <span
-                  className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${scoreStyle.chip}`}
-                >
-                  {t(`risk.levels.${lastLeakAudit.overallRisk}.label`)}
-                </span>
-              )}
-            </div>
-            <div className="mt-2 flex items-baseline gap-1">
-              <span
-                data-testid="privacy-score-value"
-                className="font-mono text-3xl font-extrabold tabular-nums text-white"
-              >
-                {lastLeakAudit ? lastLeakAudit.privacyScore : "—"}
-              </span>
-              {lastLeakAudit && (
-                <span className="font-mono text-xs text-slate-400">
-                  {t("privacy.audit.scoreOutOf")}
-                </span>
-              )}
-            </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-              <div
-                className={`h-full rounded-full transition-all ${
-                  scoreRisk === "safe"
-                    ? "bg-emerald-400"
-                    : scoreRisk === "suspicious"
-                      ? "bg-amber-400"
-                      : "bg-rose-400"
+    <div className="flex flex-col gap-4" data-testid="privacy-tab">
+      {/* Compact Sub-View Segmented Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#222938] bg-[#12161f] px-3.5 py-2.5">
+        <div
+          role="tablist"
+          aria-label={t("privacy.title")}
+          className="inline-flex flex-wrap items-center gap-1 rounded-md border border-[#222938] bg-[#0e1117] p-1"
+        >
+          {viewTabs.map((tab) => {
+            const active = activeView === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-testid={`privacy-subtab-${tab.id}`}
+                onClick={() => setActiveView(tab.id)}
+                className={`cursor-pointer rounded px-2.5 py-1 text-xs font-semibold transition ${
+                  active
+                    ? "bg-[#1c2230] text-cyan-200"
+                    : "text-slate-400 hover:bg-[#171c26] hover:text-slate-200"
                 }`}
-                style={{
-                  width: `${lastLeakAudit ? Math.min(100, Math.max(0, lastLeakAudit.privacyScore)) : 0}%`,
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Active Tunnel */}
-          <div className="flex flex-col justify-between rounded-xl border border-white/10 bg-slate-950/65 p-3.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              {t("privacy.audit.activeTunnel")}
-            </span>
-            <div className="mt-2">
-              <span
-                data-testid="active-tunnel-badge"
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${getTunnelBadgeStyle(activeTunnelKind)}`}
               >
-                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                {t(`privacy.audit.tunnels.${activeTunnelKind}`)}
-              </span>
-            </div>
-            <span className="mt-2 font-mono text-[11px] text-slate-400">
-              {runtime.dnsProxyRunning && runtime.dnsProxyAddress
-                ? `DNS: ${runtime.dnsProxyAddress}`
-                : t("privacy.dns.proxyStopped")}
-            </span>
-          </div>
-
-          {/* DNS Leak Risk */}
-          <div className="flex flex-col justify-between rounded-xl border border-white/10 bg-slate-950/65 p-3.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              {t("privacy.audit.dnsLeakRisk")}
-            </span>
-            <div className="mt-2">
-              {lastLeakAudit ? (
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${RISK_STYLES[lastLeakAudit.dnsLeakRisk].chip}`}
-                >
-                  <span
-                    className={`h-2 w-2 rounded-full ${RISK_STYLES[lastLeakAudit.dnsLeakRisk].dot}`}
-                    aria-hidden="true"
-                  />
-                  {t(`risk.levels.${lastLeakAudit.dnsLeakRisk}.label`)}
-                </span>
-              ) : (
-                <span className="text-xs text-slate-400">
-                  {t("privacy.audit.notAudited")}
-                </span>
-              )}
-            </div>
-            <span className="mt-2 font-mono text-[11px] text-slate-400">
-              {dns.protocol.toUpperCase()} · {dns.provider}
-            </span>
-          </div>
-
-          {/* IPv6 Leak Risk */}
-          <div className="flex flex-col justify-between rounded-xl border border-white/10 bg-slate-950/65 p-3.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              {t("privacy.audit.ipv6LeakRisk")}
-            </span>
-            <div className="mt-2">
-              {lastLeakAudit ? (
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${RISK_STYLES[lastLeakAudit.ipv6LeakRisk].chip}`}
-                >
-                  <span
-                    className={`h-2 w-2 rounded-full ${RISK_STYLES[lastLeakAudit.ipv6LeakRisk].dot}`}
-                    aria-hidden="true"
-                  />
-                  {t(`risk.levels.${lastLeakAudit.ipv6LeakRisk}.label`)}
-                </span>
-              ) : (
-                <span className="text-xs text-slate-400">
-                  {t("privacy.audit.notAudited")}
-                </span>
-              )}
-            </div>
-            <span className="mt-2 text-[11px] text-slate-400">
-              {leakProtection.blockIpv6Leaks
-                ? t("privacy.leakProtection.blockIpv6Leaks")
-                : t("status.none")}
-            </span>
-          </div>
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
 
-        {/* 6-Check Audit List */}
-        {lastLeakAudit ? (
-          <div className="border-t border-white/10 pt-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
-                {t("privacy.audit.checksTitle", {
-                  passed: passedChecksCount,
-                  total: lastLeakAudit.checks.length,
-                })}
-              </h3>
+        <span
+          data-testid="privacy-enforcement-badge"
+          title={runtime.elevationHint}
+          className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold ${getEnforcementStyle(runtime.enforcementMode)}`}
+        >
+          {runtime.enforcementMode === "enforced" ? (
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+          {t(`firewall.capabilities.${runtime.enforcementMode}`)}
+        </span>
+      </div>
+
+      {/* 1. Privacy Score & Leak Audit Hero Card */}
+      {showAuditAndLeaks && (
+        <section
+          data-testid="privacy-audit-card"
+          className={`flex flex-col gap-3 rounded-lg border bg-[#12161f] p-4 ${
+            lastLeakAudit
+              ? scoreRisk === "safe"
+                ? "border-emerald-500/35"
+                : scoreRisk === "suspicious"
+                  ? "border-amber-500/35"
+                  : "border-rose-500/40"
+              : "border-[#222938]"
+          }`}
+        >
+          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-start gap-2.5">
+              <div className="rounded-md border border-[#222938] bg-[#171c26] p-2 text-cyan-400">
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-100 sm:text-base">
+                  {t("privacy.audit.title")}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  {t("privacy.audit.subtitle")}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {lastLeakAudit && (
+                <span className="font-mono text-[11px] text-slate-400">
+                  {t("privacy.audit.auditedAt", {
+                    time: formatTimestamp(lastLeakAudit.auditedAtUnixMs, locale),
+                  })}
+                </span>
+              )}
               <button
                 type="button"
-                data-testid="toggle-audit-checks"
-                onClick={() => setShowAuditChecks((prev) => !prev)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-700 bg-slate-950/70 px-2.5 py-1 text-xs font-medium text-slate-300 transition hover:text-white"
+                disabled={busy || auditing}
+                data-testid="run-leak-audit-button"
+                onClick={() => void onRunLeakAudit()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-cyan-500/45 bg-cyan-500/15 px-3 py-1.5 text-xs font-bold text-cyan-100 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {showAuditChecks ? (
-                  <>
-                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                    {t("privacy.audit.hideChecks")}
-                  </>
-                ) : (
-                  <>
-                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                    {t("privacy.audit.showChecks")}
-                  </>
-                )}
-              </button>
-            </div>
-
-            {showAuditChecks && (
-              <ul
-                data-testid="leak-audit-checks"
-                className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2"
-              >
-                {lastLeakAudit.checks.map((check) => (
-                  <li
-                    key={check.id}
-                    className={`flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 ${
-                      check.passed
-                        ? "border-emerald-500/30 bg-emerald-950/25"
-                        : check.severity === "danger"
-                          ? "border-rose-500/35 bg-rose-950/30"
-                          : "border-amber-500/35 bg-amber-950/25"
-                    }`}
-                  >
-                    {check.passed ? (
-                      <CheckCircle2
-                        className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400"
-                        aria-hidden="true"
-                      />
-                    ) : check.severity === "danger" ? (
-                      <ShieldAlert
-                        className="mt-0.5 h-4 w-4 shrink-0 text-rose-400"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <AlertTriangle
-                        className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-white">
-                        {check.summary}
-                      </p>
-                      <p className="mt-0.5 text-[11px] leading-relaxed text-slate-300/85">
-                        {check.detail}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        ) : (
-          <p className="border-t border-white/10 pt-3 text-xs text-slate-400">
-            {t("privacy.audit.notAuditedHint")}
-          </p>
-        )}
-      </section>
-
-      {/* 2. Encrypted DNS (DoH / DoT) & Tracker Blocker Section */}
-      <section
-        data-testid="privacy-dns-section"
-        className="flex flex-col gap-4 rounded-2xl border border-slate-800/80 bg-slate-900/75 p-4 sm:p-5"
-      >
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-start gap-2.5">
-            <div className="rounded-lg border border-cyan-500/25 bg-cyan-500/10 p-2 text-cyan-400">
-              <Globe className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <div>
-              <h3 className="text-base font-semibold text-white">
-                {t("privacy.dns.title")}
-              </h3>
-              <p className="text-xs text-slate-400">
-                {t("privacy.dns.subtitle")}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Local DNS Proxy Switch + Running Address */}
-            <div className="flex items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-1.5">
-              <span
-                className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
-                  runtime.dnsProxyRunning
-                    ? "text-emerald-300"
-                    : "text-slate-400"
-                }`}
-              >
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    runtime.dnsProxyRunning ? "bg-emerald-400" : "bg-slate-600"
-                  }`}
+                <Radar
+                  className={`h-3.5 w-3.5 ${auditing ? "animate-spin" : ""}`}
                   aria-hidden="true"
                 />
-                {runtime.dnsProxyRunning
-                  ? t("privacy.dns.proxyRunning")
+                {auditing
+                  ? t("privacy.audit.runningButton")
+                  : t("privacy.audit.runButton")}
+              </button>
+            </div>
+          </div>
+
+          {/* Score Gauge + 3 Key Posture Indicators */}
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="flex flex-col justify-between rounded-md border border-[#222938] bg-[#0e1117] p-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  {t("privacy.audit.scoreLabel")}
+                </span>
+                {lastLeakAudit && (
+                  <span
+                    className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${scoreStyle.chip}`}
+                  >
+                    {t(`risk.levels.${lastLeakAudit.overallRisk}.label`)}
+                  </span>
+                )}
+              </div>
+              <div className="mt-1.5 flex items-baseline gap-1">
+                <span
+                  data-testid="privacy-score-value"
+                  className="font-mono text-2xl font-extrabold tabular-nums text-white"
+                >
+                  {lastLeakAudit ? lastLeakAudit.privacyScore : "—"}
+                </span>
+                {lastLeakAudit && (
+                  <span className="font-mono text-xs text-slate-400">
+                    {t("privacy.audit.scoreOutOf")}
+                  </span>
+                )}
+              </div>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#1c2230]">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    scoreRisk === "safe"
+                      ? "bg-emerald-500"
+                      : scoreRisk === "suspicious"
+                        ? "bg-amber-500"
+                        : "bg-rose-500"
+                  }`}
+                  style={{
+                    width: `${lastLeakAudit ? Math.min(100, Math.max(0, lastLeakAudit.privacyScore)) : 0}%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Active Tunnel */}
+            <div className="flex flex-col justify-between rounded-md border border-[#222938] bg-[#0e1117] p-3">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                {t("privacy.audit.activeTunnel")}
+              </span>
+              <div className="mt-1.5">
+                <span
+                  data-testid="active-tunnel-badge"
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-xs font-bold ${getTunnelBadgeStyle(activeTunnelKind)}`}
+                >
+                  <Lock className="h-3 w-3" aria-hidden="true" />
+                  {t(`privacy.audit.tunnels.${activeTunnelKind}`)}
+                </span>
+              </div>
+              <span className="mt-1.5 font-mono text-[11px] text-slate-400">
+                {runtime.dnsProxyRunning && runtime.dnsProxyAddress
+                  ? `DNS: ${runtime.dnsProxyAddress}`
                   : t("privacy.dns.proxyStopped")}
               </span>
-              {runtime.dnsProxyRunning && runtime.dnsProxyAddress && (
-                <span
-                  data-testid="dns-proxy-address"
-                  className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] text-emerald-200"
-                >
-                  {runtime.dnsProxyAddress}
-                </span>
-              )}
-              <button
-                type="button"
-                role="switch"
-                aria-checked={runtime.dnsProxyRunning}
-                aria-label={t("privacy.dns.proxyToggleLabel")}
-                data-testid="dns-proxy-toggle"
-                disabled={busy}
-                onClick={() =>
-                  void onSetDnsProxyRunning(!runtime.dnsProxyRunning)
-                }
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                  runtime.dnsProxyRunning
-                    ? "border-emerald-400/60 bg-emerald-500/35"
-                    : "border-slate-700 bg-slate-800"
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full transition ${
-                    runtime.dnsProxyRunning
-                      ? "translate-x-5 bg-emerald-300"
-                      : "translate-x-1 bg-slate-400"
-                  }`}
-                />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* DNS Counters Strip */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="flex items-center justify-between rounded-xl border border-rose-500/25 bg-rose-950/20 px-4 py-2.5">
-            <span className="text-xs font-semibold text-rose-200">
-              {t("privacy.dns.blockedQueries")}
-            </span>
-            <span
-              data-testid="dns-blocked-count"
-              className="font-mono text-lg font-bold tabular-nums text-rose-300"
-            >
-              {formatNumber(privacy.blockedQueriesCount, locale)}
-            </span>
-          </div>
-          <div className="flex items-center justify-between rounded-xl border border-emerald-500/25 bg-emerald-950/20 px-4 py-2.5">
-            <span className="text-xs font-semibold text-emerald-200">
-              {t("privacy.dns.allowedQueries")}
-            </span>
-            <span
-              data-testid="dns-allowed-count"
-              className="font-mono text-lg font-bold tabular-nums text-emerald-300"
-            >
-              {formatNumber(privacy.allowedQueriesCount, locale)}
-            </span>
-          </div>
-          <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-2.5">
-            <span className="text-xs font-semibold text-slate-300">
-              {t("privacy.dns.categoriesTitle")}
-            </span>
-            <span className="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 font-mono text-xs font-semibold text-cyan-200">
-              {t("privacy.dns.blocklistEntries", {
-                count: formatNumber(privacy.totalBlocklistEntries, locale),
-              })}
-            </span>
-          </div>
-        </div>
-
-        {/* DNS Resolver Settings Form */}
-        <form
-          onSubmit={(e) => void handleSaveDnsSettings(e)}
-          className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
-            <div>
-              <p className="text-xs font-semibold text-white">
-                {t("privacy.dns.filterEnabled")}
-              </p>
-              <p className="text-[11px] text-slate-400">
-                {t("privacy.dns.filterEnabledHint")}
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={dns.enabled}
-              aria-label={t("privacy.dns.filterEnabled")}
-              data-testid="dns-filter-enabled-toggle"
-              disabled={busy || savingDns}
-              onClick={() => void handleToggleDnsEnabled()}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                dns.enabled
-                  ? "border-cyan-400/60 bg-cyan-500/35"
-                  : "border-slate-700 bg-slate-800"
-              }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full transition ${
-                  dns.enabled
-                    ? "translate-x-5 bg-cyan-300"
-                    : "translate-x-1 bg-slate-400"
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="flex flex-col gap-1">
-              <label
-                htmlFor="dns-protocol-select"
-                className="text-[11px] font-semibold uppercase tracking-wider text-slate-400"
-              >
-                {t("privacy.dns.protocolLabel")}
-              </label>
-              <select
-                id="dns-protocol-select"
-                data-testid="dns-protocol-select"
-                value={displayedProtocol}
-                onChange={(e) =>
-                  setDnsProtocolDraft(e.target.value as DnsProtocol)
-                }
-                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
-              >
-                {DNS_PROTOCOLS.map((proto) => (
-                  <option key={proto} value={proto}>
-                    {t(`privacy.dns.protocols.${proto}`)}
-                  </option>
-                ))}
-              </select>
             </div>
 
-            <div className="flex flex-col gap-1">
-              <label
-                htmlFor="dns-provider-select"
-                className="text-[11px] font-semibold uppercase tracking-wider text-slate-400"
-              >
-                {t("privacy.dns.providerLabel")}
-              </label>
-              <select
-                id="dns-provider-select"
-                data-testid="dns-provider-select"
-                value={displayedProvider}
-                onChange={(e) =>
-                  setDnsProviderDraft(e.target.value as DnsProviderPreset)
-                }
-                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
-              >
-                {DNS_PROVIDERS.map((prov) => (
-                  <option key={prov} value={prov}>
-                    {t(`privacy.dns.providers.${prov}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label
-                htmlFor="dns-listen-port-input"
-                className="text-[11px] font-semibold uppercase tracking-wider text-slate-400"
-              >
-                {t("privacy.dns.listenPortLabel")}
-              </label>
-              <input
-                id="dns-listen-port-input"
-                data-testid="dns-listen-port-input"
-                type="number"
-                min={1024}
-                max={65535}
-                value={displayedListenPort}
-                onChange={(e) => setDnsPortDraft(e.target.value)}
-                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
-              />
-            </div>
-
-            <div className="flex items-end">
-              <button
-                type="submit"
-                disabled={busy || savingDns}
-                data-testid="save-dns-settings-button"
-                className="w-full cursor-pointer rounded-lg border border-cyan-500/45 bg-cyan-500/15 px-3 py-2 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {savingDns
-                  ? t("privacy.dns.savingSettings")
-                  : t("privacy.dns.saveSettings")}
-              </button>
-            </div>
-          </div>
-
-          {displayedProvider === "custom" && (
-            <div className="flex flex-col gap-1">
-              <label
-                htmlFor="dns-custom-endpoint-input"
-                className="text-[11px] font-semibold uppercase tracking-wider text-slate-400"
-              >
-                {t("privacy.dns.customEndpointLabel")}
-              </label>
-              <input
-                id="dns-custom-endpoint-input"
-                data-testid="dns-custom-endpoint-input"
-                type="text"
-                value={displayedCustomEndpoint}
-                onChange={(e) => setDnsCustomEndpointDraft(e.target.value)}
-                placeholder={t("privacy.dns.customEndpointPlaceholder")}
-                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
-              />
-            </div>
-          )}
-
-          {/* 5 Blocklist Category Toggles */}
-          <div className="border-t border-slate-800/80 pt-3">
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              {t("privacy.dns.categoriesTitle")}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {ALL_CATEGORIES.map((category) => {
-                const active = dns.enabledCategories.includes(category);
-                return (
-                  <button
-                    key={category}
-                    type="button"
-                    aria-pressed={active}
-                    disabled={busy || savingDns}
-                    data-testid={`dns-category-${category}`}
-                    onClick={() => void handleToggleCategory(category)}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                      active
-                        ? "border-cyan-500/50 bg-cyan-500/20 text-cyan-100"
-                        : "border-slate-700 bg-slate-900 text-slate-400 hover:border-slate-600 hover:text-slate-200"
-                    }`}
+            {/* DNS Leak Risk */}
+            <div className="flex flex-col justify-between rounded-md border border-[#222938] bg-[#0e1117] p-3">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                {t("privacy.audit.dnsLeakRisk")}
+              </span>
+              <div className="mt-1.5">
+                {lastLeakAudit ? (
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-xs font-bold ${RISK_STYLES[lastLeakAudit.dnsLeakRisk].chip}`}
                   >
                     <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        active ? "bg-cyan-300" : "bg-slate-600"
-                      }`}
+                      className={`h-1.5 w-1.5 rounded-full ${RISK_STYLES[lastLeakAudit.dnsLeakRisk].dot}`}
                       aria-hidden="true"
                     />
-                    {t(`privacy.dns.categories.${category}`)}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </form>
-
-        {/* Live Domain Test Box */}
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-          <div className="mb-2.5">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-white">
-              {t("privacy.dns.tester.title")}
-            </h4>
-            <p className="text-[11px] text-slate-400">
-              {t("privacy.dns.tester.subtitle")}
-            </p>
-          </div>
-          <form
-            data-testid="dns-domain-test-form"
-            onSubmit={(e) => void handleTestDomainSubmit(e)}
-            className="flex flex-col gap-2 sm:flex-row"
-          >
-            <div className="relative flex-1">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-                aria-hidden="true"
-              />
-              <input
-                type="text"
-                aria-label={t("privacy.dns.tester.inputLabel")}
-                data-testid="dns-test-input"
-                value={testDomainInput}
-                onChange={(e) => setTestDomainInput(e.target.value)}
-                placeholder={t("privacy.dns.tester.placeholder")}
-                className="w-full rounded-lg border border-slate-700 bg-slate-900 py-2 pr-3 pl-8 font-mono text-xs text-white placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={testingDomain}
-              data-testid="dns-test-submit"
-              className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-cyan-500/45 bg-cyan-500/20 px-4 py-2 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/30 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {testingDomain
-                ? t("privacy.dns.tester.testingButton")
-                : t("privacy.dns.tester.submitButton")}
-            </button>
-          </form>
-
-          {testError && (
-            <p className="mt-2 text-xs text-rose-300" role="alert">
-              {testError}
-            </p>
-          )}
-
-          {testResult && (
-            <div
-              data-testid="dns-test-result"
-              className={`mt-3 flex flex-col justify-between gap-2 rounded-xl border px-3.5 py-2.5 sm:flex-row sm:items-center ${
-                testResult.blocked
-                  ? "border-rose-500/45 bg-rose-950/35"
-                  : "border-emerald-500/45 bg-emerald-950/30"
-              }`}
-            >
-              <div className="flex items-start gap-2.5">
-                {testResult.blocked ? (
-                  <ShieldBan
-                    className="mt-0.5 h-4 w-4 shrink-0 text-rose-400"
-                    aria-hidden="true"
-                  />
+                    {t(`risk.levels.${lastLeakAudit.dnsLeakRisk}.label`)}
+                  </span>
                 ) : (
-                  <CheckCircle2
-                    className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400"
-                    aria-hidden="true"
-                  />
+                  <span className="text-xs text-slate-400">
+                    {t("privacy.audit.notAudited")}
+                  </span>
                 )}
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs font-bold text-white">
-                      {testResult.domain}
-                    </span>
+              </div>
+              <span className="mt-1.5 font-mono text-[11px] text-slate-400">
+                {dns.protocol.toUpperCase()} · {dns.provider}
+              </span>
+            </div>
+
+            {/* IPv6 Leak Risk */}
+            <div className="flex flex-col justify-between rounded-md border border-[#222938] bg-[#0e1117] p-3">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                {t("privacy.audit.ipv6LeakRisk")}
+              </span>
+              <div className="mt-1.5">
+                {lastLeakAudit ? (
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-xs font-bold ${RISK_STYLES[lastLeakAudit.ipv6LeakRisk].chip}`}
+                  >
                     <span
-                      className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
-                        testResult.blocked
-                          ? "border-rose-500/45 bg-rose-500/20 text-rose-200"
-                          : "border-emerald-500/45 bg-emerald-500/20 text-emerald-200"
+                      className={`h-1.5 w-1.5 rounded-full ${RISK_STYLES[lastLeakAudit.ipv6LeakRisk].dot}`}
+                      aria-hidden="true"
+                    />
+                    {t(`risk.levels.${lastLeakAudit.ipv6LeakRisk}.label`)}
+                  </span>
+                ) : (
+                  <span className="text-xs text-slate-400">
+                    {t("privacy.audit.notAudited")}
+                  </span>
+                )}
+              </div>
+              <span className="mt-1.5 text-[11px] text-slate-400">
+                {leakProtection.blockIpv6Leaks
+                  ? t("privacy.leakProtection.blockIpv6Leaks")
+                  : t("status.none")}
+              </span>
+            </div>
+          </div>
+
+          {/* 6-Check Audit List */}
+          {lastLeakAudit ? (
+            <div className="border-t border-[#222938] pt-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+                  {t("privacy.audit.checksTitle", {
+                    passed: passedChecksCount,
+                    total: lastLeakAudit.checks.length,
+                  })}
+                </h3>
+                <button
+                  type="button"
+                  data-testid="toggle-audit-checks"
+                  onClick={() => setShowAuditChecks((prev) => !prev)}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1 text-xs font-medium text-slate-300 transition hover:bg-[#1c2230] hover:text-white"
+                >
+                  {showAuditChecks ? (
+                    <>
+                      <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                      {t("privacy.audit.hideChecks")}
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      {t("privacy.audit.showChecks")}
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {showAuditChecks && (
+                <ul
+                  data-testid="leak-audit-checks"
+                  className="mt-2.5 grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-3"
+                >
+                  {lastLeakAudit.checks.map((check) => (
+                    <li
+                      key={check.id}
+                      className={`flex items-start gap-2 rounded-md border px-3 py-2 ${
+                        check.passed
+                          ? "border-emerald-500/30 bg-[#101918]"
+                          : check.severity === "danger"
+                            ? "border-rose-500/35 bg-[#1b1218]"
+                            : "border-amber-500/35 bg-[#1a1712]"
                       }`}
                     >
-                      {testResult.blocked
-                        ? `${t("privacy.dns.tester.blockedBadge")}${
-                            testResult.category
-                              ? ` — ${testResult.category}`
-                              : ""
-                          }`
-                        : t("privacy.dns.tester.allowedBadge")}
-                    </span>
+                      {check.passed ? (
+                        <CheckCircle2
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400"
+                          aria-hidden="true"
+                        />
+                      ) : check.severity === "danger" ? (
+                        <ShieldAlert
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <AlertTriangle
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-100">
+                          {check.summary}
+                        </p>
+                        <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
+                          {check.detail}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : (
+            <p className="border-t border-[#222938] pt-2.5 text-xs text-slate-400">
+              {t("privacy.audit.notAuditedHint")}
+            </p>
+          )}
+        </section>
+      )}
+
+      {/* 2. Encrypted DNS (DoH / DoT) & Tracker Blocker Section */}
+      {showDns && (
+        <section
+          data-testid="privacy-dns-section"
+          className="flex flex-col gap-3.5 rounded-lg border border-[#222938] bg-[#12161f] p-4"
+        >
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-start gap-2.5">
+              <div className="rounded-md border border-[#222938] bg-[#171c26] p-2 text-cyan-400">
+                <Globe className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-slate-100">
+                  {t("privacy.dns.title")}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {t("privacy.dns.subtitle")}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Local DNS Proxy Switch + Running Address */}
+              <div className="flex items-center gap-2 rounded-md border border-[#222938] bg-[#0e1117] px-3 py-1.5">
+                <span
+                  className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
+                    runtime.dnsProxyRunning
+                      ? "text-emerald-300"
+                      : "text-slate-400"
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      runtime.dnsProxyRunning ? "bg-emerald-400" : "bg-slate-600"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {runtime.dnsProxyRunning
+                    ? t("privacy.dns.proxyRunning")
+                    : t("privacy.dns.proxyStopped")}
+                </span>
+                {runtime.dnsProxyRunning && runtime.dnsProxyAddress && (
+                  <span
+                    data-testid="dns-proxy-address"
+                    className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[11px] text-emerald-200"
+                  >
+                    {runtime.dnsProxyAddress}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={runtime.dnsProxyRunning}
+                  aria-label={t("privacy.dns.proxyToggleLabel")}
+                  data-testid="dns-proxy-toggle"
+                  disabled={busy}
+                  onClick={() =>
+                    void onSetDnsProxyRunning(!runtime.dnsProxyRunning)
+                  }
+                  className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                    runtime.dnsProxyRunning
+                      ? "border-emerald-400/60 bg-emerald-500/35"
+                      : "border-[#2d3548] bg-[#171c26]"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
+                      runtime.dnsProxyRunning
+                        ? "translate-x-5 bg-emerald-300"
+                        : "translate-x-0.5 bg-slate-400"
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* DNS Counters Strip */}
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <div className="flex items-center justify-between rounded-md border border-[#222938] border-l-2 border-l-rose-500 bg-[#0e1117] px-3.5 py-2">
+              <span className="text-xs font-semibold text-rose-200">
+                {t("privacy.dns.blockedQueries")}
+              </span>
+              <span
+                data-testid="dns-blocked-count"
+                className="font-mono text-base font-bold tabular-nums text-rose-300"
+              >
+                {formatNumber(privacy.blockedQueriesCount, locale)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between rounded-md border border-[#222938] border-l-2 border-l-emerald-500 bg-[#0e1117] px-3.5 py-2">
+              <span className="text-xs font-semibold text-emerald-200">
+                {t("privacy.dns.allowedQueries")}
+              </span>
+              <span
+                data-testid="dns-allowed-count"
+                className="font-mono text-base font-bold tabular-nums text-emerald-300"
+              >
+                {formatNumber(privacy.allowedQueriesCount, locale)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between rounded-md border border-[#222938] bg-[#0e1117] px-3.5 py-2">
+              <span className="text-xs font-semibold text-slate-300">
+                {t("privacy.dns.categoriesTitle")}
+              </span>
+              <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-cyan-200">
+                {t("privacy.dns.blocklistEntries", {
+                  count: formatNumber(privacy.totalBlocklistEntries, locale),
+                })}
+              </span>
+            </div>
+          </div>
+
+          {/* 2-Column DNS Body: Resolver Settings (Left) + Domain Tester & Custom Lists (Right) */}
+          <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-12">
+            {/* DNS Resolver Settings Form */}
+            <form
+              onSubmit={(e) => void handleSaveDnsSettings(e)}
+              className="flex flex-col gap-3 rounded-md border border-[#222938] bg-[#0e1117] p-3.5 xl:col-span-7"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#222938] pb-2.5">
+                <div>
+                  <p className="text-xs font-semibold text-slate-100">
+                    {t("privacy.dns.filterEnabled")}
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    {t("privacy.dns.filterEnabledHint")}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={dns.enabled}
+                  aria-label={t("privacy.dns.filterEnabled")}
+                  data-testid="dns-filter-enabled-toggle"
+                  disabled={busy || savingDns}
+                  onClick={() => void handleToggleDnsEnabled()}
+                  className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                    dns.enabled
+                      ? "border-cyan-400/60 bg-cyan-500/35"
+                      : "border-[#2d3548] bg-[#171c26]"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
+                      dns.enabled
+                        ? "translate-x-5 bg-cyan-300"
+                        : "translate-x-0.5 bg-slate-400"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="dns-protocol-select"
+                    className="text-[10px] font-semibold uppercase tracking-wider text-slate-400"
+                  >
+                    {t("privacy.dns.protocolLabel")}
+                  </label>
+                  <select
+                    id="dns-protocol-select"
+                    data-testid="dns-protocol-select"
+                    value={displayedProtocol}
+                    onChange={(e) =>
+                      setDnsProtocolDraft(e.target.value as DnsProtocol)
+                    }
+                    className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                  >
+                    {DNS_PROTOCOLS.map((proto) => (
+                      <option key={proto} value={proto}>
+                        {t(`privacy.dns.protocols.${proto}`)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="dns-provider-select"
+                    className="text-[10px] font-semibold uppercase tracking-wider text-slate-400"
+                  >
+                    {t("privacy.dns.providerLabel")}
+                  </label>
+                  <select
+                    id="dns-provider-select"
+                    data-testid="dns-provider-select"
+                    value={displayedProvider}
+                    onChange={(e) =>
+                      setDnsProviderDraft(e.target.value as DnsProviderPreset)
+                    }
+                    className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                  >
+                    {DNS_PROVIDERS.map((prov) => (
+                      <option key={prov} value={prov}>
+                        {t(`privacy.dns.providers.${prov}`)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="dns-listen-port-input"
+                    className="text-[10px] font-semibold uppercase tracking-wider text-slate-400"
+                  >
+                    {t("privacy.dns.listenPortLabel")}
+                  </label>
+                  <input
+                    id="dns-listen-port-input"
+                    data-testid="dns-listen-port-input"
+                    type="number"
+                    min={1024}
+                    max={65535}
+                    value={displayedListenPort}
+                    onChange={(e) => setDnsPortDraft(e.target.value)}
+                    className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex items-end">
+                  <button
+                    type="submit"
+                    disabled={busy || savingDns}
+                    data-testid="save-dns-settings-button"
+                    className="w-full cursor-pointer rounded-md border border-cyan-500/45 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {savingDns
+                      ? t("privacy.dns.savingSettings")
+                      : t("privacy.dns.saveSettings")}
+                  </button>
+                </div>
+              </div>
+
+              {displayedProvider === "custom" && (
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="dns-custom-endpoint-input"
+                    className="text-[10px] font-semibold uppercase tracking-wider text-slate-400"
+                  >
+                    {t("privacy.dns.customEndpointLabel")}
+                  </label>
+                  <input
+                    id="dns-custom-endpoint-input"
+                    data-testid="dns-custom-endpoint-input"
+                    type="text"
+                    value={displayedCustomEndpoint}
+                    onChange={(e) => setDnsCustomEndpointDraft(e.target.value)}
+                    placeholder={t("privacy.dns.customEndpointPlaceholder")}
+                    className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                  />
+                </div>
+              )}
+
+              {/* 5 Blocklist Category Toggles */}
+              <div className="border-t border-[#222938] pt-2.5">
+                <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  {t("privacy.dns.categoriesTitle")}
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {ALL_CATEGORIES.map((category) => {
+                    const active = dns.enabledCategories.includes(category);
+                    return (
+                      <button
+                        key={category}
+                        type="button"
+                        aria-pressed={active}
+                        disabled={busy || savingDns}
+                        data-testid={`dns-category-${category}`}
+                        onClick={() => void handleToggleCategory(category)}
+                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                          active
+                            ? "border-cyan-500/45 bg-cyan-500/15 text-cyan-100"
+                            : "border-[#222938] bg-[#171c26] text-slate-400 hover:border-[#2d3548] hover:text-slate-200"
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            active ? "bg-cyan-300" : "bg-slate-600"
+                          }`}
+                          aria-hidden="true"
+                        />
+                        {t(`privacy.dns.categories.${category}`)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </form>
+
+            {/* Right Column: Live Domain Test + Custom Lists */}
+            <div className="flex flex-col gap-3 xl:col-span-5">
+              {/* Live Domain Test Box */}
+              <div className="rounded-md border border-[#222938] bg-[#0e1117] p-3.5">
+                <div className="mb-2">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-100">
+                    {t("privacy.dns.tester.title")}
+                  </h4>
+                  <p className="text-[11px] text-slate-400">
+                    {t("privacy.dns.tester.subtitle")}
+                  </p>
+                </div>
+                <form
+                  data-testid="dns-domain-test-form"
+                  onSubmit={(e) => void handleTestDomainSubmit(e)}
+                  className="flex flex-col gap-2 sm:flex-row"
+                >
+                  <div className="relative flex-1">
+                    <Search
+                      className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="text"
+                      aria-label={t("privacy.dns.tester.inputLabel")}
+                      data-testid="dns-test-input"
+                      value={testDomainInput}
+                      onChange={(e) => setTestDomainInput(e.target.value)}
+                      placeholder={t("privacy.dns.tester.placeholder")}
+                      className="w-full rounded-md border border-[#2d3548] bg-[#171c26] py-1.5 pr-2.5 pl-8 font-mono text-xs text-white placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+                    />
                   </div>
-                  <p className="mt-0.5 text-xs text-slate-300">
-                    {testResult.reason}
+                  <button
+                    type="submit"
+                    disabled={testingDomain}
+                    data-testid="dns-test-submit"
+                    className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-cyan-500/45 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {testingDomain
+                      ? t("privacy.dns.tester.testingButton")
+                      : t("privacy.dns.tester.submitButton")}
+                  </button>
+                </form>
+
+                {testError && (
+                  <p className="mt-2 text-xs text-rose-300" role="alert">
+                    {testError}
+                  </p>
+                )}
+
+                {testResult && (
+                  <div
+                    data-testid="dns-test-result"
+                    className={`mt-2.5 flex flex-col gap-1.5 rounded-md border px-3 py-2 ${
+                      testResult.blocked
+                        ? "border-rose-500/40 bg-[#1b1218]"
+                        : "border-emerald-500/40 bg-[#101918]"
+                    }`}
+                  >
+                    <div className="flex items-start gap-2">
+                      {testResult.blocked ? (
+                        <ShieldBan
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <CheckCircle2
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-xs font-bold text-white">
+                            {testResult.domain}
+                          </span>
+                          <span
+                            className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                              testResult.blocked
+                                ? "border-rose-500/45 bg-rose-500/20 text-rose-200"
+                                : "border-emerald-500/45 bg-emerald-500/20 text-emerald-200"
+                            }`}
+                          >
+                            {testResult.blocked
+                              ? `${t("privacy.dns.tester.blockedBadge")}${
+                                  testResult.category
+                                    ? ` — ${testResult.category}`
+                                    : ""
+                                }`
+                              : t("privacy.dns.tester.allowedBadge")}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-slate-300">
+                          {testResult.reason}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="font-mono text-[11px] text-slate-400">
+                      <span>{t("privacy.dns.tester.upstreamLabel")}: </span>
+                      <span className="break-all text-slate-300">
+                        {testResult.upstreamEndpoint}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Custom Blocked & Allowed Domain Lists */}
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {/* Custom Blocked */}
+                <div className="flex flex-col gap-2 rounded-md border border-[#222938] bg-[#0e1117] p-3">
+                  <h4 className="text-[11px] font-semibold text-rose-200">
+                    {t("privacy.dns.customLists.blockedTitle")} (
+                    {dns.customBlockedDomains.length})
+                  </h4>
+                  <form
+                    onSubmit={(e) => void handleAddCustomDomainSubmit(e, true)}
+                    className="flex gap-1.5"
+                  >
+                    <input
+                      type="text"
+                      data-testid="custom-blocked-input"
+                      value={customBlockedInput}
+                      onChange={(e) => setCustomBlockedInput(e.target.value)}
+                      placeholder={t(
+                        "privacy.dns.customLists.blockedPlaceholder",
+                      )}
+                      className="min-w-0 flex-1 rounded-md border border-[#2d3548] bg-[#171c26] px-2 py-1 font-mono text-xs text-white placeholder:text-slate-500 focus:border-rose-500 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      data-testid="custom-blocked-add"
+                      aria-label={t("privacy.dns.customLists.addBlocked")}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/15 px-2 py-1 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/25 disabled:opacity-50"
+                    >
+                      <Plus className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </form>
+                  {dns.customBlockedDomains.length === 0 ? (
+                    <p className="text-[11px] text-slate-500">
+                      {t("privacy.dns.customLists.emptyBlocked")}
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1">
+                      {dns.customBlockedDomains.map((domain) => (
+                        <span
+                          key={domain}
+                          className="inline-flex items-center gap-1 rounded border border-rose-500/35 bg-rose-500/10 px-2 py-0.5 font-mono text-[11px] text-rose-200"
+                        >
+                          {domain}
+                          <button
+                            type="button"
+                            disabled={busy}
+                            aria-label={t(
+                              "privacy.dns.customLists.removeLabel",
+                              { domain },
+                            )}
+                            onClick={() =>
+                              void onRemoveDnsCustomDomain(domain, true)
+                            }
+                            className="cursor-pointer rounded p-0.5 text-rose-300 hover:bg-rose-500/25"
+                          >
+                            <X className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Custom Allowed */}
+                <div className="flex flex-col gap-2 rounded-md border border-[#222938] bg-[#0e1117] p-3">
+                  <h4 className="text-[11px] font-semibold text-emerald-200">
+                    {t("privacy.dns.customLists.allowedTitle")} (
+                    {dns.customAllowedDomains.length})
+                  </h4>
+                  <form
+                    onSubmit={(e) => void handleAddCustomDomainSubmit(e, false)}
+                    className="flex gap-1.5"
+                  >
+                    <input
+                      type="text"
+                      data-testid="custom-allowed-input"
+                      value={customAllowedInput}
+                      onChange={(e) => setCustomAllowedInput(e.target.value)}
+                      placeholder={t(
+                        "privacy.dns.customLists.allowedPlaceholder",
+                      )}
+                      className="min-w-0 flex-1 rounded-md border border-[#2d3548] bg-[#171c26] px-2 py-1 font-mono text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      data-testid="custom-allowed-add"
+                      aria-label={t("privacy.dns.customLists.addAllowed")}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-50"
+                    >
+                      <Plus className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </form>
+                  {dns.customAllowedDomains.length === 0 ? (
+                    <p className="text-[11px] text-slate-500">
+                      {t("privacy.dns.customLists.emptyAllowed")}
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1">
+                      {dns.customAllowedDomains.map((domain) => (
+                        <span
+                          key={domain}
+                          className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] text-emerald-200"
+                        >
+                          {domain}
+                          <button
+                            type="button"
+                            disabled={busy}
+                            aria-label={t(
+                              "privacy.dns.customLists.removeLabel",
+                              { domain },
+                            )}
+                            onClick={() =>
+                              void onRemoveDnsCustomDomain(domain, false)
+                            }
+                            className="cursor-pointer rounded p-0.5 text-emerald-300 hover:bg-emerald-500/25"
+                          >
+                            <X className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Collapsible Recent DNS Query Log Table */}
+          <div className="overflow-hidden rounded-md border border-[#222938] bg-[#0e1117]">
+            <button
+              type="button"
+              aria-expanded={showRecentDnsLog}
+              onClick={() => setShowRecentDnsLog((prev) => !prev)}
+              className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2 text-left transition hover:bg-[#1c2230]"
+            >
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+                {t("privacy.dns.recentLog.title")} (
+                {privacy.recentDnsQueries.length})
+              </span>
+              {showRecentDnsLog ? (
+                <ChevronUp className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+              )}
+            </button>
+
+            {showRecentDnsLog && (
+              <div className="border-t border-[#222938]">
+                {privacy.recentDnsQueries.length === 0 ? (
+                  <p className="px-4 py-5 text-center text-xs text-slate-500">
+                    {t("privacy.dns.recentLog.empty")}
+                  </p>
+                ) : (
+                  <div className="max-h-56 overflow-auto">
+                    <table className="w-full min-w-[580px] border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[#222938] bg-[#171c26] text-[10px] uppercase tracking-wider text-slate-400">
+                          <th className="px-3.5 py-2">
+                            {t("privacy.dns.recentLog.columns.domain")}
+                          </th>
+                          <th className="px-3 py-2">
+                            {t("privacy.dns.recentLog.columns.verdict")}
+                          </th>
+                          <th className="px-3 py-2">
+                            {t("privacy.dns.recentLog.columns.category")}
+                          </th>
+                          <th className="px-3 py-2">
+                            {t("privacy.dns.recentLog.columns.reason")}
+                          </th>
+                          <th className="px-3.5 py-2 text-right">
+                            {t("privacy.dns.recentLog.columns.time")}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#222938]">
+                        {privacy.recentDnsQueries.map((entry, idx) => (
+                          <tr
+                            key={`${entry.domain}-${entry.timestampUnixMs}-${idx}`}
+                            className="hover:bg-[#1c2230]"
+                          >
+                            <td className="px-3.5 py-2 font-mono font-semibold text-slate-100">
+                              {entry.domain}
+                            </td>
+                            <td className="px-3 py-2">
+                              <span
+                                className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                                  entry.blocked
+                                    ? "border-rose-500/40 bg-rose-500/15 text-rose-200"
+                                    : "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+                                }`}
+                              >
+                                {entry.blocked
+                                  ? t("privacy.dns.tester.blockedBadge")
+                                  : t("privacy.dns.tester.allowedBadge")}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2 font-mono text-slate-300">
+                              {entry.category ?? "—"}
+                            </td>
+                            <td className="px-3 py-2 text-slate-300">
+                              {entry.reason}
+                            </td>
+                            <td className="px-3.5 py-2 text-right font-mono text-[11px] tabular-nums text-slate-400">
+                              {formatTimestamp(entry.timestampUnixMs, locale)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* 3 & 4. Side-by-Side Tunnels Grid: WireGuard Profile Manager + Built-in Tor Mode */}
+      {showTunnels && (
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          {/* 3. WireGuard Profile Manager & Split Tunneling */}
+          <section
+            data-testid="privacy-wireguard-section"
+            className="flex flex-col gap-3.5 rounded-lg border border-[#222938] bg-[#12161f] p-4"
+          >
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-2.5">
+                <div className="rounded-md border border-[#222938] bg-[#171c26] p-2 text-emerald-400">
+                  <KeyRound className="h-4 w-4" aria-hidden="true" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-100">
+                    {t("privacy.wireguard.title")}
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    {t("privacy.wireguard.subtitle")}
                   </p>
                 </div>
               </div>
-              <div className="font-mono text-[11px] text-slate-300 sm:text-right">
-                <span className="text-slate-400">
-                  {t("privacy.dns.tester.upstreamLabel")}:{" "}
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                    runtime.wireguardToolAvailable
+                      ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-200"
+                      : "border-amber-500/35 bg-amber-500/10 text-amber-200"
+                  }`}
+                >
+                  {runtime.wireguardBackend} ·{" "}
+                  {runtime.wireguardToolAvailable
+                    ? t("privacy.wireguard.toolAvailable")
+                    : t("privacy.wireguard.toolMissing")}
                 </span>
-                <span>{testResult.upstreamEndpoint}</span>
+
+                <button
+                  type="button"
+                  onClick={() => setShowWgImport((prev) => !prev)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-emerald-500/45 hover:bg-[#1c2230] hover:text-emerald-200"
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  {showWgImport
+                    ? t("privacy.wireguard.importToggleHide")
+                    : t("privacy.wireguard.importToggleShow")}
+                </button>
               </div>
             </div>
-          )}
-        </div>
 
-        {/* Custom Blocked & Allowed Domain Lists */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {/* Custom Blocked */}
-          <div className="flex flex-col gap-2.5 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
-            <h4 className="text-xs font-semibold text-rose-200">
-              {t("privacy.dns.customLists.blockedTitle")} (
-              {dns.customBlockedDomains.length})
-            </h4>
-            <form
-              onSubmit={(e) => void handleAddCustomDomainSubmit(e, true)}
-              className="flex gap-2"
-            >
-              <input
-                type="text"
-                data-testid="custom-blocked-input"
-                value={customBlockedInput}
-                onChange={(e) => setCustomBlockedInput(e.target.value)}
-                placeholder={t("privacy.dns.customLists.blockedPlaceholder")}
-                className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-white placeholder:text-slate-500 focus:border-rose-500 focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={busy}
-                data-testid="custom-blocked-add"
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/25 disabled:opacity-50"
+            {/* Inline Import .conf Form */}
+            {showWgImport && (
+              <form
+                data-testid="wireguard-import-form"
+                onSubmit={(e) => void handleImportWireguardSubmit(e)}
+                className="flex flex-col gap-2.5 rounded-md border border-[#222938] bg-[#0e1117] p-3.5"
               >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("privacy.dns.customLists.addBlocked")}
-              </button>
-            </form>
-            {dns.customBlockedDomains.length === 0 ? (
-              <p className="text-[11px] text-slate-500">
-                {t("privacy.dns.customLists.emptyBlocked")}
-              </p>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {dns.customBlockedDomains.map((domain) => (
-                  <span
-                    key={domain}
-                    className="inline-flex items-center gap-1 rounded-full border border-rose-500/35 bg-rose-500/10 px-2.5 py-0.5 font-mono text-[11px] text-rose-200"
-                  >
-                    {domain}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      aria-label={t("privacy.dns.customLists.removeLabel", {
-                        domain,
-                      })}
-                      onClick={() => void onRemoveDnsCustomDomain(domain, true)}
-                      className="cursor-pointer rounded-full p-0.5 text-rose-300 hover:bg-rose-500/25"
-                    >
-                      <X className="h-3 w-3" aria-hidden="true" />
-                    </button>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-100">
+                    {t("privacy.wireguard.importTitle")}
+                  </h4>
+                  <span className="inline-flex items-center gap-1 text-[11px] text-emerald-300/90">
+                    <Lock className="h-3 w-3" aria-hidden="true" />
+                    {t("privacy.wireguard.privateKeyNote")}
                   </span>
-                ))}
-              </div>
-            )}
-          </div>
+                </div>
 
-          {/* Custom Allowed */}
-          <div className="flex flex-col gap-2.5 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
-            <h4 className="text-xs font-semibold text-emerald-200">
-              {t("privacy.dns.customLists.allowedTitle")} (
-              {dns.customAllowedDomains.length})
-            </h4>
-            <form
-              onSubmit={(e) => void handleAddCustomDomainSubmit(e, false)}
-              className="flex gap-2"
-            >
-              <input
-                type="text"
-                data-testid="custom-allowed-input"
-                value={customAllowedInput}
-                onChange={(e) => setCustomAllowedInput(e.target.value)}
-                placeholder={t("privacy.dns.customLists.allowedPlaceholder")}
-                className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={busy}
-                data-testid="custom-allowed-add"
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-50"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("privacy.dns.customLists.addAllowed")}
-              </button>
-            </form>
-            {dns.customAllowedDomains.length === 0 ? (
-              <p className="text-[11px] text-slate-500">
-                {t("privacy.dns.customLists.emptyAllowed")}
-              </p>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {dns.customAllowedDomains.map((domain) => (
-                  <span
-                    key={domain}
-                    className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] text-emerald-200"
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="wg-profile-name-input"
+                    className="text-[10px] font-semibold uppercase tracking-wider text-slate-400"
                   >
-                    {domain}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      aria-label={t("privacy.dns.customLists.removeLabel", {
-                        domain,
-                      })}
-                      onClick={() =>
-                        void onRemoveDnsCustomDomain(domain, false)
-                      }
-                      className="cursor-pointer rounded-full p-0.5 text-emerald-300 hover:bg-emerald-500/25"
-                    >
-                      <X className="h-3 w-3" aria-hidden="true" />
-                    </button>
-                  </span>
-                ))}
-              </div>
+                    {t("privacy.wireguard.nameLabel")}
+                  </label>
+                  <input
+                    id="wg-profile-name-input"
+                    data-testid="wg-profile-name-input"
+                    type="text"
+                    value={wgName}
+                    onChange={(e) => setWgName(e.target.value)}
+                    placeholder={t("privacy.wireguard.namePlaceholder")}
+                    className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="wg-config-textarea"
+                    className="text-[10px] font-semibold uppercase tracking-wider text-slate-400"
+                  >
+                    {t("privacy.wireguard.configLabel")}
+                  </label>
+                  <textarea
+                    id="wg-config-textarea"
+                    data-testid="wg-config-textarea"
+                    rows={4}
+                    value={wgConfigText}
+                    onChange={(e) => setWgConfigText(e.target.value)}
+                    placeholder={t("privacy.wireguard.configPlaceholder")}
+                    className="rounded-md border border-[#2d3548] bg-[#171c26] p-2.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+
+                {wgImportError && (
+                  <p className="text-xs text-rose-300" role="alert">
+                    {wgImportError}
+                  </p>
+                )}
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={busy || importingWg}
+                    data-testid="wg-import-submit"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-emerald-500/45 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-semibold text-emerald-100 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                    {importingWg
+                      ? t("privacy.wireguard.importingButton")
+                      : t("privacy.wireguard.importButton")}
+                  </button>
+                </div>
+              </form>
             )}
-          </div>
-        </div>
 
-        {/* Recent DNS Query Log Table */}
-        <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-950/60">
-          <div className="border-b border-slate-800/80 px-4 py-2.5">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-              {t("privacy.dns.recentLog.title")}
-            </h4>
-          </div>
-          {privacy.recentDnsQueries.length === 0 ? (
-            <p className="px-4 py-6 text-center text-xs text-slate-500">
-              {t("privacy.dns.recentLog.empty")}
-            </p>
-          ) : (
-            <div className="max-h-60 overflow-auto">
-              <table className="w-full min-w-[600px] border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-800/80 bg-slate-950/80 text-[11px] uppercase tracking-wider text-slate-400">
-                    <th className="px-4 py-2">
-                      {t("privacy.dns.recentLog.columns.domain")}
-                    </th>
-                    <th className="px-3 py-2">
-                      {t("privacy.dns.recentLog.columns.verdict")}
-                    </th>
-                    <th className="px-3 py-2">
-                      {t("privacy.dns.recentLog.columns.category")}
-                    </th>
-                    <th className="px-3 py-2">
-                      {t("privacy.dns.recentLog.columns.reason")}
-                    </th>
-                    <th className="px-4 py-2 text-right">
-                      {t("privacy.dns.recentLog.columns.time")}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/60">
-                  {privacy.recentDnsQueries.map((entry, idx) => (
-                    <tr
-                      key={`${entry.domain}-${entry.timestampUnixMs}-${idx}`}
-                      className="hover:bg-slate-800/30"
-                    >
-                      <td className="px-4 py-2 font-mono font-semibold text-slate-100">
-                        {entry.domain}
-                      </td>
-                      <td className="px-3 py-2">
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
-                            entry.blocked
-                              ? "border-rose-500/40 bg-rose-500/15 text-rose-200"
-                              : "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
-                          }`}
-                        >
-                          {entry.blocked
-                            ? t("privacy.dns.tester.blockedBadge")
-                            : t("privacy.dns.tester.allowedBadge")}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 font-mono text-slate-300">
-                        {entry.category ?? "—"}
-                      </td>
-                      <td className="px-3 py-2 text-slate-300">
-                        {entry.reason}
-                      </td>
-                      <td className="px-4 py-2 text-right font-mono text-[11px] tabular-nums text-slate-400">
-                        {formatTimestamp(entry.timestampUnixMs, locale)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* 3. WireGuard Profile Manager & Split Tunneling */}
-      <section
-        data-testid="privacy-wireguard-section"
-        className="flex flex-col gap-4 rounded-2xl border border-slate-800/80 bg-slate-900/75 p-4 sm:p-5"
-      >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-2.5">
-            <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-2 text-emerald-400">
-              <KeyRound className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <div>
-              <h3 className="text-base font-semibold text-white">
-                {t("privacy.wireguard.title")}
-              </h3>
-              <p className="text-xs text-slate-400">
-                {t("privacy.wireguard.subtitle")}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[11px] font-semibold ${
-                runtime.wireguardToolAvailable
-                  ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-200"
-                  : "border-amber-500/35 bg-amber-500/10 text-amber-200"
-              }`}
+            {/* Imported WireGuard Profiles */}
+            <div
+              data-testid="wireguard-profiles-list"
+              className="flex flex-col gap-2.5"
             >
-              {runtime.wireguardBackend} ·{" "}
-              {runtime.wireguardToolAvailable
-                ? t("privacy.wireguard.toolAvailable")
-                : t("privacy.wireguard.toolMissing")}
-            </span>
+              {wireguardProfiles.length === 0 ? (
+                <p className="rounded-md border border-[#222938] bg-[#0e1117] px-4 py-5 text-center text-xs text-slate-400">
+                  {t("privacy.wireguard.empty")}
+                </p>
+              ) : (
+                wireguardProfiles.map((profile) => (
+                  <WireGuardProfileCard
+                    key={profile.id}
+                    profile={profile}
+                    busy={busy}
+                    onToggleActive={onSetWireguardProfileActive}
+                    onUpdateSplitTunnel={onUpdateWireguardSplitTunnel}
+                    onRemove={onRemoveWireguardProfile}
+                  />
+                ))
+              )}
+            </div>
+          </section>
 
-            <button
-              type="button"
-              onClick={() => setShowWgImport((prev) => !prev)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950/75 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-emerald-500/45 hover:text-emerald-200"
-            >
-              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-              {showWgImport
-                ? t("privacy.wireguard.importToggleHide")
-                : t("privacy.wireguard.importToggleShow")}
-            </button>
-          </div>
-        </div>
-
-        {/* Inline Import .conf Form */}
-        {showWgImport && (
-          <form
-            data-testid="wireguard-import-form"
-            onSubmit={(e) => void handleImportWireguardSubmit(e)}
-            className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950/65 p-4"
+          {/* 4. Built-in Tor Mode Section */}
+          <section
+            data-testid="privacy-tor-section"
+            className="flex flex-col gap-3.5 rounded-lg border border-[#222938] bg-[#12161f] p-4"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-white">
-                {t("privacy.wireguard.importTitle")}
-              </h4>
-              <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-300/90">
-                <Lock className="h-3 w-3" aria-hidden="true" />
-                {t("privacy.wireguard.privateKeyNote")}
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label
-                htmlFor="wg-profile-name-input"
-                className="text-[11px] font-semibold uppercase tracking-wider text-slate-400"
-              >
-                {t("privacy.wireguard.nameLabel")}
-              </label>
-              <input
-                id="wg-profile-name-input"
-                data-testid="wg-profile-name-input"
-                type="text"
-                value={wgName}
-                onChange={(e) => setWgName(e.target.value)}
-                placeholder={t("privacy.wireguard.namePlaceholder")}
-                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label
-                htmlFor="wg-config-textarea"
-                className="text-[11px] font-semibold uppercase tracking-wider text-slate-400"
-              >
-                {t("privacy.wireguard.configLabel")}
-              </label>
-              <textarea
-                id="wg-config-textarea"
-                data-testid="wg-config-textarea"
-                rows={5}
-                value={wgConfigText}
-                onChange={(e) => setWgConfigText(e.target.value)}
-                placeholder={t("privacy.wireguard.configPlaceholder")}
-                className="rounded-lg border border-slate-700 bg-slate-900 p-3 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
-
-            {wgImportError && (
-              <p className="text-xs text-rose-300" role="alert">
-                {wgImportError}
-              </p>
-            )}
-
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={busy || importingWg}
-                data-testid="wg-import-submit"
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-500/45 bg-emerald-500/20 px-4 py-2 text-xs font-semibold text-emerald-100 transition hover:bg-emerald-500/30 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                {importingWg
-                  ? t("privacy.wireguard.importingButton")
-                  : t("privacy.wireguard.importButton")}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {/* Imported WireGuard Profiles */}
-        <div
-          data-testid="wireguard-profiles-list"
-          className="flex flex-col gap-3"
-        >
-          {wireguardProfiles.length === 0 ? (
-            <p className="rounded-xl border border-slate-800 bg-slate-950/50 px-4 py-6 text-center text-xs text-slate-400">
-              {t("privacy.wireguard.empty")}
-            </p>
-          ) : (
-            wireguardProfiles.map((profile) => (
-              <WireGuardProfileCard
-                key={profile.id}
-                profile={profile}
-                busy={busy}
-                onToggleActive={onSetWireguardProfileActive}
-                onUpdateSplitTunnel={onUpdateWireguardSplitTunnel}
-                onRemove={onRemoveWireguardProfile}
-              />
-            ))
-          )}
-        </div>
-      </section>
-
-      {/* 4. Built-in Tor Mode Section */}
-      <section
-        data-testid="privacy-tor-section"
-        className="flex flex-col gap-4 rounded-2xl border border-slate-800/80 bg-slate-900/75 p-4 sm:p-5"
-      >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-2.5">
-            <div className="rounded-lg border border-violet-500/30 bg-violet-500/15 p-2 text-violet-300">
-              <Shield className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <div>
-              <h3 className="text-base font-semibold text-white">
-                {t("privacy.tor.title")}
-              </h3>
-              <p className="text-xs text-slate-400">
-                {t("privacy.tor.subtitle")}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span
-              data-testid="tor-reachability-badge"
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${
-                runtime.torSocksReachable
-                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
-                  : "border-amber-500/40 bg-amber-500/15 text-amber-200"
-              }`}
-            >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  runtime.torSocksReachable ? "bg-emerald-400" : "bg-amber-400"
-                }`}
-                aria-hidden="true"
-              />
-              {runtime.torSocksReachable
-                ? t("privacy.tor.reachable")
-                : t("privacy.tor.notDetected")}
-              <span className="font-mono text-[10px] opacity-80">
-                ({runtime.torBackend})
-              </span>
-            </span>
-
-            <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-1.5">
-              <span className="text-xs font-semibold text-white">
-                {t("privacy.tor.enableLabel")}
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={tor.enabled}
-                aria-label={t("privacy.tor.enableLabel")}
-                data-testid="tor-mode-toggle"
-                disabled={busy || savingTor}
-                onClick={() => void handleToggleTorEnabled()}
-                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                  tor.enabled
-                    ? "border-violet-400/60 bg-violet-500/35"
-                    : "border-slate-700 bg-slate-800"
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full transition ${
-                    tor.enabled
-                      ? "translate-x-5 bg-violet-300"
-                      : "translate-x-1 bg-slate-400"
-                  }`}
-                />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <form
-          onSubmit={(e) => void handleSaveTorConfig(e)}
-          className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4"
-        >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="flex flex-col gap-1">
-              <label
-                htmlFor="tor-routing-mode-select"
-                className="text-[11px] font-semibold uppercase tracking-wider text-slate-400"
-              >
-                {t("privacy.tor.routingModeLabel")}
-              </label>
-              <select
-                id="tor-routing-mode-select"
-                data-testid="tor-routing-mode-select"
-                value={displayedTorRoutingMode}
-                onChange={(e) =>
-                  setTorRoutingModeDraft(e.target.value as TorRoutingMode)
-                }
-                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100 focus:border-violet-500 focus:outline-none"
-              >
-                <option value="selected_apps">
-                  {t("privacy.tor.modes.selected_apps")}
-                </option>
-                <option value="system_wide">
-                  {t("privacy.tor.modes.system_wide")}
-                </option>
-              </select>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label
-                htmlFor="tor-socks-port-input"
-                className="text-[11px] font-semibold uppercase tracking-wider text-slate-400"
-              >
-                {t("privacy.tor.socksPortLabel")}
-              </label>
-              <input
-                id="tor-socks-port-input"
-                data-testid="tor-socks-port-input"
-                type="number"
-                min={1024}
-                max={65535}
-                value={displayedTorSocksPort}
-                onChange={(e) => setTorSocksPortDraft(e.target.value)}
-                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-slate-100 focus:border-violet-500 focus:outline-none"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label
-                htmlFor="tor-exit-country-input"
-                className="text-[11px] font-semibold uppercase tracking-wider text-slate-400"
-              >
-                {t("privacy.tor.exitCountryLabel")}
-              </label>
-              <input
-                id="tor-exit-country-input"
-                data-testid="tor-exit-country-input"
-                type="text"
-                maxLength={2}
-                value={displayedTorExitCountry}
-                onChange={(e) => setTorExitCountryDraft(e.target.value)}
-                placeholder={t("privacy.tor.exitCountryPlaceholder")}
-                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs uppercase text-slate-100 placeholder:normal-case placeholder:text-slate-500 focus:border-violet-500 focus:outline-none"
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2">
-              <div>
-                <p className="text-xs font-semibold text-white">
-                  {t("privacy.tor.useBridgesLabel")}
-                </p>
-                <p className="text-[10px] text-slate-400">
-                  {t("privacy.tor.useBridgesHint")}
-                </p>
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-2.5">
+                <div className="rounded-md border border-[#222938] bg-[#171c26] p-2 text-violet-400">
+                  <Shield className="h-4 w-4" aria-hidden="true" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-100">
+                    {t("privacy.tor.title")}
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    {t("privacy.tor.subtitle")}
+                  </p>
+                </div>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={displayedTorUseBridges}
-                aria-label={t("privacy.tor.useBridgesLabel")}
-                data-testid="tor-bridges-toggle"
-                onClick={() =>
-                  setTorUseBridgesDraft(!displayedTorUseBridges)
-                }
-                className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition ${
-                  displayedTorUseBridges
-                    ? "border-violet-400/60 bg-violet-500/35"
-                    : "border-slate-700 bg-slate-800"
-                }`}
-              >
+
+              <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
-                    displayedTorUseBridges
-                      ? "translate-x-5 bg-violet-300"
-                      : "translate-x-1 bg-slate-400"
+                  data-testid="tor-reachability-badge"
+                  className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-semibold ${
+                    runtime.torSocksReachable
+                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+                      : "border-amber-500/40 bg-amber-500/15 text-amber-200"
                   }`}
-                />
-              </button>
-            </div>
-          </div>
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      runtime.torSocksReachable
+                        ? "bg-emerald-400"
+                        : "bg-amber-400"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {runtime.torSocksReachable
+                    ? t("privacy.tor.reachable")
+                    : t("privacy.tor.notDetected")}
+                  <span className="font-mono text-[10px] opacity-80">
+                    ({runtime.torBackend})
+                  </span>
+                </span>
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-            <div className="flex flex-1 flex-col gap-1">
-              <label
-                htmlFor="tor-routed-apps-input"
-                className="text-[11px] font-semibold uppercase tracking-wider text-slate-400"
-              >
-                {t("privacy.tor.routedAppsLabel")}
-              </label>
-              <input
-                id="tor-routed-apps-input"
-                data-testid="tor-routed-apps-input"
-                type="text"
-                disabled={displayedTorRoutingMode === "system_wide"}
-                value={displayedTorRoutedApps}
-                onChange={(e) => setTorRoutedAppsDraft(e.target.value)}
-                placeholder={t("privacy.tor.routedAppsPlaceholder")}
-                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-violet-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-              />
+                <div className="flex items-center gap-2 rounded-md border border-[#222938] bg-[#0e1117] px-2.5 py-1">
+                  <span className="text-xs font-semibold text-slate-100">
+                    {t("privacy.tor.enableLabel")}
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={tor.enabled}
+                    aria-label={t("privacy.tor.enableLabel")}
+                    data-testid="tor-mode-toggle"
+                    disabled={busy || savingTor}
+                    onClick={() => void handleToggleTorEnabled()}
+                    className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                      tor.enabled
+                        ? "border-violet-400/60 bg-violet-500/35"
+                        : "border-[#2d3548] bg-[#171c26]"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
+                        tor.enabled
+                          ? "translate-x-5 bg-violet-300"
+                          : "translate-x-0.5 bg-slate-400"
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={busy || savingTor}
-              data-testid="save-tor-config-button"
-              className="inline-flex cursor-pointer items-center justify-center rounded-lg border border-violet-500/45 bg-violet-500/20 px-4 py-2 text-xs font-semibold text-violet-100 transition hover:bg-violet-500/30 disabled:cursor-not-allowed disabled:opacity-50"
+            <form
+              onSubmit={(e) => void handleSaveTorConfig(e)}
+              className="flex flex-1 flex-col justify-between gap-3 rounded-md border border-[#222938] bg-[#0e1117] p-3.5"
             >
-              {savingTor
-                ? t("privacy.tor.savingButton")
-                : t("privacy.tor.saveButton")}
-            </button>
-          </div>
-        </form>
-      </section>
+              <div className="flex flex-col gap-3">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="tor-routing-mode-select"
+                      className="text-[10px] font-semibold uppercase tracking-wider text-slate-400"
+                    >
+                      {t("privacy.tor.routingModeLabel")}
+                    </label>
+                    <select
+                      id="tor-routing-mode-select"
+                      data-testid="tor-routing-mode-select"
+                      value={displayedTorRoutingMode}
+                      onChange={(e) =>
+                        setTorRoutingModeDraft(e.target.value as TorRoutingMode)
+                      }
+                      className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 text-xs text-slate-100 focus:border-violet-500 focus:outline-none"
+                    >
+                      <option value="selected_apps">
+                        {t("privacy.tor.modes.selected_apps")}
+                      </option>
+                      <option value="system_wide">
+                        {t("privacy.tor.modes.system_wide")}
+                      </option>
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="tor-socks-port-input"
+                      className="text-[10px] font-semibold uppercase tracking-wider text-slate-400"
+                    >
+                      {t("privacy.tor.socksPortLabel")}
+                    </label>
+                    <input
+                      id="tor-socks-port-input"
+                      data-testid="tor-socks-port-input"
+                      type="number"
+                      min={1024}
+                      max={65535}
+                      value={displayedTorSocksPort}
+                      onChange={(e) => setTorSocksPortDraft(e.target.value)}
+                      className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 font-mono text-xs text-slate-100 focus:border-violet-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="tor-exit-country-input"
+                      className="text-[10px] font-semibold uppercase tracking-wider text-slate-400"
+                    >
+                      {t("privacy.tor.exitCountryLabel")}
+                    </label>
+                    <input
+                      id="tor-exit-country-input"
+                      data-testid="tor-exit-country-input"
+                      type="text"
+                      maxLength={2}
+                      value={displayedTorExitCountry}
+                      onChange={(e) => setTorExitCountryDraft(e.target.value)}
+                      placeholder={t("privacy.tor.exitCountryPlaceholder")}
+                      className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 font-mono text-xs uppercase text-slate-100 placeholder:normal-case placeholder:text-slate-500 focus:border-violet-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 rounded-md border border-[#222938] bg-[#171c26] px-2.5 py-2">
+                    <div>
+                      <p className="text-xs font-semibold text-slate-100">
+                        {t("privacy.tor.useBridgesLabel")}
+                      </p>
+                      <p className="text-[10px] text-slate-400">
+                        {t("privacy.tor.useBridgesHint")}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={displayedTorUseBridges}
+                      aria-label={t("privacy.tor.useBridgesLabel")}
+                      data-testid="tor-bridges-toggle"
+                      onClick={() =>
+                        setTorUseBridgesDraft(!displayedTorUseBridges)
+                      }
+                      className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition ${
+                        displayedTorUseBridges
+                          ? "border-violet-400/60 bg-violet-500/35"
+                          : "border-[#2d3548] bg-[#12161f]"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
+                          displayedTorUseBridges
+                            ? "translate-x-5 bg-violet-300"
+                            : "translate-x-0.5 bg-slate-400"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="tor-routed-apps-input"
+                    className="text-[10px] font-semibold uppercase tracking-wider text-slate-400"
+                  >
+                    {t("privacy.tor.routedAppsLabel")}
+                  </label>
+                  <input
+                    id="tor-routed-apps-input"
+                    data-testid="tor-routed-apps-input"
+                    type="text"
+                    disabled={displayedTorRoutingMode === "system_wide"}
+                    value={displayedTorRoutedApps}
+                    onChange={(e) => setTorRoutedAppsDraft(e.target.value)}
+                    placeholder={t("privacy.tor.routedAppsPlaceholder")}
+                    className="rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-violet-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={busy || savingTor}
+                  data-testid="save-tor-config-button"
+                  className="inline-flex cursor-pointer items-center justify-center rounded-md border border-violet-500/45 bg-violet-500/15 px-3.5 py-1.5 text-xs font-semibold text-violet-100 transition hover:bg-violet-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {savingTor
+                    ? t("privacy.tor.savingButton")
+                    : t("privacy.tor.saveButton")}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
 
       {/* 5. Strict Leak Protection & Atomic nftables Preview */}
-      <section
-        data-testid="privacy-leak-section"
-        className="flex flex-col gap-4 rounded-2xl border border-slate-800/80 bg-slate-900/75 p-4 sm:p-5"
-      >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {showAuditAndLeaks && (
+        <section
+          data-testid="privacy-leak-section"
+          className="flex flex-col gap-3 rounded-lg border border-[#222938] bg-[#12161f] p-4"
+        >
           <div className="flex items-start gap-2.5">
-            <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 p-2 text-amber-400">
+            <div className="rounded-md border border-[#222938] bg-[#171c26] p-2 text-amber-400">
               <Lock className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="text-base font-semibold text-white">
+              <h3 className="text-sm font-semibold text-slate-100">
                 {t("privacy.leakProtection.title")}
               </h3>
               <p className="text-xs text-slate-400">
@@ -1852,204 +1968,191 @@ export function PrivacyTab({
             </div>
           </div>
 
-          <span
-            data-testid="privacy-enforcement-badge"
-            title={runtime.elevationHint}
-            className={`inline-flex items-center gap-1.5 self-start rounded-full border px-3 py-1 text-xs font-semibold sm:self-auto ${getEnforcementStyle(runtime.enforcementMode)}`}
-          >
-            {runtime.enforcementMode === "enforced" ? (
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            {t(`firewall.capabilities.${runtime.enforcementMode}`)}
-          </span>
-        </div>
-
-        {runtime.enforcementMode !== "enforced" && runtime.elevationHint && (
-          <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-950/25 px-3.5 py-2.5 text-xs text-amber-200">
-            <Info
-              className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
-              aria-hidden="true"
-            />
-            <div>
-              <span className="font-semibold">
-                {t("firewall.capabilities.elevationHintTitle")}:{" "}
-              </span>
-              <span className="text-amber-100/85">{runtime.elevationHint}</span>
-            </div>
-          </div>
-        )}
-
-        {/* 3 Leak Protection Switches */}
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-          {/* Strict Tunnel Kill-Switch */}
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3">
-            <div>
-              <p className="text-xs font-semibold text-white">
-                {t("privacy.leakProtection.strictKillSwitch")}
-              </p>
-              <p className="mt-0.5 text-[11px] text-slate-400">
-                {t("privacy.leakProtection.strictKillSwitchHint")}
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={leakProtection.strictTunnelKillSwitch}
-              aria-label={t("privacy.leakProtection.strictKillSwitch")}
-              data-testid="leak-toggle-kill-switch"
-              disabled={busy}
-              onClick={() =>
-                void onUpdateLeakProtection({
-                  strictTunnelKillSwitch:
-                    !leakProtection.strictTunnelKillSwitch,
-                  blockPlainDns: leakProtection.blockPlainDns,
-                  blockIpv6Leaks: leakProtection.blockIpv6Leaks,
-                })
-              }
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                leakProtection.strictTunnelKillSwitch
-                  ? "border-rose-400/60 bg-rose-500/35"
-                  : "border-slate-700 bg-slate-800"
-              }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full transition ${
-                  leakProtection.strictTunnelKillSwitch
-                    ? "translate-x-5 bg-rose-300"
-                    : "translate-x-1 bg-slate-400"
-                }`}
+          {runtime.enforcementMode !== "enforced" && runtime.elevationHint && (
+            <div className="flex items-start gap-2 rounded-md border border-amber-500/30 border-l-[3px] border-l-amber-500 bg-[#1a1712] px-3 py-2 text-xs text-amber-200">
+              <Info
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400"
+                aria-hidden="true"
               />
-            </button>
-          </div>
-
-          {/* Block Plain DNS (Port 53) */}
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3">
-            <div>
-              <p className="text-xs font-semibold text-white">
-                {t("privacy.leakProtection.blockPlainDns")}
-              </p>
-              <p className="mt-0.5 text-[11px] text-slate-400">
-                {t("privacy.leakProtection.blockPlainDnsHint")}
-              </p>
+              <div>
+                <span className="font-semibold">
+                  {t("firewall.capabilities.elevationHintTitle")}:{" "}
+                </span>
+                <span className="text-amber-100/85">{runtime.elevationHint}</span>
+              </div>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={leakProtection.blockPlainDns}
-              aria-label={t("privacy.leakProtection.blockPlainDns")}
-              data-testid="leak-toggle-plain-dns"
-              disabled={busy}
-              onClick={() =>
-                void onUpdateLeakProtection({
-                  strictTunnelKillSwitch: leakProtection.strictTunnelKillSwitch,
-                  blockPlainDns: !leakProtection.blockPlainDns,
-                  blockIpv6Leaks: leakProtection.blockIpv6Leaks,
-                })
-              }
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                leakProtection.blockPlainDns
-                  ? "border-cyan-400/60 bg-cyan-500/35"
-                  : "border-slate-700 bg-slate-800"
-              }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full transition ${
-                  leakProtection.blockPlainDns
-                    ? "translate-x-5 bg-cyan-300"
-                    : "translate-x-1 bg-slate-400"
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Block IPv6 Leaks */}
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3">
-            <div>
-              <p className="text-xs font-semibold text-white">
-                {t("privacy.leakProtection.blockIpv6Leaks")}
-              </p>
-              <p className="mt-0.5 text-[11px] text-slate-400">
-                {t("privacy.leakProtection.blockIpv6LeaksHint")}
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={leakProtection.blockIpv6Leaks}
-              aria-label={t("privacy.leakProtection.blockIpv6Leaks")}
-              data-testid="leak-toggle-ipv6"
-              disabled={busy}
-              onClick={() =>
-                void onUpdateLeakProtection({
-                  strictTunnelKillSwitch: leakProtection.strictTunnelKillSwitch,
-                  blockPlainDns: leakProtection.blockPlainDns,
-                  blockIpv6Leaks: !leakProtection.blockIpv6Leaks,
-                })
-              }
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                leakProtection.blockIpv6Leaks
-                  ? "border-emerald-400/60 bg-emerald-500/35"
-                  : "border-slate-700 bg-slate-800"
-              }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full transition ${
-                  leakProtection.blockIpv6Leaks
-                    ? "translate-x-5 bg-emerald-300"
-                    : "translate-x-1 bg-slate-400"
-                }`}
-              />
-            </button>
-          </div>
-        </div>
-
-        {leakProtection.webrtcGuardPlanned && (
-          <p className="text-[11px] text-slate-400">
-            · {t("privacy.leakProtection.webrtcPlanned")}
-          </p>
-        )}
-
-        {/* Collapsible Atomic Privacy nftables Preview */}
-        <div className="rounded-xl border border-slate-800 bg-slate-950/65">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <Code2 className="h-4 w-4 text-cyan-400" aria-hidden="true" />
-              <span className="text-xs font-semibold text-slate-200">
-                {t("privacy.leakProtection.nftablesTitle")}
-              </span>
-            </div>
-            <button
-              type="button"
-              data-testid="toggle-privacy-nftables"
-              onClick={() => setShowNftables((prev) => !prev)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-cyan-500/45 hover:text-cyan-200"
-            >
-              {showNftables ? (
-                <>
-                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                  {t("privacy.leakProtection.hideNftables")}
-                </>
-              ) : (
-                <>
-                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                  {t("privacy.leakProtection.showNftables")}
-                </>
-              )}
-            </button>
-          </div>
-
-          {showNftables && (
-            <pre
-              data-testid="privacy-nftables-code"
-              className="overflow-x-auto border-t border-slate-800/80 bg-slate-950 p-4 font-mono text-xs leading-relaxed text-cyan-200"
-            >
-              {privacy.privacyNftablesPreview}
-            </pre>
           )}
-        </div>
-      </section>
+
+          {/* 3 Leak Protection Switches */}
+          <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-3">
+            {/* Strict Tunnel Kill-Switch */}
+            <div className="flex items-center justify-between gap-3 rounded-md border border-[#222938] bg-[#0e1117] px-3.5 py-2.5">
+              <div>
+                <p className="text-xs font-semibold text-slate-100">
+                  {t("privacy.leakProtection.strictKillSwitch")}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  {t("privacy.leakProtection.strictKillSwitchHint")}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={leakProtection.strictTunnelKillSwitch}
+                aria-label={t("privacy.leakProtection.strictKillSwitch")}
+                data-testid="leak-toggle-kill-switch"
+                disabled={busy}
+                onClick={() =>
+                  void onUpdateLeakProtection({
+                    strictTunnelKillSwitch:
+                      !leakProtection.strictTunnelKillSwitch,
+                    blockPlainDns: leakProtection.blockPlainDns,
+                    blockIpv6Leaks: leakProtection.blockIpv6Leaks,
+                  })
+                }
+                className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                  leakProtection.strictTunnelKillSwitch
+                    ? "border-rose-400/60 bg-rose-500/35"
+                    : "border-[#2d3548] bg-[#171c26]"
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
+                    leakProtection.strictTunnelKillSwitch
+                      ? "translate-x-5 bg-rose-300"
+                      : "translate-x-0.5 bg-slate-400"
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* Block Plain DNS (Port 53) */}
+            <div className="flex items-center justify-between gap-3 rounded-md border border-[#222938] bg-[#0e1117] px-3.5 py-2.5">
+              <div>
+                <p className="text-xs font-semibold text-slate-100">
+                  {t("privacy.leakProtection.blockPlainDns")}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  {t("privacy.leakProtection.blockPlainDnsHint")}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={leakProtection.blockPlainDns}
+                aria-label={t("privacy.leakProtection.blockPlainDns")}
+                data-testid="leak-toggle-plain-dns"
+                disabled={busy}
+                onClick={() =>
+                  void onUpdateLeakProtection({
+                    strictTunnelKillSwitch: leakProtection.strictTunnelKillSwitch,
+                    blockPlainDns: !leakProtection.blockPlainDns,
+                    blockIpv6Leaks: leakProtection.blockIpv6Leaks,
+                  })
+                }
+                className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                  leakProtection.blockPlainDns
+                    ? "border-cyan-400/60 bg-cyan-500/35"
+                    : "border-[#2d3548] bg-[#171c26]"
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
+                    leakProtection.blockPlainDns
+                      ? "translate-x-5 bg-cyan-300"
+                      : "translate-x-0.5 bg-slate-400"
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* Block IPv6 Leaks */}
+            <div className="flex items-center justify-between gap-3 rounded-md border border-[#222938] bg-[#0e1117] px-3.5 py-2.5">
+              <div>
+                <p className="text-xs font-semibold text-slate-100">
+                  {t("privacy.leakProtection.blockIpv6Leaks")}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  {t("privacy.leakProtection.blockIpv6LeaksHint")}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={leakProtection.blockIpv6Leaks}
+                aria-label={t("privacy.leakProtection.blockIpv6Leaks")}
+                data-testid="leak-toggle-ipv6"
+                disabled={busy}
+                onClick={() =>
+                  void onUpdateLeakProtection({
+                    strictTunnelKillSwitch: leakProtection.strictTunnelKillSwitch,
+                    blockPlainDns: leakProtection.blockPlainDns,
+                    blockIpv6Leaks: !leakProtection.blockIpv6Leaks,
+                  })
+                }
+                className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                  leakProtection.blockIpv6Leaks
+                    ? "border-emerald-400/60 bg-emerald-500/35"
+                    : "border-[#2d3548] bg-[#171c26]"
+                }`}
+              >
+                <span
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
+                    leakProtection.blockIpv6Leaks
+                      ? "translate-x-5 bg-emerald-300"
+                      : "translate-x-0.5 bg-slate-400"
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+
+          {leakProtection.webrtcGuardPlanned && (
+            <p className="text-[11px] text-slate-400">
+              · {t("privacy.leakProtection.webrtcPlanned")}
+            </p>
+          )}
+
+          {/* Collapsible Atomic Privacy nftables Preview */}
+          <div className="overflow-hidden rounded-md border border-[#222938] bg-[#0e1117]">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+              <div className="flex items-center gap-2">
+                <Code2 className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
+                <span className="text-xs font-semibold text-slate-200">
+                  {t("privacy.leakProtection.nftablesTitle")}
+                </span>
+              </div>
+              <button
+                type="button"
+                data-testid="toggle-privacy-nftables"
+                onClick={() => setShowNftables((prev) => !prev)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:border-cyan-500/45 hover:bg-[#1c2230] hover:text-cyan-200"
+              >
+                {showNftables ? (
+                  <>
+                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t("privacy.leakProtection.hideNftables")}
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t("privacy.leakProtection.showNftables")}
+                  </>
+                )}
+              </button>
+            </div>
+
+            {showNftables && (
+              <pre
+                data-testid="privacy-nftables-code"
+                className="max-h-72 overflow-auto border-t border-[#222938] bg-[#0a0d12] p-3 font-mono text-xs leading-relaxed text-cyan-200"
+              >
+                {privacy.privacyNftablesPreview}
+              </pre>
+            )}
+          </div>
+        </section>
+      )}
     </div>
   );
-}
+});
