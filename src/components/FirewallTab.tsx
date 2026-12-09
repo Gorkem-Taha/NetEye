@@ -1,15 +1,21 @@
-import { memo, useState, type FormEvent } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Activity,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   BellRing,
+  Check,
   ChevronDown,
   ChevronUp,
   Code2,
+  Copy,
   Fingerprint,
   Info,
   Plus,
   ScanSearch,
+  Search,
   Shield,
   ShieldAlert,
   ShieldBan,
@@ -17,10 +23,12 @@ import {
   Skull,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import type {
   FirewallEnforcementMode,
   FirewallStateSnapshot,
+  RiskLevel,
   RuleAction,
   RuleTargetType,
 } from "../types/network";
@@ -57,11 +65,17 @@ const RULE_ACTION_BADGES: Record<RuleAction, string> = {
 };
 
 const TARGET_TYPE_BADGES: Record<RuleTargetType, string> = {
-  app: "border-cyan-500/35 bg-cyan-500/10 text-cyan-200",
+  app: "border-sky-500/35 bg-sky-500/10 text-sky-200",
   domain: "border-violet-500/35 bg-violet-500/10 text-violet-200",
-  ip: "border-sky-500/35 bg-sky-500/10 text-sky-200",
+  ip: "border-indigo-500/35 bg-indigo-500/10 text-indigo-200",
   port: "border-amber-500/35 bg-amber-500/10 text-amber-200",
 };
+
+type RuleSortKey = "default" | "target" | "action" | "status";
+type SortDir = "asc" | "desc";
+type TargetTypeFilter = "all" | RuleTargetType;
+type ActionFilter = "all" | RuleAction;
+type SeverityFilter = "all" | RiskLevel;
 
 function getEnforcementStyle(mode: FirewallEnforcementMode): string {
   switch (mode) {
@@ -105,9 +119,114 @@ export const FirewallTab = memo(function FirewallTab({
   // Collapsible nftables rule plan preview
   const [showNftables, setShowNftables] = useState<boolean>(false);
 
+  // Active Rules table search, filters & sorting
+  const [ruleSearch, setRuleSearch] = useState<string>("");
+  const [ruleTypeFilter, setRuleTypeFilter] = useState<TargetTypeFilter>("all");
+  const [ruleActionFilter, setRuleActionFilter] = useState<ActionFilter>("all");
+  const [ruleSortKey, setRuleSortKey] = useState<RuleSortKey>("default");
+  const [ruleSortDir, setRuleSortDir] = useState<SortDir>("asc");
+
+  // Security Event Log search & severity filter
+  const [eventSearch, setEventSearch] = useState<string>("");
+  const [eventSeverityFilter, setEventSeverityFilter] =
+    useState<SeverityFilter>("all");
+
+  // Clipboard copy feedback
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopy = (key: string, value: string) => {
+    void navigator.clipboard?.writeText(value);
+    setCopiedKey(key);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedKey(null);
+    }, 1500);
+  };
+
+  const handleSortColumn = (key: Exclude<RuleSortKey, "default">) => {
+    if (ruleSortKey === key) {
+      setRuleSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setRuleSortKey(key);
+      setRuleSortDir("asc");
+    }
+  };
+
+  const filteredRules = useMemo(() => {
+    const rules = firewall?.rules ?? [];
+    const q = ruleSearch.trim().toLowerCase();
+    const matched = rules.filter((rule) => {
+      if (ruleTypeFilter !== "all" && rule.targetType !== ruleTypeFilter) {
+        return false;
+      }
+      if (ruleActionFilter !== "all" && rule.action !== ruleActionFilter) {
+        return false;
+      }
+      if (q.length > 0) {
+        const hay =
+          `${rule.targetType} ${rule.targetValue} ${rule.action} ${rule.note ?? ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (ruleSortKey === "default") {
+      return matched;
+    }
+
+    const dir = ruleSortDir === "asc" ? 1 : -1;
+    return [...matched].sort((a, b) => {
+      if (ruleSortKey === "target") {
+        return a.targetValue.localeCompare(b.targetValue) * dir;
+      }
+      if (ruleSortKey === "action") {
+        return a.action.localeCompare(b.action) * dir;
+      }
+      // status: enabled first on asc
+      const statusDiff = Number(b.enabled) - Number(a.enabled);
+      return statusDiff * dir;
+    });
+  }, [
+    firewall?.rules,
+    ruleSearch,
+    ruleTypeFilter,
+    ruleActionFilter,
+    ruleSortKey,
+    ruleSortDir,
+  ]);
+
+  const filteredEvents = useMemo(() => {
+    const events = firewall?.recentEvents ?? [];
+    const q = eventSearch.trim().toLowerCase();
+    return events.filter((evt) => {
+      if (
+        eventSeverityFilter !== "all" &&
+        evt.severity !== eventSeverityFilter
+      ) {
+        return false;
+      }
+      if (q.length > 0) {
+        const hay = `${evt.kind} ${evt.summary} ${evt.detail ?? ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [firewall?.recentEvents, eventSearch, eventSeverityFilter]);
+
   if (!firewall) {
     return (
-      <section className="rounded-lg border border-[#222938] bg-[#12161f] px-4 py-10 text-center text-xs text-slate-400">
+      <section className="rounded-md border border-[#222938] bg-[#12161f] px-4 py-10 text-center text-xs text-slate-400">
         {t("states.loading")}
       </section>
     );
@@ -190,10 +309,10 @@ export const FirewallTab = memo(function FirewallTab({
   return (
     <div className="flex flex-col gap-4" data-testid="firewall-tab">
       {/* Status & Protection Controls Bar */}
-      <section className="flex flex-col gap-3 rounded-lg border border-[#222938] bg-[#12161f] p-4">
+      <section className="flex flex-col gap-3 rounded-md border border-[#222938] bg-[#12161f] p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="rounded-md border border-[#222938] bg-[#171c26] p-2 text-cyan-400">
+            <div className="rounded-md border border-[#222938] bg-[#171c26] p-2 text-sky-400">
               <Shield className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
@@ -230,7 +349,7 @@ export const FirewallTab = memo(function FirewallTab({
               onClick={() => void onScanPrompts()}
               disabled={busy || scanning}
               data-testid="firewall-scan-now"
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <ScanSearch className="h-3.5 w-3.5" aria-hidden="true" />
               {scanning ? t("firewall.scanningNow") : t("firewall.scanNow")}
@@ -241,7 +360,7 @@ export const FirewallTab = memo(function FirewallTab({
         {/* Elevation hint banner when not fully enforced */}
         {capabilities.enforcementMode !== "enforced" &&
           capabilities.elevationHint && (
-            <div className="flex items-start gap-2 rounded-md border border-amber-500/30 border-l-[3px] border-l-amber-500 bg-[#1a1712] px-3 py-2 text-xs text-amber-200">
+            <div className="flex items-start gap-2 rounded-md border border-amber-500/30 border-l-2 border-l-amber-500 bg-[#1a1712] px-3 py-2 text-xs text-amber-200">
               <Info
                 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400"
                 aria-hidden="true"
@@ -279,14 +398,14 @@ export const FirewallTab = memo(function FirewallTab({
               onClick={() => void handleToggleInteractiveMode()}
               className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
                 firewall.interactiveModeEnabled
-                  ? "border-cyan-400/60 bg-cyan-500/35"
+                  ? "border-sky-400/60 bg-sky-500/35"
                   : "border-[#2d3548] bg-[#171c26]"
               }`}
             >
               <span
                 className={`inline-block h-3.5 w-3.5 transform rounded-full transition ${
                   firewall.interactiveModeEnabled
-                    ? "translate-x-5 bg-cyan-300"
+                    ? "translate-x-5 bg-sky-300"
                     : "translate-x-0.5 bg-slate-400"
                 }`}
               />
@@ -323,7 +442,7 @@ export const FirewallTab = memo(function FirewallTab({
               <button
                 type="submit"
                 disabled={busy || savingSettings}
-                className="cursor-pointer rounded-md border border-[#2d3548] bg-[#171c26] px-3 py-1 text-xs font-semibold text-slate-100 transition hover:border-cyan-500/50 hover:bg-[#1c2230] hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-50"
+                className="cursor-pointer rounded-md border border-[#2d3548] bg-[#171c26] px-3 py-1 text-xs font-semibold text-slate-100 transition hover:border-sky-500/50 hover:bg-[#1c2230] hover:text-sky-200 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {savingSettings
                   ? t("firewall.savingSettings")
@@ -338,7 +457,7 @@ export const FirewallTab = memo(function FirewallTab({
       {firewall.pendingPrompts.length > 0 && (
         <section
           data-testid="firewall-pending-prompts"
-          className="flex flex-col gap-3 rounded-lg border border-rose-500/40 border-l-[3px] border-l-rose-500 bg-[#1b1218] p-4"
+          className="flex flex-col gap-3 rounded-md border border-rose-500/40 border-l-2 border-l-rose-500 bg-[#1b1218] p-4"
         >
           <div className="flex items-center gap-2.5">
             <div className="rounded-md border border-rose-500/35 bg-rose-500/15 p-1.5 text-rose-300">
@@ -422,9 +541,9 @@ export const FirewallTab = memo(function FirewallTab({
       )}
 
       {/* Quick Add Rule Form */}
-      <section className="rounded-lg border border-[#222938] bg-[#12161f] p-4">
+      <section className="rounded-md border border-[#222938] bg-[#12161f] p-4">
         <div className="flex items-center gap-2">
-          <Plus className="h-4 w-4 text-cyan-400" aria-hidden="true" />
+          <Plus className="h-4 w-4 text-sky-400" aria-hidden="true" />
           <h3 className="text-sm font-semibold text-slate-100">
             {t("firewall.addRule.title")}
           </h3>
@@ -453,7 +572,7 @@ export const FirewallTab = memo(function FirewallTab({
                 setTargetType(e.target.value as RuleTargetType);
                 setFormError(null);
               }}
-              className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 text-xs text-slate-100 focus:border-cyan-500/60 focus:outline-none"
+              className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500/60 focus:outline-none"
             >
               <option value="app">{t("firewall.targetTypes.app")}</option>
               <option value="domain">{t("firewall.targetTypes.domain")}</option>
@@ -479,7 +598,7 @@ export const FirewallTab = memo(function FirewallTab({
                 if (formError) setFormError(null);
               }}
               placeholder={t(`firewall.addRule.placeholders.${targetType}`)}
-              className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500/60 focus:outline-none"
+              className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500/60 focus:outline-none"
             />
           </div>
 
@@ -495,7 +614,7 @@ export const FirewallTab = memo(function FirewallTab({
               id="rule-action"
               value={action}
               onChange={(e) => setAction(e.target.value as RuleAction)}
-              className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 text-xs text-slate-100 focus:border-cyan-500/60 focus:outline-none"
+              className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 text-xs text-slate-100 focus:border-sky-500/60 focus:outline-none"
             >
               <option value="block">{t("firewall.actions.block")}</option>
               <option value="allow">{t("firewall.actions.allow")}</option>
@@ -517,7 +636,7 @@ export const FirewallTab = memo(function FirewallTab({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={t("firewall.addRule.notePlaceholder")}
-              className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500/60 focus:outline-none"
+              className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500/60 focus:outline-none"
             />
           </div>
 
@@ -527,7 +646,7 @@ export const FirewallTab = memo(function FirewallTab({
               type="submit"
               disabled={busy || submittingRule}
               data-testid="add-rule-submit"
-              className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-cyan-500/45 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-sky-500/45 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-100 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               {submittingRule
@@ -549,22 +668,136 @@ export const FirewallTab = memo(function FirewallTab({
       </section>
 
       {/* Active Rules Table */}
-      <section className="overflow-hidden rounded-lg border border-[#222938] bg-[#12161f]">
-        <div className="border-b border-[#222938] bg-[#171c26] px-4 py-3">
-          <div className="flex items-center gap-2">
-            <ShieldBan className="h-4 w-4 text-cyan-400" aria-hidden="true" />
-            <h3 className="text-sm font-semibold text-slate-100">
-              {t("firewall.rulesTable.title")} ({firewall.rules.length})
-            </h3>
+      <section className="overflow-hidden rounded-md border border-[#222938] bg-[#12161f]">
+        <div className="flex flex-col gap-2 border-b border-[#222938] bg-[#171c26] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <ShieldBan className="h-4 w-4 text-sky-400" aria-hidden="true" />
+              <h3 className="text-sm font-semibold text-slate-100">
+                {t("firewall.rulesTable.title")} ({firewall.rules.length})
+              </h3>
+              {(ruleSearch.trim().length > 0 ||
+                ruleTypeFilter !== "all" ||
+                ruleActionFilter !== "all") && (
+                <span className="rounded border border-sky-500/35 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-sky-200">
+                  {filteredRules.length}/{firewall.rules.length}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-xs text-slate-400">
+              {t("firewall.rulesTable.subtitle")}
+            </p>
           </div>
-          <p className="mt-0.5 text-xs text-slate-400">
-            {t("firewall.rulesTable.subtitle")}
-          </p>
+
+          {firewall.rules.length > 0 && (
+            <div className="relative w-full sm:w-60">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                data-testid="firewall-rules-search"
+                aria-label={t("firewall.rulesTable.searchLabel", {
+                  defaultValue: "Search firewall rules",
+                })}
+                value={ruleSearch}
+                onChange={(e) => setRuleSearch(e.target.value)}
+                placeholder={t("firewall.rulesTable.searchPlaceholder", {
+                  defaultValue: "Search target or note...",
+                })}
+                className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] py-1 pr-7 pl-8 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+              />
+              {ruleSearch && (
+                <button
+                  type="button"
+                  onClick={() => setRuleSearch("")}
+                  aria-label={t("common.clearSearch", {
+                    defaultValue: "Clear search",
+                  })}
+                  className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer text-slate-400 hover:text-slate-200"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
+
+        {/* Rule Type & Action Filter Bar */}
+        {firewall.rules.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#222938] bg-[#141923] px-4 py-2">
+            <div
+              role="group"
+              aria-label={t("firewall.rulesTable.filterByType", {
+                defaultValue: "Filter rules by type",
+              })}
+              className="flex flex-wrap items-center gap-1"
+            >
+              {(["all", "app", "domain", "ip", "port"] as const).map((kind) => {
+                const active = ruleTypeFilter === kind;
+                return (
+                  <button
+                    key={kind}
+                    type="button"
+                    aria-pressed={active}
+                    data-testid={`firewall-filter-type-${kind}`}
+                    onClick={() => setRuleTypeFilter(kind)}
+                    className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${
+                      active
+                        ? "border-sky-500/45 bg-sky-500/15 text-sky-200"
+                        : "border-[#222938] bg-[#0e1117] text-slate-400 hover:border-[#2d3548] hover:text-slate-200"
+                    }`}
+                  >
+                    {kind === "all"
+                      ? t("traffic.filters.all", { defaultValue: "All" })
+                      : t(`firewall.targetTypes.${kind}`)}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              role="group"
+              aria-label={t("firewall.rulesTable.filterByAction", {
+                defaultValue: "Filter rules by action",
+              })}
+              className="flex flex-wrap items-center gap-1"
+            >
+              {(["all", "block", "allow", "ask"] as const).map((act) => {
+                const active = ruleActionFilter === act;
+                return (
+                  <button
+                    key={act}
+                    type="button"
+                    aria-pressed={active}
+                    data-testid={`firewall-filter-action-${act}`}
+                    onClick={() => setRuleActionFilter(act)}
+                    className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${
+                      active
+                        ? "border-sky-500/45 bg-sky-500/15 text-sky-200"
+                        : "border-[#222938] bg-[#0e1117] text-slate-400 hover:border-[#2d3548] hover:text-slate-200"
+                    }`}
+                  >
+                    {act === "all"
+                      ? t("traffic.filters.all", { defaultValue: "All" })
+                      : t(`firewall.actions.${act}`)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {firewall.rules.length === 0 ? (
           <div className="px-4 py-8 text-center text-xs text-slate-400">
             {t("firewall.rulesTable.empty")}
+          </div>
+        ) : filteredRules.length === 0 ? (
+          <div className="px-4 py-8 text-center text-xs text-slate-400">
+            {t("firewall.rulesTable.noMatch", {
+              defaultValue: "No firewall rules match the active filters.",
+            })}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -573,18 +806,93 @@ export const FirewallTab = memo(function FirewallTab({
               className="w-full min-w-[680px] border-collapse text-left text-xs"
             >
               <thead>
-                <tr className="border-b border-[#222938] bg-[#0e1117] text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <tr className="border-b border-[#222938] bg-[#141923] text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   <th className="px-3.5 py-2.5">
                     {t("firewall.rulesTable.columns.type")}
                   </th>
-                  <th className="px-3.5 py-2.5">
-                    {t("firewall.rulesTable.columns.target")}
+                  <th
+                    className="px-3.5 py-2.5"
+                    aria-sort={
+                      ruleSortKey === "target"
+                        ? ruleSortDir === "asc"
+                          ? "ascending"
+                          : "descending"
+                        : "none"
+                    }
+                  >
+                    <button
+                      type="button"
+                      data-testid="firewall-sort-target"
+                      onClick={() => handleSortColumn("target")}
+                      className="inline-flex cursor-pointer items-center gap-1 uppercase tracking-wider text-slate-400 transition hover:text-sky-300"
+                    >
+                      <span>{t("firewall.rulesTable.columns.target")}</span>
+                      {ruleSortKey === "target" ? (
+                        ruleSortDir === "asc" ? (
+                          <ArrowUp className="h-3 w-3 text-sky-400" aria-hidden="true" />
+                        ) : (
+                          <ArrowDown className="h-3 w-3 text-sky-400" aria-hidden="true" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3 opacity-50" aria-hidden="true" />
+                      )}
+                    </button>
                   </th>
-                  <th className="px-3.5 py-2.5">
-                    {t("firewall.rulesTable.columns.action")}
+                  <th
+                    className="px-3.5 py-2.5"
+                    aria-sort={
+                      ruleSortKey === "action"
+                        ? ruleSortDir === "asc"
+                          ? "ascending"
+                          : "descending"
+                        : "none"
+                    }
+                  >
+                    <button
+                      type="button"
+                      data-testid="firewall-sort-action"
+                      onClick={() => handleSortColumn("action")}
+                      className="inline-flex cursor-pointer items-center gap-1 uppercase tracking-wider text-slate-400 transition hover:text-sky-300"
+                    >
+                      <span>{t("firewall.rulesTable.columns.action")}</span>
+                      {ruleSortKey === "action" ? (
+                        ruleSortDir === "asc" ? (
+                          <ArrowUp className="h-3 w-3 text-sky-400" aria-hidden="true" />
+                        ) : (
+                          <ArrowDown className="h-3 w-3 text-sky-400" aria-hidden="true" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3 opacity-50" aria-hidden="true" />
+                      )}
+                    </button>
                   </th>
-                  <th className="px-3.5 py-2.5">
-                    {t("firewall.rulesTable.columns.status")}
+                  <th
+                    className="px-3.5 py-2.5"
+                    aria-sort={
+                      ruleSortKey === "status"
+                        ? ruleSortDir === "asc"
+                          ? "ascending"
+                          : "descending"
+                        : "none"
+                    }
+                  >
+                    <button
+                      type="button"
+                      data-testid="firewall-sort-status"
+                      onClick={() => handleSortColumn("status")}
+                      className="inline-flex cursor-pointer items-center gap-1 uppercase tracking-wider text-slate-400 transition hover:text-sky-300"
+                    >
+                      <span>{t("firewall.rulesTable.columns.status")}</span>
+                      {ruleSortKey === "status" ? (
+                        ruleSortDir === "asc" ? (
+                          <ArrowUp className="h-3 w-3 text-sky-400" aria-hidden="true" />
+                        ) : (
+                          <ArrowDown className="h-3 w-3 text-sky-400" aria-hidden="true" />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3 opacity-50" aria-hidden="true" />
+                      )}
+                    </button>
                   </th>
                   <th className="px-3.5 py-2.5">
                     {t("firewall.rulesTable.columns.note")}
@@ -595,7 +903,7 @@ export const FirewallTab = memo(function FirewallTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#222938]">
-                {firewall.rules.map((rule) => (
+                {filteredRules.map((rule) => (
                   <tr
                     key={rule.id}
                     className={`transition hover:bg-[#1c2230] ${
@@ -675,7 +983,7 @@ export const FirewallTab = memo(function FirewallTab({
       {/* Side-by-Side: Process Integrity Registry + Security Event Log */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {/* Process Integrity Registry (SHA-256) */}
-        <section className="flex flex-col overflow-hidden rounded-lg border border-[#222938] bg-[#12161f]">
+        <section className="flex flex-col overflow-hidden rounded-md border border-[#222938] bg-[#12161f]">
           <div className="border-b border-[#222938] bg-[#171c26] px-4 py-3">
             <div className="flex items-center gap-2">
               <Fingerprint
@@ -703,7 +1011,7 @@ export const FirewallTab = memo(function FirewallTab({
                 className="w-full min-w-[520px] border-collapse text-left text-xs"
               >
                 <thead>
-                  <tr className="border-b border-[#222938] bg-[#0e1117] text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <tr className="border-b border-[#222938] bg-[#141923] text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     <th className="px-3.5 py-2.5">
                       {t("firewall.integrity.columns.process")}
                     </th>
@@ -722,40 +1030,74 @@ export const FirewallTab = memo(function FirewallTab({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#222938]">
-                  {firewall.trustedProcesses.map((proc) => (
-                    <tr
-                      key={`${proc.processName}-${proc.executablePath}`}
-                      className="transition hover:bg-[#1c2230]"
-                    >
-                      <td className="px-3.5 py-2.5 align-middle font-mono text-xs font-semibold text-slate-100">
-                        {proc.processName}
-                      </td>
-                      <td className="px-3.5 py-2.5 align-middle break-all font-mono text-[11px] text-slate-300">
-                        {proc.executablePath}
-                      </td>
-                      <td
-                        className="px-3.5 py-2.5 align-middle font-mono text-[11px] text-cyan-300"
-                        title={proc.trustedSha256}
+                  {firewall.trustedProcesses.map((proc) => {
+                    const hashKey = `sha256-${proc.processName}-${proc.executablePath}`;
+                    return (
+                      <tr
+                        key={`${proc.processName}-${proc.executablePath}`}
+                        className="transition hover:bg-[#1c2230]"
                       >
-                        {truncateHash(proc.trustedSha256, 14)}
-                      </td>
-                      <td className="px-3.5 py-2.5 align-middle font-mono text-[11px] text-slate-400">
-                        {formatTimestamp(proc.approvedAtUnixMs, locale)}
-                      </td>
-                      <td className="px-3.5 py-2.5 text-right align-middle">
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            void onRemoveTrustedProcess(proc.processName)
-                          }
-                          className="cursor-pointer rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                        <td className="px-3.5 py-2.5 align-middle font-mono text-xs font-semibold text-slate-100">
+                          {proc.processName}
+                        </td>
+                        <td className="px-3.5 py-2.5 align-middle break-all font-mono text-[11px] text-slate-300">
+                          {proc.executablePath}
+                        </td>
+                        <td
+                          className="px-3.5 py-2.5 align-middle font-mono text-[11px] text-sky-300"
+                          title={proc.trustedSha256}
                         >
-                          {t("firewall.integrity.revokeTrust")}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                          <div className="inline-flex items-center gap-1.5">
+                            <span>{truncateHash(proc.trustedSha256, 14)}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCopy(hashKey, proc.trustedSha256)
+                              }
+                              aria-label={t("common.copySha256", {
+                                defaultValue: "Copy SHA-256",
+                              })}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#2d3548] bg-[#171c26] px-1.5 py-0.5 font-sans text-[10px] font-medium text-slate-300 transition hover:border-sky-500/45 hover:text-sky-200"
+                            >
+                              {copiedKey === hashKey ? (
+                                <>
+                                  <Check
+                                    className="h-2.5 w-2.5 text-emerald-400"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="text-emerald-300">
+                                    {t("common.copied", {
+                                      defaultValue: "Copied",
+                                    })}
+                                  </span>
+                                </>
+                              ) : (
+                                <Copy
+                                  className="h-2.5 w-2.5"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </button>
+                          </div>
+                        </td>
+                        <td className="px-3.5 py-2.5 align-middle font-mono text-[11px] text-slate-400">
+                          {formatTimestamp(proc.approvedAtUnixMs, locale)}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-right align-middle">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void onRemoveTrustedProcess(proc.processName)
+                            }
+                            className="cursor-pointer rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {t("firewall.integrity.revokeTrust")}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -763,29 +1105,111 @@ export const FirewallTab = memo(function FirewallTab({
         </section>
 
         {/* Security Event Log */}
-        <section className="flex flex-col overflow-hidden rounded-lg border border-[#222938] bg-[#12161f]">
+        <section className="flex flex-col overflow-hidden rounded-md border border-[#222938] bg-[#12161f]">
           <div className="border-b border-[#222938] bg-[#171c26] px-4 py-3">
-            <div className="flex items-center gap-2">
-              <Activity className="h-4 w-4 text-cyan-400" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-slate-100">
-                {t("firewall.events.title")} ({firewall.recentEvents.length})
-              </h3>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Activity className="h-4 w-4 text-sky-400" aria-hidden="true" />
+                <h3 className="text-sm font-semibold text-slate-100">
+                  {t("firewall.events.title")} ({firewall.recentEvents.length})
+                </h3>
+                {(eventSearch.trim().length > 0 ||
+                  eventSeverityFilter !== "all") && (
+                  <span className="rounded border border-sky-500/35 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-sky-200">
+                    {filteredEvents.length}/{firewall.recentEvents.length}
+                  </span>
+                )}
+              </div>
             </div>
             <p className="mt-0.5 text-xs text-slate-400">
               {t("firewall.events.subtitle")}
             </p>
           </div>
 
+          {firewall.recentEvents.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#222938] bg-[#141923] px-4 py-2">
+              <div
+                role="group"
+                aria-label={t("firewall.events.filterBySeverity", {
+                  defaultValue: "Filter events by severity",
+                })}
+                className="flex flex-wrap items-center gap-1"
+              >
+                {(["all", "danger", "suspicious", "safe"] as const).map(
+                  (sev) => {
+                    const active = eventSeverityFilter === sev;
+                    return (
+                      <button
+                        key={sev}
+                        type="button"
+                        aria-pressed={active}
+                        data-testid={`firewall-event-severity-${sev}`}
+                        onClick={() => setEventSeverityFilter(sev)}
+                        className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${
+                          active
+                            ? "border-sky-500/45 bg-sky-500/15 text-sky-200"
+                            : "border-[#222938] bg-[#0e1117] text-slate-400 hover:border-[#2d3548] hover:text-slate-200"
+                        }`}
+                      >
+                        {sev === "all"
+                          ? t("traffic.filters.all", { defaultValue: "All" })
+                          : t(`risk.levels.${sev}.label`)}
+                      </button>
+                    );
+                  },
+                )}
+              </div>
+
+              <div className="relative w-full sm:w-44">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-slate-400"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  data-testid="firewall-events-search"
+                  aria-label={t("firewall.events.searchLabel", {
+                    defaultValue: "Search security events",
+                  })}
+                  value={eventSearch}
+                  onChange={(e) => setEventSearch(e.target.value)}
+                  placeholder={t("firewall.events.searchPlaceholder", {
+                    defaultValue: "Filter events...",
+                  })}
+                  className="w-full rounded-md border border-[#2d3548] bg-[#0e1117] py-1 pr-6 pl-7 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+                />
+                {eventSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setEventSearch("")}
+                    aria-label={t("common.clearSearch", {
+                      defaultValue: "Clear search",
+                    })}
+                    className="absolute top-1/2 right-1.5 -translate-y-1/2 cursor-pointer text-slate-400 hover:text-slate-200"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {firewall.recentEvents.length === 0 ? (
             <div className="px-4 py-8 text-center text-xs text-slate-400">
               {t("firewall.events.empty")}
+            </div>
+          ) : filteredEvents.length === 0 ? (
+            <div className="px-4 py-8 text-center text-xs text-slate-400">
+              {t("firewall.events.noMatch", {
+                defaultValue: "No security events match your filter.",
+              })}
             </div>
           ) : (
             <ul
               data-testid="security-events-log"
               className="max-h-80 divide-y divide-[#222938] overflow-y-auto"
             >
-              {firewall.recentEvents.map((evt) => {
+              {filteredEvents.map((evt) => {
                 const style = RISK_STYLES[evt.severity];
                 return (
                   <li
@@ -828,11 +1252,11 @@ export const FirewallTab = memo(function FirewallTab({
       </div>
 
       {/* Collapsible Atomic nftables Rule Plan Preview */}
-      <section className="overflow-hidden rounded-lg border border-[#222938] bg-[#12161f]">
-        <div className="flex flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <section className="overflow-hidden rounded-md border border-[#222938] bg-[#12161f]">
+        <div className="flex flex-col gap-2.5 bg-[#171c26] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <Code2 className="h-4 w-4 text-cyan-400" aria-hidden="true" />
+              <Code2 className="h-4 w-4 text-sky-400" aria-hidden="true" />
               <h3 className="text-sm font-semibold text-slate-100">
                 {t("firewall.nftables.title")}
               </h3>
@@ -842,7 +1266,7 @@ export const FirewallTab = memo(function FirewallTab({
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             {firewall.lastSyncedAtUnixMs && (
               <span className="font-mono text-[11px] text-slate-400">
                 {t("firewall.nftables.lastSynced", {
@@ -852,10 +1276,35 @@ export const FirewallTab = memo(function FirewallTab({
             )}
             <button
               type="button"
+              data-testid="copy-firewall-nftables"
+              onClick={() =>
+                handleCopy("firewall-nftables", firewall.nftablesPreview)
+              }
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#2d3548] bg-[#0e1117] px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-sky-500/40 hover:bg-[#1c2230] hover:text-sky-200"
+            >
+              {copiedKey === "firewall-nftables" ? (
+                <>
+                  <Check
+                    className="h-3.5 w-3.5 text-emerald-400"
+                    aria-hidden="true"
+                  />
+                  <span className="text-emerald-300">
+                    {t("common.copied", { defaultValue: "Copied" })}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t("common.copy", { defaultValue: "Copy" })}</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
               aria-expanded={showNftables}
               data-testid="toggle-nftables-preview"
               onClick={() => setShowNftables((prev) => !prev)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#2d3548] bg-[#171c26] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-cyan-500/40 hover:bg-[#1c2230] hover:text-cyan-200"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#2d3548] bg-[#0e1117] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-sky-500/40 hover:bg-[#1c2230] hover:text-sky-200"
             >
               {showNftables ? (
                 <>
@@ -876,7 +1325,7 @@ export const FirewallTab = memo(function FirewallTab({
           <div className="border-t border-[#222938] bg-[#0e1117] p-3.5">
             <pre
               data-testid="nftables-preview-code"
-              className="max-h-72 overflow-auto rounded-md border border-[#222938] bg-[#0a0d12] p-3 font-mono text-xs leading-relaxed text-cyan-200"
+              className="max-h-72 overflow-auto rounded-md border border-[#222938] bg-[#0a0d12] p-3 font-mono text-xs leading-relaxed text-sky-200"
             >
               <code>{firewall.nftablesPreview}</code>
             </pre>

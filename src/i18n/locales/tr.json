@@ -14,7 +14,9 @@
       "defense": "Koruma",
       "system": "Sistem"
     },
-    "guideButton": "Rehber"
+    "guideButton": "Rehber",
+    "collapse": "Kenar çubuğunu daralt",
+    "expand": "Kenar çubuğunu genişlet"
   },
   "header": {
     "subtitles": {
@@ -264,8 +266,11 @@
     "threatCategoryLabel": "Kategori",
     "empty": "Mevcut filtrelere uyan aktif bağlantı bulunamadı.",
     "noConnections": "Bu anlık görüntüde aktif bağlantı yakalanmadı.",
-    "inspectorHint": "Sade dilde açıklama görmek için herhangi bir bağlantı satırına tıklayın.",
+    "inspectorHint": "Sade dilde açıklama için satıra tıklayın · Hızlı işlemler için sağ tıklayın.",
     "showMore": "Daha fazla göster (+{{count}})",
+    "exportCsv": "CSV Dışa Aktar",
+    "newBadge": "YENİ",
+    "sortByState": "TCP durumuna göre sırala",
     "inspector": {
       "whatIsHappening": "Burada ne oluyor?"
     }
@@ -369,7 +374,16 @@
       "blockPort": "Portu Kes",
       "portBlocked": "Port Engelli"
     },
-    "empty": "Dinleyen TCP veya UDP soketi tespit edilmedi."
+    "searchPlaceholder": "Port, servis, süreç veya bağlı adres ara…",
+    "exportCsv": "CSV Dışa Aktar",
+    "filters": {
+      "all": "Tümü",
+      "exposed": "Ağa Açık 0.0.0.0",
+      "local": "Yalnızca Yerel",
+      "flagged": "İşaretli"
+    },
+    "empty": "Dinleyen TCP veya UDP soketi tespit edilmedi.",
+    "emptyFiltered": "Mevcut filtrelere uyan açık port bulunamadı."
   },
   "inventory": {
     "title": "Derin Ağ Envanteri",
@@ -1032,5 +1046,87 @@
       "chromeManifestTitle": "Chrome / Chromium Native Host Manifest JSON",
       "firefoxManifestTitle": "Firefox Native Host Manifest JSON"
     }
+  },
+  "telemetry": {
+    "bandwidthTitle": "Canlı Bant Genişliği Telemetrisi",
+    "bandwidthSubtitle": "Aktif ağ bağdaştırıcıları üzerinden gerçek zamanlı İndirme (RX) ve Yükleme (TX) hızı",
+    "bandwidthChartAria": "Canlı indirme ve yükleme hızı grafiği",
+    "downloadRx": "İndirme (RX)",
+    "uploadTx": "Yükleme (TX)",
+    "peakRx": "Zirve RX",
+    "peakTx": "Zirve TX",
+    "sessionRx": "Oturum RX",
+    "sessionTx": "Oturum TX",
+    "resetStats": "İstatistikleri Sıfırla",
+    "resetMinMaxAvg": "Min/Ort/Zirve Sıfırla",
+    "resetStatsTooltip": "HWiNFO Min / Ort / Zirve sayaçlarını ve oturum toplamlarını sıfırla",
+    "statsResetToast": "Telemetri Min/Ort/Zirve sayaçları sıfırlandı",
+    "samplingWaiting": "İlk bant genişliği örnekleri toplanıyor…",
+    "sensorsTitle": "Arayüz Telemetri Sensörleri",
+    "sensorsSubtitle": "HWiNFO tarzı bağdaştırıcı bazlı Anlık, Min, Ortalama ve Zirve hız sayaçları",
+    "sensorColumns": {
+      "interface": "Arayüz",
+      "status": "Hat",
+      "curRx": "Anlık RX",
+      "minRx": "Min RX",
+      "avgRx": "Ort RX",
+      "peakRx": "Zirve RX",
+      "curTx": "Anlık TX",
+      "minTx": "Min TX",
+      "avgTx": "Ort TX",
+      "peakTx": "Zirve TX"
+    },
+    "timelineTitle": "Canlı Etkinlik Akışı",
+    "timelineSubtitle": "Yeni açılan bağlantılar, kapanan soketler ve ilk kez görülen süreçler",
+    "timelineEmpty": "Henüz kaydedilmiş soket değişikliği yok.",
+    "changeKinds": {
+      "opened": "Açıldı",
+      "closed": "Kapandı",
+      "new_process": "Yeni Süreç"
+    }
+  },
+  "report": {
+    "exportMd": "MD Dışa Aktar",
+    "exportJson": "JSON Dışa Aktar",
+    "exportedToast": "NetEye güvenlik raporu dışa aktarıldı ({{format}})"
+  },
+  "commandPalette": {
+    "title": "Komut Paleti",
+    "placeholder": "Sekmeye git, canlı uygulama/servis ara veya işlem çalıştır…",
+    "empty": "Eşleşen görünüm, uygulama veya komut bulunamadı.",
+    "triggerLabel": "Hızlı Git",
+    "triggerTooltip": "Komut Paletini Aç (Ctrl+K)",
+    "hintNavigate": "↑↓ Gezin · Çalıştırmak için Enter",
+    "groups": {
+      "navigation": "Görünümler",
+      "actions": "Hızlı İşlemler",
+      "apps": "Aktif Uygulamalar",
+      "services": "Aktif Servisler"
+    },
+    "actions": {
+      "switchComfortable": "Rahat Görünüm Yoğunluğuna Geç",
+      "switchCompact": "Sıkı Görünüm Yoğunluğuna Geç (HWiNFO Modu)",
+      "exportMdHint": "Güvenlik ve telemetri denetimini Markdown olarak indir",
+      "exportJsonHint": "Yapılandırılmış telemetri özetini JSON olarak indir"
+    }
+  },
+  "contextMenu": {
+    "copyRemoteIp": "Uzak IP'yi Kopyala",
+    "copyAddressPort": "Adres:Port Kopyala",
+    "copySha256": "SHA-256 Kopyala",
+    "copyPath": "Çalıştırılabilir Dosya Yolunu Kopyala",
+    "inspectInTraffic": "Canlı Trafikte İncele"
+  },
+  "copy": {
+    "copy": "Kopyala",
+    "copied": "Kopyalandı"
+  },
+  "density": {
+    "comfortable": "Rahat",
+    "compact": "Sıkı",
+    "tooltip": "Sıkı / Rahat tablo yoğunluğunu değiştir (HWiNFO modu)"
+  },
+  "lazyError": {
+    "title": "Bölüm telemetrisi yüklenemedi"
   }
 }

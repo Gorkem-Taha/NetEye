@@ -674,3 +674,60 @@ export interface ServiceAppAtlas {
   totalConnections: number;
   collectedAtUnixMs: number;
 }
+
+// ============================================================================
+// Live Throughput Telemetry & HWiNFO Sensor Statistics
+// ============================================================================
+
+export interface ThroughputPoint {
+  timestampUnixMs: number;
+  rxBytesPerSec: number;
+  txBytesPerSec: number;
+  activeConnections: number;
+  dangerConnections: number;
+}
+
+export interface InterfaceTelemetryStats {
+  name: string;
+  kind: InterfaceKind;
+  isUp: boolean;
+  currentRxBps: number;
+  minRxBps: number;
+  avgRxBps: number;
+  peakRxBps: number;
+  currentTxBps: number;
+  minTxBps: number;
+  avgTxBps: number;
+  peakTxBps: number;
+  totalRxBytes: number;
+  totalTxBytes: number;
+  sampleCount: number;
+}
+
+export type ConnectionChangeKind = "opened" | "closed" | "new_process";
+
+export interface ConnectionChangeEvent {
+  kind: ConnectionChangeKind;
+  connectionId: string;
+  processName: string | null;
+  remoteAddress: string;
+  remotePort: number;
+  riskLevel: RiskLevel;
+  timestampUnixMs: number;
+}
+
+export interface LiveTelemetrySnapshot {
+  currentRxBps: number;
+  currentTxBps: number;
+  peakRxBps: number;
+  peakTxBps: number;
+  avgRxBps: number;
+  avgTxBps: number;
+  sessionRxBytes: number;
+  sessionTxBytes: number;
+  history: ThroughputPoint[];
+  interfaces: InterfaceTelemetryStats[];
+  recentChanges: ConnectionChangeEvent[];
+  newConnectionIds: string[];
+  sampledAtUnixMs: number;
+}

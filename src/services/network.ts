@@ -13,13 +13,16 @@ import type {
   BlocklistCategory,
   BrowserActionResult,
   BrowserCompanionStateSnapshot,
+  ConnectionChangeEvent,
   DeepNetworkInventory,
   DnsCheckResult,
   DnsProtocol,
   DnsProviderPreset,
   FirewallStateSnapshot,
+  InterfaceTelemetryStats,
   LeakAuditCheck,
   LeakAuditReport,
+  LiveTelemetrySnapshot,
   LiveTrafficSnapshot,
   ManagedFirewallRule,
   NetworkDiagnostics,
@@ -36,6 +39,7 @@ import type {
   SecurityEventKind,
   ServiceAppAtlas,
   SplitTunnelMode,
+  ThroughputPoint,
   TorRoutingMode,
   WireGuardProfileSummary,
 } from "../types/network";
@@ -3350,4 +3354,399 @@ export async function fetchServiceAppAtlas(): Promise<ServiceAppAtlas> {
   }
 
   return createPreviewServiceAppAtlas();
+}
+
+// ============================================================================
+// Live Throughput Telemetry, HWiNFO Sensors & Security Report Export
+// ============================================================================
+
+interface PreviewTelemetryState {
+  tick: number;
+  history: ThroughputPoint[];
+  interfaces: InterfaceTelemetryStats[];
+  recentChanges: ConnectionChangeEvent[];
+  sessionRxBytes: number;
+  sessionTxBytes: number;
+}
+
+function createInitialPreviewTelemetryState(): PreviewTelemetryState {
+  const now = Date.now();
+  const history: ThroughputPoint[] = [];
+  let sessionRxBytes = 0;
+  let sessionTxBytes = 0;
+
+  for (let i = 19; i >= 0; i -= 1) {
+    const phase = (20 - i) * 0.45;
+    const rx = Math.round(
+      480_000 + Math.sin(phase) * 320_000 + Math.cos(phase * 0.5) * 140_000,
+    );
+    const tx = Math.round(
+      95_000 + Math.cos(phase * 0.8) * 52_000 + Math.sin(phase * 1.3) * 28_000,
+    );
+    const clampedRx = Math.max(48_000, rx);
+    const clampedTx = Math.max(12_000, tx);
+    sessionRxBytes += clampedRx * 3;
+    sessionTxBytes += clampedTx * 3;
+    history.push({
+      timestampUnixMs: now - i * 3_000,
+      rxBytesPerSec: clampedRx,
+      txBytesPerSec: clampedTx,
+      activeConnections: 6 + (i % 3),
+      dangerConnections: 1,
+    });
+  }
+
+  const last = history[history.length - 1];
+  const rxRates = history.map((p) => p.rxBytesPerSec);
+  const txRates = history.map((p) => p.txBytesPerSec);
+  const minRx = Math.min(...rxRates);
+  const peakRx = Math.max(...rxRates);
+  const avgRx = Math.round(
+    rxRates.reduce((sum, v) => sum + v, 0) / rxRates.length,
+  );
+  const minTx = Math.min(...txRates);
+  const peakTx = Math.max(...txRates);
+  const avgTx = Math.round(
+    txRates.reduce((sum, v) => sum + v, 0) / txRates.length,
+  );
+
+  const interfaces: InterfaceTelemetryStats[] = [
+    {
+      name: "wlan0",
+      kind: "wifi",
+      isUp: true,
+      currentRxBps: last.rxBytesPerSec,
+      minRxBps: minRx,
+      avgRxBps: avgRx,
+      peakRxBps: peakRx,
+      currentTxBps: last.txBytesPerSec,
+      minTxBps: minTx,
+      avgTxBps: avgTx,
+      peakTxBps: peakTx,
+      totalRxBytes: 1_842_931_200 + sessionRxBytes,
+      totalTxBytes: 312_489_984 + sessionTxBytes,
+      sampleCount: history.length,
+    },
+    {
+      name: "docker0",
+      kind: "virtual",
+      isUp: true,
+      currentRxBps: 18_400,
+      minRxBps: 4_200,
+      avgRxBps: 14_800,
+      peakRxBps: 42_600,
+      currentTxBps: 11_200,
+      minTxBps: 2_100,
+      avgTxBps: 9_400,
+      peakTxBps: 28_900,
+      totalRxBytes: 4_194_304,
+      totalTxBytes: 2_621_440,
+      sampleCount: history.length,
+    },
+    {
+      name: "lo",
+      kind: "loopback",
+      isUp: true,
+      currentRxBps: 6_400,
+      minRxBps: 1_200,
+      avgRxBps: 5_100,
+      peakRxBps: 16_800,
+      currentTxBps: 6_400,
+      minTxBps: 1_200,
+      avgTxBps: 5_100,
+      peakTxBps: 16_800,
+      totalRxBytes: 12_845_056,
+      totalTxBytes: 12_845_056,
+      sampleCount: history.length,
+    },
+    {
+      name: "enp3s0",
+      kind: "ethernet",
+      isUp: false,
+      currentRxBps: 0,
+      minRxBps: 0,
+      avgRxBps: 0,
+      peakRxBps: 0,
+      currentTxBps: 0,
+      minTxBps: 0,
+      avgTxBps: 0,
+      peakTxBps: 0,
+      totalRxBytes: 0,
+      totalTxBytes: 0,
+      sampleCount: history.length,
+    },
+  ];
+
+  const recentChanges: ConnectionChangeEvent[] = [
+    {
+      kind: "new_process",
+      connectionId: "tcp-192.168.1.42:51842-185.220.101.42:4444",
+      processName: "unknown-helper",
+      remoteAddress: "185.220.101.42",
+      remotePort: 4444,
+      riskLevel: "danger",
+      timestampUnixMs: now - 9_000,
+    },
+    {
+      kind: "opened",
+      connectionId: "tcp-192.168.1.42:49210-140.82.121.4:443",
+      processName: "firefox",
+      remoteAddress: "140.82.121.4",
+      remotePort: 443,
+      riskLevel: "safe",
+      timestampUnixMs: now - 18_000,
+    },
+    {
+      kind: "opened",
+      connectionId: "tcp-192.168.1.42:44318-93.184.216.34:80",
+      processName: "curl",
+      remoteAddress: "93.184.216.34",
+      remotePort: 80,
+      riskLevel: "suspicious",
+      timestampUnixMs: now - 31_000,
+    },
+    {
+      kind: "closed",
+      connectionId: "tcp-192.168.1.42:41102-104.18.26.120:443",
+      processName: "code",
+      remoteAddress: "104.18.26.120",
+      remotePort: 443,
+      riskLevel: "safe",
+      timestampUnixMs: now - 54_000,
+    },
+  ];
+
+  return {
+    tick: 20,
+    history,
+    interfaces,
+    recentChanges,
+    sessionRxBytes,
+    sessionTxBytes,
+  };
+}
+
+let previewTelemetryState: PreviewTelemetryState =
+  createInitialPreviewTelemetryState();
+
+function buildPreviewTelemetrySnapshot(): LiveTelemetrySnapshot {
+  const history = previewTelemetryState.history;
+  const last = history[history.length - 1] ?? {
+    timestampUnixMs: Date.now(),
+    rxBytesPerSec: 0,
+    txBytesPerSec: 0,
+    activeConnections: 0,
+    dangerConnections: 0,
+  };
+
+  const rxRates = history.map((p) => p.rxBytesPerSec);
+  const txRates = history.map((p) => p.txBytesPerSec);
+
+  const peakRxBps = rxRates.length > 0 ? Math.max(...rxRates) : 0;
+  const peakTxBps = txRates.length > 0 ? Math.max(...txRates) : 0;
+  const avgRxBps =
+    rxRates.length > 0
+      ? Math.round(rxRates.reduce((sum, v) => sum + v, 0) / rxRates.length)
+      : 0;
+  const avgTxBps =
+    txRates.length > 0
+      ? Math.round(txRates.reduce((sum, v) => sum + v, 0) / txRates.length)
+      : 0;
+
+  return {
+    currentRxBps: last.rxBytesPerSec,
+    currentTxBps: last.txBytesPerSec,
+    peakRxBps,
+    peakTxBps,
+    avgRxBps,
+    avgTxBps,
+    sessionRxBytes: previewTelemetryState.sessionRxBytes,
+    sessionTxBytes: previewTelemetryState.sessionTxBytes,
+    history: history.map((p) => ({ ...p })),
+    interfaces: previewTelemetryState.interfaces.map((iface) => ({ ...iface })),
+    recentChanges: previewTelemetryState.recentChanges.map((evt) => ({
+      ...evt,
+    })),
+    newConnectionIds: ["tcp-192.168.1.42:51842-185.220.101.42:4444"],
+    sampledAtUnixMs: last.timestampUnixMs,
+  };
+}
+
+export async function sampleLiveTelemetry(): Promise<LiveTelemetrySnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<LiveTelemetrySnapshot>("sample_live_telemetry");
+  }
+
+  previewTelemetryState.tick += 1;
+  const tick = previewTelemetryState.tick;
+  const now = Date.now();
+  const phase = tick * 0.48;
+  const burst = tick % 7 === 0 ? 520_000 : 0;
+  const rx = Math.max(
+    42_000,
+    Math.round(
+      520_000 + Math.sin(phase) * 340_000 + Math.cos(phase * 0.6) * 150_000 + burst,
+    ),
+  );
+  const tx = Math.max(
+    14_000,
+    Math.round(
+      110_000 + Math.cos(phase * 0.7) * 58_000 + Math.sin(phase * 1.4) * 32_000,
+    ),
+  );
+
+  previewTelemetryState.sessionRxBytes += rx * 3;
+  previewTelemetryState.sessionTxBytes += tx * 3;
+
+  previewTelemetryState.history = [
+    ...previewTelemetryState.history,
+    {
+      timestampUnixMs: now,
+      rxBytesPerSec: rx,
+      txBytesPerSec: tx,
+      activeConnections: 6 + (tick % 3),
+      dangerConnections: 1,
+    },
+  ].slice(-40);
+
+  previewTelemetryState.interfaces = previewTelemetryState.interfaces.map(
+    (iface) => {
+      if (!iface.isUp) return iface;
+      const scale =
+        iface.name === "wlan0" ? 1 : iface.name === "docker0" ? 0.04 : 0.015;
+      const nextRx = Math.round(rx * scale);
+      const nextTx = Math.round(tx * scale);
+      const nextCount = iface.sampleCount + 1;
+      return {
+        ...iface,
+        currentRxBps: nextRx,
+        minRxBps:
+          iface.sampleCount === 0 ? nextRx : Math.min(iface.minRxBps, nextRx),
+        peakRxBps: Math.max(iface.peakRxBps, nextRx),
+        avgRxBps: Math.round(
+          (iface.avgRxBps * iface.sampleCount + nextRx) / nextCount,
+        ),
+        currentTxBps: nextTx,
+        minTxBps:
+          iface.sampleCount === 0 ? nextTx : Math.min(iface.minTxBps, nextTx),
+        peakTxBps: Math.max(iface.peakTxBps, nextTx),
+        avgTxBps: Math.round(
+          (iface.avgTxBps * iface.sampleCount + nextTx) / nextCount,
+        ),
+        totalRxBytes: iface.totalRxBytes + nextRx * 3,
+        totalTxBytes: iface.totalTxBytes + nextTx * 3,
+        sampleCount: nextCount,
+      };
+    },
+  );
+
+  return buildPreviewTelemetrySnapshot();
+}
+
+export async function resetTelemetryStats(): Promise<LiveTelemetrySnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<LiveTelemetrySnapshot>("reset_telemetry_stats");
+  }
+
+  const now = Date.now();
+  const baseRx = 148_000;
+  const baseTx = 36_000;
+
+  previewTelemetryState = {
+    tick: 1,
+    history: [
+      {
+        timestampUnixMs: now,
+        rxBytesPerSec: baseRx,
+        txBytesPerSec: baseTx,
+        activeConnections: 6,
+        dangerConnections: 1,
+      },
+    ],
+    interfaces: previewTelemetryState.interfaces.map((iface) => {
+      const nextRx = iface.isUp && iface.name === "wlan0" ? baseRx : 0;
+      const nextTx = iface.isUp && iface.name === "wlan0" ? baseTx : 0;
+      return {
+        ...iface,
+        currentRxBps: nextRx,
+        minRxBps: nextRx,
+        avgRxBps: nextRx,
+        peakRxBps: nextRx,
+        currentTxBps: nextTx,
+        minTxBps: nextTx,
+        avgTxBps: nextTx,
+        peakTxBps: nextTx,
+        sampleCount: 1,
+      };
+    }),
+    recentChanges: [],
+    sessionRxBytes: 0,
+    sessionTxBytes: 0,
+  };
+
+  return buildPreviewTelemetrySnapshot();
+}
+
+export async function exportSecurityReport(
+  format: "markdown" | "json",
+): Promise<string> {
+  if (isTauriRuntime()) {
+    return invoke<string>("export_security_report", { format });
+  }
+
+  const overview = createPreviewNetworkOverview();
+  const traffic = createPreviewLiveTrafficSnapshot();
+  const telemetry = buildPreviewTelemetrySnapshot();
+  const fw = clonePreviewFirewallState();
+
+  if (format === "json") {
+    return JSON.stringify(
+      {
+        generatedAt: new Date().toISOString(),
+        host: {
+          hostname: overview.hostname,
+          os: `${overview.osName}/${overview.osArch}`,
+          primaryInterface: overview.primaryInterface,
+          defaultGateway: overview.defaultGateway,
+          dnsServers: overview.dnsServers,
+          overallRisk: overview.overallRisk,
+          riskReasons: overview.riskReasons,
+        },
+        telemetry: {
+          currentRxBps: telemetry.currentRxBps,
+          currentTxBps: telemetry.currentTxBps,
+          peakRxBps: telemetry.peakRxBps,
+          peakTxBps: telemetry.peakTxBps,
+          sessionRxBytes: telemetry.sessionRxBytes,
+          sessionTxBytes: telemetry.sessionTxBytes,
+        },
+        trafficSummary: traffic.summary,
+        listeningPortsCount: traffic.listeningPorts.length,
+        firewallRulesCount: fw.rules.length,
+        killSwitchActive: fw.killSwitchActive,
+      },
+      null,
+      2,
+    );
+  }
+
+  return [
+    `# NetEye Security & Telemetry Report`,
+    ``,
+    `- **Generated:** ${new Date().toISOString()}`,
+    `- **Host:** ${overview.hostname} (${overview.osName}/${overview.osArch})`,
+    `- **Primary Interface:** ${overview.primaryInterface ?? "—"}`,
+    `- **Default Gateway:** ${overview.defaultGateway ?? "—"}`,
+    `- **DNS Servers:** ${overview.dnsServers.join(", ") || "None"}`,
+    `- **Overall Risk:** ${overview.overallRisk.toUpperCase()} (${overview.riskReasons.join(", ")})`,
+    ``,
+    `## Live Traffic Summary`,
+    `- Active Connections: ${traffic.summary.totalConnections} (Danger: ${traffic.summary.dangerCount}, Suspicious: ${traffic.summary.suspiciousCount}, Safe: ${traffic.summary.safeCount})`,
+    `- Listening Ports: ${traffic.listeningPorts.length}`,
+    `- Active Firewall Rules: ${fw.rules.length} | Kill-Switch: ${fw.killSwitchActive ? "ACTIVE" : "OFF"}`,
+    ``,
+    `## Live Throughput`,
+    `- Current RX / TX: ${telemetry.currentRxBps} B/s / ${telemetry.currentTxBps} B/s`,
+    `- Peak RX / TX: ${telemetry.peakRxBps} B/s / ${telemetry.peakTxBps} B/s`,
+  ].join("\n");
 }

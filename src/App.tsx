@@ -3,25 +3,34 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertOctagon,
+  AppWindow,
   BellRing,
   BookOpen,
   CheckCircle2,
   Eye,
+  FileJson,
+  FileText,
   Flame,
   Layers,
   LayoutDashboard,
   Lock,
   Menu,
   Network,
+  PanelLeftClose,
+  PanelLeftOpen,
   Power,
   Radar,
   RefreshCw,
+  RotateCcw,
+  Rows3,
+  Search,
   Server,
   Shield,
   ShieldAlert,
@@ -29,6 +38,11 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
+import type { TelemetryIntervalMs } from "./components/BandwidthChart";
+import {
+  CommandPalette,
+  type CommandPaletteItem,
+} from "./components/CommandPalette";
 import { GlossaryDrawer } from "./components/GlossaryDrawer";
 import { InfoTip } from "./components/InfoTip";
 import { ListeningPortsTab } from "./components/ListeningPortsTab";
@@ -47,6 +61,7 @@ import {
   addBrowserExemptDomain,
   addDnsCustomDomain,
   addFirewallRule,
+  exportSecurityReport,
   fetchAndroidState,
   fetchBrowserCompanionState,
   fetchDeepNetworkInventory,
@@ -62,9 +77,11 @@ import {
   removeFirewallRule,
   removeTrustedProcess,
   removeWireguardProfile,
+  resetTelemetryStats,
   resolveSecurityPrompt,
   runNetworkDiagnostics,
   runPrivacyLeakAudit,
+  sampleLiveTelemetry,
   scanAdbDevices,
   scanAndEvaluatePrompts,
   setAndroidAppPolicy,
@@ -101,6 +118,7 @@ import type {
   DnsCheckResult,
   FirewallEnforcementMode,
   FirewallStateSnapshot,
+  LiveTelemetrySnapshot,
   LiveTrafficSnapshot,
   NetworkDiagnostics,
   NetworkOverview,
@@ -113,6 +131,7 @@ import type {
   ServiceAppAtlas,
   SplitTunnelMode,
 } from "./types/network";
+import { downloadTextFile } from "./utils/export";
 import { formatTimestamp } from "./utils/format";
 import { RISK_STYLES } from "./utils/risk";
 
@@ -153,6 +172,55 @@ interface SidebarNavItem {
   alertDot?: "danger" | "suspicious" | "safe" | null;
 }
 
+type UiDensity = "comfortable" | "compact";
+
+const SIDEBAR_COLLAPSED_KEY = "neteye.sidebarCollapsed";
+const DENSITY_KEY = "neteye.density";
+
+function readStoredBool(key: string, fallback: boolean): boolean {
+  try {
+    if (typeof window === "undefined") return fallback;
+    const raw = window.localStorage.getItem(key);
+    if (raw === "true") return true;
+    if (raw === "false") return false;
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function readStoredDensity(): UiDensity {
+  try {
+    if (typeof window === "undefined") return "comfortable";
+    return window.localStorage.getItem(DENSITY_KEY) === "compact"
+      ? "compact"
+      : "comfortable";
+  } catch {
+    return "comfortable";
+  }
+}
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName.toLowerCase();
+  return (
+    tag === "input" ||
+    tag === "textarea" ||
+    tag === "select" ||
+    target.isContentEditable
+  );
+}
+
+const TAB_NUMBER_MAP: ActiveTab[] = [
+  "overview",
+  "services",
+  "traffic",
+  "ports",
+  "firewall",
+  "privacy",
+  "system",
+];
+
 function LazyTabFallback({ label }: { label: string }) {
   return (
     <div className="flex items-center justify-center gap-2 rounded-md border border-[#222938] bg-[#12161f] px-4 py-12 text-xs text-slate-400">
@@ -168,11 +236,25 @@ export function App() {
   const [systemSubTab, setSystemSubTab] = useState<SystemSubTab>("hardware");
   const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
   const [glossaryOpen, setGlossaryOpen] = useState<boolean>(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() =>
+    readStoredBool(SIDEBAR_COLLAPSED_KEY, false),
+  );
+  const [density, setDensity] = useState<UiDensity>(() => readStoredDensity());
+  const [trafficInitialSearch, setTrafficInitialSearch] = useState<string>("");
+  const [trafficSearchNonce, setTrafficSearchNonce] = useState<number>(0);
 
   // Core telemetry (loaded on initial mount)
   const [overview, setOverview] = useState<NetworkOverview | null>(null);
   const [traffic, setTraffic] = useState<LiveTrafficSnapshot | null>(null);
   const [firewall, setFirewall] = useState<FirewallStateSnapshot | null>(null);
+  const [telemetry, setTelemetry] = useState<LiveTelemetrySnapshot | null>(
+    null,
+  );
+  const [telemetryIntervalMs, setTelemetryIntervalMs] =
+    useState<TelemetryIntervalMs>(3000);
+  const [telemetryResetting, setTelemetryResetting] = useState<boolean>(false);
+  const [exportingReport, setExportingReport] = useState<boolean>(false);
 
   // On-demand lazy telemetry (fetched when section is visited)
   const [serviceAtlas, setServiceAtlas] = useState<ServiceAppAtlas | null>(null);
@@ -187,6 +269,8 @@ export function App() {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [lazyError, setLazyError] = useState<string | null>(null);
+  const [lazyRetryNonce, setLazyRetryNonce] = useState<number>(0);
 
   // Interactive firewall state
   const [firewallBusy, setFirewallBusy] = useState<boolean>(false);
@@ -215,6 +299,7 @@ export function App() {
       : document.visibilityState !== "hidden",
   );
   const pollInFlight = useRef<boolean>(false);
+  const telemetryPollInFlight = useRef<boolean>(false);
 
   // Track which lazy sections have already been requested to avoid duplicate fetches
   const fetchedLazyRef = useRef<{
@@ -244,6 +329,39 @@ export function App() {
     : "en";
   const locale = currentLang === "tr" ? "tr-TR" : "en-US";
   const inTauri = isTauriRuntime();
+
+  const handleToggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const handleToggleDensity = useCallback(() => {
+    setDensity((prev) => {
+      const next: UiDensity =
+        prev === "comfortable" ? "compact" : "comfortable";
+      try {
+        window.localStorage.setItem(DENSITY_KEY, next);
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const handleJumpToTraffic = useCallback((filterQuery?: string) => {
+    setTrafficInitialSearch(filterQuery ?? "");
+    setTrafficSearchNonce((n) => n + 1);
+    setLazyError(null);
+    setActiveTab("traffic");
+    setMobileNavOpen(false);
+  }, []);
 
   const applyQuickActionResult = useCallback((result: QuickActionResult) => {
     setFirewall(result.state);
@@ -321,18 +439,25 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [actionToast]);
 
-  // Initial mount: fetch ONLY core overview, traffic, and firewall
+  // Initial mount: fetch core overview, traffic, firewall, live telemetry & lightweight inventory (for Wi-Fi card)
   useEffect(() => {
     let active = true;
 
     const runInitialLoad = async () => {
       try {
-        const [overviewResult, trafficResult, firewallResult] =
-          await Promise.allSettled([
-            fetchNetworkOverview(),
-            fetchLiveTrafficSnapshot(),
-            fetchFirewallState(),
-          ]);
+        const [
+          overviewResult,
+          trafficResult,
+          firewallResult,
+          telemetryResult,
+          inventoryResult,
+        ] = await Promise.allSettled([
+          fetchNetworkOverview(),
+          fetchLiveTrafficSnapshot(),
+          fetchFirewallState(),
+          sampleLiveTelemetry(),
+          fetchDeepNetworkInventory(),
+        ]);
 
         if (!active) return;
 
@@ -353,6 +478,15 @@ export function App() {
         if (firewallResult.status === "fulfilled") {
           setFirewall(firewallResult.value);
         }
+
+        if (telemetryResult.status === "fulfilled") {
+          setTelemetry(telemetryResult.value);
+        }
+
+        if (inventoryResult.status === "fulfilled") {
+          setInventory(inventoryResult.value);
+          fetchedLazyRef.current.inventory = true;
+        }
       } finally {
         if (active) {
           setLoading(false);
@@ -367,19 +501,28 @@ export function App() {
     };
   }, []);
 
-  // Lazy on-demand data loading when user navigates to a section
+  // Lazy on-demand data loading when user navigates to a section (with explicit retryable error handling)
   useEffect(() => {
     let active = true;
+
+    const recordError = (err: unknown) => {
+      if (!active) return;
+      setLazyError(err instanceof Error ? err.message : String(err));
+    };
 
     if (activeTab === "services" && !fetchedLazyRef.current.services) {
       fetchedLazyRef.current.services = true;
       setServiceAtlasLoading(true);
       fetchServiceAppAtlas()
         .then((atlas) => {
-          if (active) setServiceAtlas(atlas);
+          if (active) {
+            setServiceAtlas(atlas);
+            setLazyError(null);
+          }
         })
-        .catch(() => {
+        .catch((err: unknown) => {
           fetchedLazyRef.current.services = false;
+          recordError(err);
         })
         .finally(() => {
           if (active) setServiceAtlasLoading(false);
@@ -390,10 +533,14 @@ export function App() {
       fetchedLazyRef.current.privacy = true;
       fetchPrivacyState()
         .then((state) => {
-          if (active) setPrivacy(state);
+          if (active) {
+            setPrivacy(state);
+            setLazyError(null);
+          }
         })
-        .catch(() => {
+        .catch((err: unknown) => {
           fetchedLazyRef.current.privacy = false;
+          recordError(err);
         });
     }
 
@@ -402,10 +549,14 @@ export function App() {
         fetchedLazyRef.current.inventory = true;
         fetchDeepNetworkInventory()
           .then((inv) => {
-            if (active) setInventory(inv);
+            if (active) {
+              setInventory(inv);
+              setLazyError(null);
+            }
           })
-          .catch(() => {
+          .catch((err: unknown) => {
             fetchedLazyRef.current.inventory = false;
+            recordError(err);
           });
       } else if (
         systemSubTab === "android" &&
@@ -414,10 +565,14 @@ export function App() {
         fetchedLazyRef.current.android = true;
         fetchAndroidState()
           .then((state) => {
-            if (active) setAndroid(state);
+            if (active) {
+              setAndroid(state);
+              setLazyError(null);
+            }
           })
-          .catch(() => {
+          .catch((err: unknown) => {
             fetchedLazyRef.current.android = false;
+            recordError(err);
           });
       } else if (
         systemSubTab === "browser" &&
@@ -426,10 +581,14 @@ export function App() {
         fetchedLazyRef.current.browser = true;
         fetchBrowserCompanionState()
           .then((state) => {
-            if (active) setBrowser(state);
+            if (active) {
+              setBrowser(state);
+              setLazyError(null);
+            }
           })
-          .catch(() => {
+          .catch((err: unknown) => {
             fetchedLazyRef.current.browser = false;
+            recordError(err);
           });
       }
     }
@@ -437,7 +596,40 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [activeTab, systemSubTab]);
+  }, [activeTab, systemSubTab, lazyRetryNonce]);
+
+  // Visibility-aware live throughput telemetry polling on Overview (0% CPU when hidden/paused)
+  useEffect(() => {
+    if (
+      !overview ||
+      !isPageVisible ||
+      telemetryIntervalMs === 0 ||
+      activeTab !== "overview"
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      if (telemetryPollInFlight.current) return;
+      telemetryPollInFlight.current = true;
+      sampleLiveTelemetry()
+        .then((snap) => {
+          if (!cancelled) setTelemetry(snap);
+        })
+        .catch(() => {
+          // Retain last good telemetry sample
+        })
+        .finally(() => {
+          telemetryPollInFlight.current = false;
+        });
+    }, telemetryIntervalMs);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [activeTab, isPageVisible, overview, telemetryIntervalMs]);
 
   // Visibility-aware polling for Live Traffic & Services Atlas (0% CPU when hidden/paused)
   useEffect(() => {
@@ -507,23 +699,64 @@ export function App() {
     [applyQuickActionResult, firewall, firewallBusy, killSwitchActive],
   );
 
-  // Global keyboard shortcut: Ctrl+Shift+K toggles Emergency Kill-Switch
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.ctrlKey &&
-        event.shiftKey &&
-        !event.altKey &&
-        event.key.toLowerCase() === "k"
-      ) {
-        event.preventDefault();
-        void handleToggleKillSwitch();
-      }
-    };
+  const handleResetTelemetryStats = useCallback(async () => {
+    if (telemetryResetting) return;
+    setTelemetryResetting(true);
+    try {
+      const next = await resetTelemetryStats();
+      setTelemetry(next);
+      setActionToast({
+        message: t("telemetry.statsResetToast"),
+        enforcementMode: firewall?.capabilities.enforcementMode ?? "dry_run",
+        success: true,
+        processKilled: false,
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      setActionToast({
+        message,
+        enforcementMode: firewall?.capabilities.enforcementMode ?? "dry_run",
+        success: false,
+        processKilled: false,
+      });
+    } finally {
+      setTelemetryResetting(false);
+    }
+  }, [firewall, t, telemetryResetting]);
 
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleToggleKillSwitch]);
+  const handleExportReport = useCallback(
+    async (format: "markdown" | "json") => {
+      if (exportingReport) return;
+      setExportingReport(true);
+      try {
+        const content = await exportSecurityReport(format);
+        const ext = format === "markdown" ? "md" : "json";
+        const mime =
+          format === "markdown"
+            ? "text/markdown;charset=utf-8"
+            : "application/json;charset=utf-8";
+        const stamp = new Date().toISOString().slice(0, 16).replace(":", "-");
+        downloadTextFile(`neteye-security-report-${stamp}.${ext}`, content, mime);
+        setActionToast({
+          message: t("report.exportedToast", { format: format.toUpperCase() }),
+          enforcementMode: firewall?.capabilities.enforcementMode ?? "dry_run",
+          success: true,
+          processKilled: false,
+        });
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        setActionToast({
+          message,
+          enforcementMode: firewall?.capabilities.enforcementMode ?? "dry_run",
+          success: false,
+          processKilled: false,
+        });
+      } finally {
+        setExportingReport(false);
+      }
+    },
+    [exportingReport, firewall, t],
+  );
 
   const handleAddFirewallRule = useCallback(
     async (
@@ -992,12 +1225,14 @@ export function App() {
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     setError(null);
+    setLazyError(null);
     try {
-      const [overviewResult, trafficResult, firewallResult] =
+      const [overviewResult, trafficResult, firewallResult, telemetryResult] =
         await Promise.allSettled([
           fetchNetworkOverview(),
           fetchLiveTrafficSnapshot(),
           fetchFirewallState(),
+          sampleLiveTelemetry(),
         ]);
 
       if (overviewResult.status === "fulfilled") {
@@ -1016,6 +1251,10 @@ export function App() {
 
       if (firewallResult.status === "fulfilled") {
         setFirewall(firewallResult.value);
+      }
+
+      if (telemetryResult.status === "fulfilled") {
+        setTelemetry(telemetryResult.value);
       }
 
       // Refresh active lazy section on demand
@@ -1064,9 +1303,262 @@ export function App() {
   }, [includeExternalIp]);
 
   const handleSelectTab = useCallback((tab: ActiveTab) => {
+    setLazyError(null);
+    if (tab !== "traffic") {
+      setTrafficInitialSearch("");
+    }
     setActiveTab(tab);
     setMobileNavOpen(false);
   }, []);
+
+  // Global keyboard shortcuts: Ctrl+Shift+K, Ctrl+K, Ctrl+R, and 1-7 tab jump
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const keyLower = event.key.toLowerCase();
+
+      // Emergency Panic Kill-Switch (Ctrl+Shift+K)
+      if (event.ctrlKey && event.shiftKey && !event.altKey && keyLower === "k") {
+        event.preventDefault();
+        void handleToggleKillSwitch();
+        return;
+      }
+
+      // Command Palette (Ctrl+K or Cmd+K)
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.shiftKey &&
+        !event.altKey &&
+        keyLower === "k"
+      ) {
+        event.preventDefault();
+        setCommandPaletteOpen((prev) => !prev);
+        return;
+      }
+
+      // Refresh current view (Ctrl+R)
+      if (
+        event.ctrlKey &&
+        !event.shiftKey &&
+        !event.altKey &&
+        keyLower === "r"
+      ) {
+        event.preventDefault();
+        void handleRefresh();
+        return;
+      }
+
+      // Numeric quick tab switcher (1-7) when not typing in an input or overlay
+      if (
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !commandPaletteOpen &&
+        !glossaryOpen &&
+        !promptModalOpen &&
+        !isEditableElement(event.target)
+      ) {
+        const idx = Number(event.key) - 1;
+        if (idx >= 0 && idx < TAB_NUMBER_MAP.length) {
+          event.preventDefault();
+          setActiveTab(TAB_NUMBER_MAP[idx]);
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    commandPaletteOpen,
+    glossaryOpen,
+    handleRefresh,
+    handleToggleKillSwitch,
+    promptModalOpen,
+  ]);
+
+  const commandPaletteItems = useMemo<CommandPaletteItem[]>(() => {
+    const navItems: CommandPaletteItem[] = [
+      {
+        id: "nav-overview",
+        group: "navigation",
+        label: t("tabs.overview"),
+        subtitle: t("header.subtitles.overview"),
+        shortcut: "1",
+        icon: <LayoutDashboard className="h-3.5 w-3.5" />,
+        onSelect: () => handleSelectTab("overview"),
+      },
+      {
+        id: "nav-services",
+        group: "navigation",
+        label: t("tabs.services"),
+        subtitle: t("header.subtitles.services"),
+        shortcut: "2",
+        icon: <Layers className="h-3.5 w-3.5" />,
+        onSelect: () => handleSelectTab("services"),
+      },
+      {
+        id: "nav-traffic",
+        group: "navigation",
+        label: t("tabs.traffic"),
+        subtitle: t("header.subtitles.traffic"),
+        shortcut: "3",
+        icon: <Radar className="h-3.5 w-3.5" />,
+        onSelect: () => handleSelectTab("traffic"),
+      },
+      {
+        id: "nav-ports",
+        group: "navigation",
+        label: t("tabs.ports"),
+        subtitle: t("header.subtitles.ports"),
+        shortcut: "4",
+        icon: <Server className="h-3.5 w-3.5" />,
+        onSelect: () => handleSelectTab("ports"),
+      },
+      {
+        id: "nav-firewall",
+        group: "navigation",
+        label: t("tabs.firewall"),
+        subtitle: t("header.subtitles.firewall"),
+        shortcut: "5",
+        icon: <Flame className="h-3.5 w-3.5" />,
+        onSelect: () => handleSelectTab("firewall"),
+      },
+      {
+        id: "nav-privacy",
+        group: "navigation",
+        label: t("tabs.privacy"),
+        subtitle: t("header.subtitles.privacy"),
+        shortcut: "6",
+        icon: <Lock className="h-3.5 w-3.5" />,
+        onSelect: () => handleSelectTab("privacy"),
+      },
+      {
+        id: "nav-system",
+        group: "navigation",
+        label: t("tabs.system"),
+        subtitle: t("header.subtitles.system"),
+        shortcut: "7",
+        icon: <Network className="h-3.5 w-3.5" />,
+        onSelect: () => handleSelectTab("system"),
+      },
+    ];
+
+    const actionItems: CommandPaletteItem[] = [
+      {
+        id: "action-kill-switch",
+        group: "actions",
+        label: killSwitchActive
+          ? t("killSwitch.restoreButton")
+          : t("killSwitch.buttonInactive"),
+        subtitle: t("killSwitch.tooltip"),
+        shortcut: "Ctrl+Shift+K",
+        danger: true,
+        icon: <Power className="h-3.5 w-3.5" />,
+        onSelect: () => void handleToggleKillSwitch(),
+      },
+      {
+        id: "action-glossary",
+        group: "actions",
+        label: t("guide.title"),
+        subtitle: t("guide.subtitle"),
+        icon: <BookOpen className="h-3.5 w-3.5" />,
+        onSelect: () => setGlossaryOpen(true),
+      },
+      {
+        id: "action-density",
+        group: "actions",
+        label:
+          density === "compact"
+            ? t("commandPalette.actions.switchComfortable")
+            : t("commandPalette.actions.switchCompact"),
+        subtitle: t("density.tooltip"),
+        icon: <Rows3 className="h-3.5 w-3.5" />,
+        onSelect: handleToggleDensity,
+      },
+      {
+        id: "action-sidebar",
+        group: "actions",
+        label: sidebarCollapsed
+          ? t("sidebar.expand")
+          : t("sidebar.collapse"),
+        icon: sidebarCollapsed ? (
+          <PanelLeftOpen className="h-3.5 w-3.5" />
+        ) : (
+          <PanelLeftClose className="h-3.5 w-3.5" />
+        ),
+        onSelect: handleToggleSidebar,
+      },
+      {
+        id: "action-export-md",
+        group: "actions",
+        label: t("report.exportMd"),
+        subtitle: t("commandPalette.actions.exportMdHint"),
+        icon: <FileText className="h-3.5 w-3.5" />,
+        onSelect: () => void handleExportReport("markdown"),
+      },
+      {
+        id: "action-export-json",
+        group: "actions",
+        label: t("report.exportJson"),
+        subtitle: t("commandPalette.actions.exportJsonHint"),
+        icon: <FileJson className="h-3.5 w-3.5" />,
+        onSelect: () => void handleExportReport("json"),
+      },
+      {
+        id: "action-reset-telemetry",
+        group: "actions",
+        label: t("telemetry.resetMinMaxAvg"),
+        subtitle: t("telemetry.resetStatsTooltip"),
+        icon: <RotateCcw className="h-3.5 w-3.5" />,
+        onSelect: () => void handleResetTelemetryStats(),
+      },
+    ];
+
+    // Live active process entries from traffic snapshot
+    const seenProcs = new Set<string>();
+    const appItems: CommandPaletteItem[] = [];
+    for (const conn of traffic?.connections ?? []) {
+      if (!conn.processName || seenProcs.has(conn.processName)) continue;
+      seenProcs.add(conn.processName);
+      const procName = conn.processName;
+      appItems.push({
+        id: `app-${procName}`,
+        group: "apps",
+        label: procName,
+        subtitle: `${conn.remoteAddress}:${conn.remotePort}${conn.remoteHost ? ` (${conn.remoteHost})` : ""}`,
+        keywords: `${conn.remoteAddress} ${conn.remoteHost ?? ""} ${conn.protocol}`,
+        icon: <AppWindow className="h-3.5 w-3.5" />,
+        onSelect: () => handleJumpToTraffic(procName),
+      });
+    }
+
+    const serviceItems: CommandPaletteItem[] = (serviceAtlas?.services ?? [])
+      .slice(0, 8)
+      .map((svc) => ({
+        id: `svc-${svc.id}`,
+        group: "services" as const,
+        label: `${svc.serviceName} (:${svc.port})`,
+        subtitle: svc.apps.map((a) => a.processName).join(", "),
+        keywords: `${svc.port} ${svc.protocols.join(" ")}`,
+        icon: <Layers className="h-3.5 w-3.5" />,
+        onSelect: () => handleJumpToTraffic(String(svc.port)),
+      }));
+
+    return [...navItems, ...actionItems, ...appItems, ...serviceItems];
+  }, [
+    density,
+    handleExportReport,
+    handleJumpToTraffic,
+    handleResetTelemetryStats,
+    handleSelectTab,
+    handleToggleDensity,
+    handleToggleKillSwitch,
+    handleToggleSidebar,
+    killSwitchActive,
+    serviceAtlas,
+    sidebarCollapsed,
+    t,
+    traffic,
+  ]);
 
   const riskStyle = overview
     ? RISK_STYLES[overview.overallRisk]
@@ -1227,6 +1719,7 @@ export function App() {
   const lastUpdatedMs = Math.max(
     overview?.collectedAtUnixMs ?? 0,
     traffic?.collectedAtUnixMs ?? 0,
+    telemetry?.sampledAtUnixMs ?? 0,
     serviceAtlas?.collectedAtUnixMs ?? 0,
     inventory?.collectedAtUnixMs ?? 0,
     firewall?.lastSyncedAtUnixMs ?? 0,
@@ -1235,30 +1728,53 @@ export function App() {
     browser?.lastHeartbeatUnixMs ?? 0,
   );
 
-  const renderSidebarBody = () => (
+  const renderSidebarBody = (collapsed: boolean) => (
     <div className="flex h-full flex-col justify-between bg-[#0e1117]">
       {/* Brand + Navigation */}
       <div className="flex flex-col overflow-y-auto">
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#222938] px-4">
-          <div className="flex items-center gap-2.5">
-            <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#2d364a] bg-[#171c26]">
-              <Shield className="h-4 w-4 text-sky-400" aria-hidden="true" />
-              <Eye
-                className="absolute h-2 w-2 fill-sky-300 text-[#0e1117]"
-                aria-hidden="true"
-              />
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-sm font-bold tracking-tight text-slate-100">
-                {t("app.name")}
-              </span>
-              {!inTauri && (
-                <span className="rounded border border-[#222938] bg-[#171c26] px-1.5 py-0.5 text-[10px] font-medium text-slate-400">
-                  {t("app.previewShort")}
+        <div
+          className={`flex h-12 shrink-0 items-center border-b border-[#222938] ${
+            collapsed ? "justify-center px-1.5" : "justify-between px-3.5"
+          }`}
+        >
+          {!collapsed && (
+            <div className="flex items-center gap-2.5">
+              <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#2d364a] bg-[#171c26]">
+                <Shield className="h-4 w-4 text-sky-400" aria-hidden="true" />
+                <Eye
+                  className="absolute h-2 w-2 fill-sky-300 text-[#0e1117]"
+                  aria-hidden="true"
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm font-bold tracking-tight text-slate-100">
+                  {t("app.name")}
                 </span>
-              )}
+                {!inTauri && (
+                  <span className="rounded border border-[#222938] bg-[#171c26] px-1.5 py-0.5 text-[10px] font-medium text-slate-400">
+                    {t("app.previewShort")}
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
+          )}
+
+          {/* Desktop Sidebar Collapse Toggle */}
+          <button
+            type="button"
+            data-testid="sidebar-collapse-toggle"
+            onClick={handleToggleSidebar}
+            title={collapsed ? t("sidebar.expand") : t("sidebar.collapse")}
+            aria-label={collapsed ? t("sidebar.expand") : t("sidebar.collapse")}
+            aria-expanded={!collapsed}
+            className="hidden cursor-pointer rounded p-1.5 text-slate-400 transition hover:bg-[#1c2230] hover:text-slate-100 lg:inline-flex"
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
 
           <button
             type="button"
@@ -1274,13 +1790,15 @@ export function App() {
         <nav
           role="tablist"
           aria-label={t("tabs.label")}
-          className="flex flex-col gap-4 px-2.5 py-3"
+          className={`flex flex-col gap-3.5 py-3 ${collapsed ? "px-1.5" : "px-2.5"}`}
         >
           {sidebarSections.map((section) => (
             <div key={section.key} className="flex flex-col gap-0.5">
-              <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                {section.label}
-              </p>
+              {!collapsed && (
+                <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  {section.label}
+                </p>
+              )}
               {section.items.map(
                 ({
                   id,
@@ -1298,8 +1816,13 @@ export function App() {
                       type="button"
                       aria-selected={selected}
                       data-testid={`tab-${id}`}
+                      title={collapsed ? label : undefined}
                       onClick={() => handleSelectTab(id)}
-                      className={`group flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium transition ${
+                      className={`group relative flex w-full cursor-pointer items-center rounded-md text-left text-xs font-medium transition ${
+                        collapsed
+                          ? "justify-center px-2 py-2"
+                          : "justify-between gap-2 px-2.5 py-1.5"
+                      } ${
                         selected
                           ? "bg-[#1c2230] text-slate-100 ring-1 ring-[#2d364a]"
                           : "text-slate-400 hover:bg-[#171c26] hover:text-slate-200"
@@ -1314,13 +1837,13 @@ export function App() {
                           }`}
                           aria-hidden="true"
                         />
-                        <span className="truncate">{label}</span>
+                        {!collapsed && <span className="truncate">{label}</span>}
                       </span>
 
-                      <span className="flex shrink-0 items-center gap-1">
-                        {alertDot && (
+                      {collapsed ? (
+                        alertDot && (
                           <span
-                            className={`h-1.5 w-1.5 rounded-full ${
+                            className={`absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full ${
                               alertDot === "danger"
                                 ? "bg-[#ef4444]"
                                 : alertDot === "safe"
@@ -1329,30 +1852,45 @@ export function App() {
                             }`}
                             aria-hidden="true"
                           />
-                        )}
-                        {secondaryCount !== null &&
-                          secondaryCount !== undefined && (
+                        )
+                      ) : (
+                        <span className="flex shrink-0 items-center gap-1">
+                          {alertDot && (
                             <span
-                              title={t("prompt.pendingButton", {
-                                count: secondaryCount,
-                              })}
-                              className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-amber-300"
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                alertDot === "danger"
+                                  ? "bg-[#ef4444]"
+                                  : alertDot === "safe"
+                                    ? "bg-[#22c55e]"
+                                    : "bg-[#eab308]"
+                              }`}
+                              aria-hidden="true"
+                            />
+                          )}
+                          {secondaryCount !== null &&
+                            secondaryCount !== undefined && (
+                              <span
+                                title={t("prompt.pendingButton", {
+                                  count: secondaryCount,
+                                })}
+                                className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-amber-300"
+                              >
+                                !{secondaryCount}
+                              </span>
+                            )}
+                          {count !== null && (
+                            <span
+                              className={`rounded px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
+                                selected
+                                  ? "bg-[#0b0d11] text-slate-200"
+                                  : "bg-[#12161f] text-slate-400"
+                              }`}
                             >
-                              !{secondaryCount}
+                              {count}
                             </span>
                           )}
-                        {count !== null && (
-                          <span
-                            className={`rounded px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
-                              selected
-                                ? "bg-[#0b0d11] text-slate-200"
-                                : "bg-[#12161f] text-slate-400"
-                            }`}
-                          >
-                            {count}
-                          </span>
-                        )}
-                      </span>
+                        </span>
+                      )}
                     </button>
                   );
                 },
@@ -1363,9 +1901,13 @@ export function App() {
       </div>
 
       {/* Sidebar Footer: Kill-Switch, Beginner Guide, TR/EN */}
-      <div className="flex flex-col gap-2 border-t border-[#222938] p-3">
+      <div
+        className={`flex flex-col gap-2 border-t border-[#222938] ${
+          collapsed ? "items-center p-2" : "p-3"
+        }`}
+      >
         {/* Emergency Kill-Switch */}
-        <div className="flex items-center gap-1.5">
+        <div className={`flex items-center gap-1.5 ${collapsed ? "w-full justify-center" : ""}`}>
           <button
             type="button"
             data-testid="kill-switch-button"
@@ -1373,77 +1915,119 @@ export function App() {
             title={t("killSwitch.tooltip")}
             disabled={firewallBusy}
             onClick={() => void handleToggleKillSwitch()}
-            className={`flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+            className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-md border text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+              collapsed ? "h-8 w-8 p-0" : "flex-1 px-2.5 py-1.5"
+            } ${
               killSwitchActive
                 ? "border-rose-400 bg-rose-600 text-white hover:bg-rose-500"
                 : "border-rose-500/40 bg-rose-950/40 text-rose-200 hover:border-rose-400/60 hover:bg-rose-900/50"
             }`}
           >
             <Power className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>
-              {killSwitchActive
-                ? t("killSwitch.buttonActive")
-                : t("killSwitch.buttonInactive")}
-            </span>
+            {!collapsed && (
+              <span>
+                {killSwitchActive
+                  ? t("killSwitch.buttonActive")
+                  : t("killSwitch.buttonInactive")}
+              </span>
+            )}
           </button>
-          <InfoTip topic="killSwitch" align="right" />
+          {!collapsed && <InfoTip topic="killSwitch" align="right" />}
         </div>
 
         {/* Beginner Guide & Language Switcher Row */}
-        <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            data-testid="open-glossary-button"
-            onClick={() => {
-              setGlossaryOpen(true);
-              setMobileNavOpen(false);
-            }}
-            className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-[#222938] bg-[#12161f] px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-[#1c2230] hover:text-slate-100"
-          >
-            <BookOpen className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-            <span>{t("sidebar.guideButton")}</span>
-          </button>
+        {collapsed ? (
+          <>
+            <button
+              type="button"
+              data-testid="open-glossary-button"
+              title={t("sidebar.guideButton")}
+              aria-label={t("sidebar.guideButton")}
+              onClick={() => {
+                setGlossaryOpen(true);
+                setMobileNavOpen(false);
+              }}
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-[#222938] bg-[#12161f] text-slate-300 transition hover:bg-[#1c2230] hover:text-slate-100"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                handleLanguageChange(currentLang === "tr" ? "en" : "tr")
+              }
+              title={t("actions.switchLanguage")}
+              className="inline-flex h-7 w-8 cursor-pointer items-center justify-center rounded border border-[#222938] bg-[#0b0d11] font-mono text-[10px] font-semibold text-sky-300 hover:bg-[#1c2230]"
+            >
+              {currentLang.toUpperCase()}
+            </button>
+          </>
+        ) : (
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              data-testid="open-glossary-button"
+              onClick={() => {
+                setGlossaryOpen(true);
+                setMobileNavOpen(false);
+              }}
+              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-[#222938] bg-[#12161f] px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-[#1c2230] hover:text-slate-100"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+              <span>{t("sidebar.guideButton")}</span>
+            </button>
 
-          <div
-            role="group"
-            aria-label={t("actions.switchLanguage")}
-            className="inline-flex items-center rounded-md border border-[#222938] bg-[#0b0d11] p-0.5"
-          >
-            <button
-              type="button"
-              onClick={() => handleLanguageChange("tr")}
-              aria-pressed={currentLang === "tr"}
-              className={`cursor-pointer rounded px-2 py-1 text-[11px] font-semibold transition ${
-                currentLang === "tr"
-                  ? "bg-[#1c2230] text-sky-300"
-                  : "text-slate-500 hover:text-slate-200"
-              }`}
+            <div
+              role="group"
+              aria-label={t("actions.switchLanguage")}
+              className="inline-flex items-center rounded-md border border-[#222938] bg-[#0b0d11] p-0.5"
             >
-              TR
-            </button>
-            <button
-              type="button"
-              onClick={() => handleLanguageChange("en")}
-              aria-pressed={currentLang === "en"}
-              className={`cursor-pointer rounded px-2 py-1 text-[11px] font-semibold transition ${
-                currentLang === "en"
-                  ? "bg-[#1c2230] text-sky-300"
-                  : "text-slate-500 hover:text-slate-200"
-              }`}
-            >
-              EN
-            </button>
+              <button
+                type="button"
+                onClick={() => handleLanguageChange("tr")}
+                aria-pressed={currentLang === "tr"}
+                className={`cursor-pointer rounded px-2 py-1 text-[11px] font-semibold transition ${
+                  currentLang === "tr"
+                    ? "bg-[#1c2230] text-sky-300"
+                    : "text-slate-500 hover:text-slate-200"
+                }`}
+              >
+                TR
+              </button>
+              <button
+                type="button"
+                onClick={() => handleLanguageChange("en")}
+                aria-pressed={currentLang === "en"}
+                className={`cursor-pointer rounded px-2 py-1 text-[11px] font-semibold transition ${
+                  currentLang === "en"
+                    ? "bg-[#1c2230] text-sky-300"
+                    : "text-slate-500 hover:text-slate-200"
+                }`}
+              >
+                EN
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
 
   return (
-    <div className="flex min-h-screen bg-[#0b0d11] text-slate-100">
-      {/* Desktop Fixed Sidebar (w-56) */}
-      <aside className="hidden w-56 shrink-0 border-r border-[#222938] lg:sticky lg:top-0 lg:block lg:h-screen">
-        {renderSidebarBody()}
+    <div
+      data-testid="app-root"
+      data-density={density}
+      className="flex min-h-screen bg-[#0b0d11] text-slate-100"
+    >
+      {/* Desktop Fixed Sidebar (Collapsible w-56 <-> w-14 Icon Rail) */}
+      <aside
+        data-testid="desktop-sidebar"
+        data-collapsed={sidebarCollapsed ? "true" : "false"}
+        className={`hidden shrink-0 border-r border-[#222938] transition-[width] duration-150 lg:sticky lg:top-0 lg:block lg:h-screen ${
+          sidebarCollapsed ? "w-14" : "w-56"
+        }`}
+      >
+        {renderSidebarBody(sidebarCollapsed)}
       </aside>
 
       {/* Mobile Slide-Over Sidebar */}
@@ -1456,7 +2040,7 @@ export function App() {
             className="h-full w-64 border-r border-[#222938]"
             onClick={(event) => event.stopPropagation()}
           >
-            {renderSidebarBody()}
+            {renderSidebarBody(false)}
           </aside>
         </div>
       )}
@@ -1522,6 +2106,42 @@ export function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Command Palette Quick Trigger (Ctrl+K) */}
+            <button
+              type="button"
+              data-testid="command-palette-trigger"
+              onClick={() => setCommandPaletteOpen(true)}
+              title={t("commandPalette.triggerTooltip")}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-[#222938] bg-[#12161f] px-2.5 py-1 text-xs text-slate-400 transition hover:border-sky-500/40 hover:bg-[#1c2230] hover:text-slate-200"
+            >
+              <Search className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+              <span className="hidden sm:inline">{t("commandPalette.triggerLabel")}</span>
+              <kbd className="rounded border border-[#2d364a] bg-[#0b0d11] px-1 py-0.25 font-mono text-[10px] text-slate-400">
+                Ctrl+K
+              </kbd>
+            </button>
+
+            {/* Density Toggle (Comfortable / Compact HWiNFO Mode) */}
+            <button
+              type="button"
+              data-testid="density-toggle"
+              aria-pressed={density === "compact"}
+              onClick={handleToggleDensity}
+              title={t("density.tooltip")}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition ${
+                density === "compact"
+                  ? "border-sky-500/50 bg-sky-500/15 text-sky-300"
+                  : "border-[#222938] bg-[#12161f] text-slate-400 hover:bg-[#1c2230] hover:text-slate-200"
+              }`}
+            >
+              <Rows3 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden xl:inline">
+                {density === "compact"
+                  ? t("density.compact")
+                  : t("density.comfortable")}
+              </span>
+            </button>
+
             {/* Pending Security Prompts Quick Button */}
             {pendingPrompts.length > 0 && (
               <button
@@ -1600,56 +2220,6 @@ export function App() {
 
         {/* Page Content Container */}
         <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-4 px-4 py-4 lg:px-6">
-          {/* Action Feedback Toast */}
-          {actionToast && (
-            <div
-              role="status"
-              data-testid="action-feedback-toast"
-              className={`flex items-center justify-between gap-3 rounded-md border px-3.5 py-2 text-xs ${
-                actionToast.success
-                  ? "border-[#222938] border-l-2 border-l-sky-400 bg-[#12161f] text-slate-100"
-                  : "border-rose-500/50 bg-rose-950/50 text-rose-100"
-              }`}
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                {actionToast.success ? (
-                  <CheckCircle2
-                    className="h-4 w-4 shrink-0 text-[#22c55e]"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <AlertOctagon
-                    className="h-4 w-4 shrink-0 text-[#ef4444]"
-                    aria-hidden="true"
-                  />
-                )}
-                <span className="font-medium">{actionToast.message}</span>
-                <span
-                  className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                    actionToast.enforcementMode === "enforced"
-                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
-                      : "border-amber-500/40 bg-amber-500/15 text-amber-200"
-                  }`}
-                >
-                  {t(`firewall.capabilities.${actionToast.enforcementMode}`)}
-                </span>
-                {actionToast.processKilled && (
-                  <span className="rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-rose-200">
-                    {t("toast.processKilled")}
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setActionToast(null)}
-                aria-label={t("toast.dismiss")}
-                className="cursor-pointer rounded p-1 text-slate-400 transition hover:bg-[#1c2230] hover:text-white"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          )}
-
           {/* Initial Loading State */}
           {loading && !overview && (
             <section
@@ -1666,7 +2236,7 @@ export function App() {
             </section>
           )}
 
-          {/* Error State */}
+          {/* Core Error State */}
           {error && !loading && (
             <section
               role="alert"
@@ -1697,6 +2267,40 @@ export function App() {
             </section>
           )}
 
+          {/* Explicit Lazy Section Load Error Retry Banner */}
+          {lazyError && (
+            <section
+              role="alert"
+              data-testid="lazy-error-banner"
+              className="flex flex-col items-start justify-between gap-3 rounded-md border border-amber-500/40 bg-amber-950/30 px-4 py-3 sm:flex-row sm:items-center"
+            >
+              <div className="flex items-start gap-2.5 text-xs">
+                <AlertOctagon
+                  className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
+                  aria-hidden="true"
+                />
+                <div>
+                  <p className="font-semibold text-amber-200">
+                    {t("lazyError.title")}
+                  </p>
+                  <p className="mt-0.5 text-amber-200/80">{lazyError}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="lazy-error-retry"
+                onClick={() => {
+                  setLazyError(null);
+                  setLazyRetryNonce((n) => n + 1);
+                }}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-amber-400/40 bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-100 transition hover:bg-amber-500/30"
+              >
+                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                {t("actions.retry")}
+              </button>
+            </section>
+          )}
+
           {/* Active Section Content */}
           {overview && (
             <main className="flex-1">
@@ -1705,14 +2309,21 @@ export function App() {
                   overview={overview}
                   inventory={inventory}
                   traffic={traffic}
+                  telemetry={telemetry}
+                  telemetryIntervalMs={telemetryIntervalMs}
+                  telemetryResetting={telemetryResetting}
+                  exportingReport={exportingReport}
                   diagnostics={diagnostics}
                   diagnosticsRunning={diagnosticsRunning}
                   diagnosticsError={diagnosticsError}
                   includeExternalIp={includeExternalIp}
                   locale={locale}
+                  onChangeTelemetryInterval={setTelemetryIntervalMs}
+                  onResetTelemetryStats={() => void handleResetTelemetryStats()}
+                  onExportReport={(fmt) => void handleExportReport(fmt)}
                   onToggleIncludeExternalIp={setIncludeExternalIp}
                   onRunDiagnostics={() => void handleRunDiagnostics()}
-                  onJumpToTraffic={() => setActiveTab("traffic")}
+                  onJumpToTraffic={handleJumpToTraffic}
                   onJumpToServices={() => setActiveTab("services")}
                 />
               )}
@@ -1726,16 +2337,20 @@ export function App() {
                   pollIntervalSec={pollIntervalSec}
                   onChangePollInterval={setPollIntervalSec}
                   onQuickRule={handleQuickRule}
+                  onInspectInTraffic={handleJumpToTraffic}
                 />
               )}
 
               {activeTab === "traffic" && (
                 <LiveTrafficTab
+                  key={trafficSearchNonce}
                   snapshot={traffic}
                   rules={firewall?.rules ?? []}
                   pollIntervalSec={pollIntervalSec}
                   actionBusy={firewallBusy}
                   locale={locale}
+                  newConnectionIds={telemetry?.newConnectionIds ?? []}
+                  initialSearchQuery={trafficInitialSearch}
                   onChangePollInterval={setPollIntervalSec}
                   onQuickRule={handleQuickRule}
                 />
@@ -1840,6 +2455,63 @@ export function App() {
           </footer>
         </div>
       </div>
+
+      {/* Floating Fixed Bottom-Right Action Toast (Zero Layout Jump) */}
+      {actionToast && (
+        <div
+          role="status"
+          data-testid="action-feedback-toast"
+          className={`fixed bottom-4 right-4 z-50 flex max-w-md items-center justify-between gap-3 rounded-md border px-3.5 py-2.5 text-xs ${
+            actionToast.success
+              ? "border-[#2d364a] border-l-2 border-l-sky-400 bg-[#12161f] text-slate-100"
+              : "border-rose-500/50 border-l-2 border-l-rose-500 bg-[#241218] text-rose-100"
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            {actionToast.success ? (
+              <CheckCircle2
+                className="h-4 w-4 shrink-0 text-[#22c55e]"
+                aria-hidden="true"
+              />
+            ) : (
+              <AlertOctagon
+                className="h-4 w-4 shrink-0 text-[#ef4444]"
+                aria-hidden="true"
+              />
+            )}
+            <span className="font-medium">{actionToast.message}</span>
+            <span
+              className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                actionToast.enforcementMode === "enforced"
+                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+                  : "border-amber-500/40 bg-amber-500/15 text-amber-200"
+              }`}
+            >
+              {t(`firewall.capabilities.${actionToast.enforcementMode}`)}
+            </span>
+            {actionToast.processKilled && (
+              <span className="rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-rose-200">
+                {t("toast.processKilled")}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionToast(null)}
+            aria-label={t("toast.dismiss")}
+            className="cursor-pointer rounded p-1 text-slate-400 transition hover:bg-[#1c2230] hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {/* Command Palette (Ctrl+K) */}
+      <CommandPalette
+        open={commandPaletteOpen}
+        items={commandPaletteItems}
+        onClose={() => setCommandPaletteOpen(false)}
+      />
 
       {/* Plain-Language Network & Security Beginner Guide Drawer */}
       <GlossaryDrawer

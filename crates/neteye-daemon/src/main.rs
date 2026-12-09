@@ -2,8 +2,9 @@ use std::process::ExitCode;
 
 use neteye_daemon::{
     DaemonConfig, collect_android_plan, collect_browser_plan, collect_deep_inventory,
-    collect_firewall_plan, collect_live_traffic, collect_privacy_plan, collect_service_app_atlas,
-    collect_snapshot, run_native_messaging_stdio,
+    collect_firewall_plan, collect_live_telemetry, collect_live_traffic, collect_privacy_plan,
+    collect_security_report_markdown, collect_service_app_atlas, collect_snapshot,
+    run_native_messaging_stdio,
 };
 
 fn print_json<T: serde::Serialize>(label: &str, value: &T) -> ExitCode {
@@ -26,6 +27,11 @@ fn main() -> ExitCode {
         Some("--once-json") => print_json("snapshot", &collect_snapshot()),
         Some("--inventory-json") => print_json("deep inventory", &collect_deep_inventory()),
         Some("--traffic-json") => print_json("live traffic", &collect_live_traffic()),
+        Some("--telemetry-json") => print_json("live telemetry", &collect_live_telemetry()),
+        Some("--report-md") => {
+            println!("{}", collect_security_report_markdown());
+            ExitCode::SUCCESS
+        }
         Some("--services-json") => print_json("service-app atlas", &collect_service_app_atlas()),
         Some("--firewall-plan") => print_json("firewall plan", &collect_firewall_plan()),
         Some("--privacy-plan") => print_json("privacy plan", &collect_privacy_plan()),
@@ -41,14 +47,14 @@ fn main() -> ExitCode {
         Some("--help" | "-h") => {
             println!("neteye-daemon {}", env!("CARGO_PKG_VERSION"));
             println!(
-                "Usage: neteye-daemon [--once-json | --inventory-json | --traffic-json | --services-json | --firewall-plan | --privacy-plan | --android-plan | --browser-plan | --native-messaging | --help]"
+                "Usage: neteye-daemon [--once-json | --inventory-json | --traffic-json | --telemetry-json | --report-md | --services-json | --firewall-plan | --privacy-plan | --android-plan | --browser-plan | --native-messaging | --help]"
             );
             ExitCode::SUCCESS
         }
         Some(flag) => {
             eprintln!("neteye-daemon: unknown argument '{flag}'");
             eprintln!(
-                "Usage: neteye-daemon [--once-json | --inventory-json | --traffic-json | --services-json | --firewall-plan | --privacy-plan | --android-plan | --browser-plan | --native-messaging | --help]"
+                "Usage: neteye-daemon [--once-json | --inventory-json | --traffic-json | --telemetry-json | --report-md | --services-json | --firewall-plan | --privacy-plan | --android-plan | --browser-plan | --native-messaging | --help]"
             );
             ExitCode::FAILURE
         }

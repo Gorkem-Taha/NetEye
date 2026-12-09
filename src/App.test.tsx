@@ -10,6 +10,7 @@ import type {
   DeepNetworkInventory,
   DnsCheckResult,
   FirewallStateSnapshot,
+  LiveTelemetrySnapshot,
   LiveTrafficSnapshot,
   NetworkDiagnostics,
   NetworkOverview,
@@ -132,6 +133,12 @@ const mockSyncBrowserCompanionTelemetry =
     (args: SyncBrowserCompanionTelemetryArgs) => Promise<BrowserActionResult>
   >();
 
+// Live Telemetry & Security Report mocks
+const mockSampleLiveTelemetry = vi.fn<() => Promise<LiveTelemetrySnapshot>>();
+const mockResetTelemetryStats = vi.fn<() => Promise<LiveTelemetrySnapshot>>();
+const mockExportSecurityReport =
+  vi.fn<(format: "markdown" | "json") => Promise<string>>();
+
 vi.mock("./services/network", () => ({
   fetchNetworkOverview: () => mockFetchNetworkOverview(),
   fetchDeepNetworkInventory: () => mockFetchDeepNetworkInventory(),
@@ -208,6 +215,10 @@ vi.mock("./services/network", () => ({
     mockRemoveBrowserExemptDomain(domain),
   syncBrowserCompanionTelemetry: (args: SyncBrowserCompanionTelemetryArgs) =>
     mockSyncBrowserCompanionTelemetry(args),
+  sampleLiveTelemetry: () => mockSampleLiveTelemetry(),
+  resetTelemetryStats: () => mockResetTelemetryStats(),
+  exportSecurityReport: (format: "markdown" | "json") =>
+    mockExportSecurityReport(format),
   isTauriRuntime: () => true,
 }));
 
@@ -1010,6 +1021,77 @@ function makeServiceAppAtlas(
   };
 }
 
+function makeTelemetry(
+  overrides: Partial<LiveTelemetrySnapshot> = {},
+): LiveTelemetrySnapshot {
+  const now = 1_733_220_010_000;
+  return {
+    currentRxBps: 524_288,
+    currentTxBps: 131_072,
+    peakRxBps: 1_572_864,
+    peakTxBps: 262_144,
+    avgRxBps: 409_600,
+    avgTxBps: 98_304,
+    sessionRxBytes: 4_194_304,
+    sessionTxBytes: 1_048_576,
+    history: [
+      {
+        timestampUnixMs: now - 6_000,
+        rxBytesPerSec: 300_000,
+        txBytesPerSec: 80_000,
+        activeConnections: 3,
+        dangerConnections: 1,
+      },
+      {
+        timestampUnixMs: now - 3_000,
+        rxBytesPerSec: 450_000,
+        txBytesPerSec: 110_000,
+        activeConnections: 3,
+        dangerConnections: 1,
+      },
+      {
+        timestampUnixMs: now,
+        rxBytesPerSec: 524_288,
+        txBytesPerSec: 131_072,
+        activeConnections: 3,
+        dangerConnections: 1,
+      },
+    ],
+    interfaces: [
+      {
+        name: "eth0",
+        kind: "ethernet",
+        isUp: true,
+        currentRxBps: 524_288,
+        minRxBps: 102_400,
+        avgRxBps: 409_600,
+        peakRxBps: 1_572_864,
+        currentTxBps: 131_072,
+        minTxBps: 32_768,
+        avgTxBps: 98_304,
+        peakTxBps: 262_144,
+        totalRxBytes: 4_194_304,
+        totalTxBytes: 1_048_576,
+        sampleCount: 12,
+      },
+    ],
+    recentChanges: [
+      {
+        kind: "new_process",
+        connectionId: "conn-danger",
+        processName: "rogue-bin",
+        remoteAddress: "198.51.100.77",
+        remotePort: 4444,
+        riskLevel: "danger",
+        timestampUnixMs: now - 2_000,
+      },
+    ],
+    newConnectionIds: ["conn-danger"],
+    sampledAtUnixMs: now,
+    ...overrides,
+  };
+}
+
 describe("App", () => {
   beforeEach(() => {
     mockFetchNetworkOverview.mockReset();
@@ -1051,6 +1133,11 @@ describe("App", () => {
     mockAddBrowserExemptDomain.mockReset();
     mockRemoveBrowserExemptDomain.mockReset();
     mockSyncBrowserCompanionTelemetry.mockReset();
+    mockSampleLiveTelemetry.mockReset();
+    mockResetTelemetryStats.mockReset();
+    mockExportSecurityReport.mockReset();
+
+    window.localStorage.clear();
 
     mockFetchDeepNetworkInventory.mockResolvedValue(makeInventory());
     mockFetchLiveTrafficSnapshot.mockResolvedValue(makeTraffic());
@@ -1060,6 +1147,25 @@ describe("App", () => {
     mockFetchAndroidState.mockResolvedValue(makeAndroidState());
     mockFetchBrowserCompanionState.mockResolvedValue(
       makeBrowserCompanionState(),
+    );
+    mockSampleLiveTelemetry.mockResolvedValue(makeTelemetry());
+    mockResetTelemetryStats.mockResolvedValue(
+      makeTelemetry({
+        currentRxBps: 0,
+        currentTxBps: 0,
+        peakRxBps: 0,
+        peakTxBps: 0,
+        avgRxBps: 0,
+        avgTxBps: 0,
+        sessionRxBytes: 0,
+        sessionTxBytes: 0,
+        recentChanges: [],
+      }),
+    );
+    mockExportSecurityReport.mockImplementation(async (format) =>
+      format === "json"
+        ? JSON.stringify({ host: "workstation-01", format: "json" })
+        : "# NetEye Security Report\nHost: workstation-01",
     );
     mockRunNetworkDiagnostics.mockImplementation(async (includeExternalIp) =>
       makeDiagnostics(includeExternalIp),
@@ -2482,15 +2588,16 @@ describe("App", () => {
     render(<App />);
     expect(await screen.findByText("workstation-01")).toBeInTheDocument();
 
-    // Core data fetched on mount
+    // Core data fetched on mount (including telemetry & lightweight inventory for Wi-Fi card)
     expect(mockFetchNetworkOverview).toHaveBeenCalledTimes(1);
     expect(mockFetchLiveTrafficSnapshot).toHaveBeenCalledTimes(1);
     expect(mockFetchFirewallState).toHaveBeenCalledTimes(1);
+    expect(mockSampleLiveTelemetry).toHaveBeenCalledTimes(1);
+    expect(mockFetchDeepNetworkInventory).toHaveBeenCalledTimes(1);
 
     // Secondary heavy sections are NOT fetched until visited
     expect(mockFetchServiceAppAtlas).not.toHaveBeenCalled();
     expect(mockFetchPrivacyState).not.toHaveBeenCalled();
-    expect(mockFetchDeepNetworkInventory).not.toHaveBeenCalled();
     expect(mockFetchAndroidState).not.toHaveBeenCalled();
     expect(mockFetchBrowserCompanionState).not.toHaveBeenCalled();
 
@@ -2672,5 +2779,189 @@ describe("App", () => {
     // Close drawer
     fireEvent.click(screen.getByTestId("glossary-close-button"));
     expect(screen.queryByTestId("glossary-drawer")).not.toBeInTheDocument();
+  });
+
+  // ==========================================================================
+  // Flagship Telemetry, HWiNFO Sensors, Command Palette & Ergonomics Tests
+  // ==========================================================================
+
+  it("renders Bandwidth Chart, HWiNFO Current/Min/Avg/Peak sensors, and resets stats via Reset button", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+
+    render(<App />);
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+
+    // Bandwidth SVG chart and live RX/TX readouts
+    expect(screen.getByTestId("bandwidth-svg-chart")).toBeInTheDocument();
+    expect(screen.getByTestId("telemetry-current-rx")).toHaveTextContent(
+      "512 KB/s",
+    );
+    expect(screen.getByTestId("telemetry-current-tx")).toHaveTextContent(
+      "128 KB/s",
+    );
+    expect(screen.getByTestId("telemetry-peak-rx")).toHaveTextContent(
+      "1.5 MB/s",
+    );
+
+    // HWiNFO-style per-interface sensor matrix
+    const sensors = screen.getByTestId("hwinfo-sensors-table");
+    const eth0Row = within(sensors).getByTestId("sensor-row-eth0");
+    expect(eth0Row).toHaveTextContent("512 KB/s");
+    expect(eth0Row).toHaveTextContent("100 KB/s");
+    expect(eth0Row).toHaveTextContent("400 KB/s");
+    expect(eth0Row).toHaveTextContent("1.5 MB/s");
+
+    // Wi-Fi card is visible immediately on Overview launch
+    expect(screen.getByTestId("wifi-card")).toHaveTextContent(
+      "Office-Secure-5G",
+    );
+
+    // Activity timeline renders new process event
+    expect(screen.getByTestId("activity-timeline")).toHaveTextContent(
+      "rogue-bin",
+    );
+
+    // Reset Min/Max/Avg stats
+    fireEvent.click(screen.getByTestId("reset-telemetry-stats-button"));
+    await waitFor(() => {
+      expect(mockResetTelemetryStats).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByTestId("telemetry-peak-rx")).toHaveTextContent("0 B/s");
+  });
+
+  it("exports Markdown and JSON security reports from Overview", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+    const origCreateObjectUrl = URL.createObjectURL;
+    const origRevokeObjectUrl = URL.revokeObjectURL;
+    const clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+    URL.createObjectURL = vi.fn(() => "blob:neteye-test");
+    URL.revokeObjectURL = vi.fn();
+
+    try {
+      render(<App />);
+      expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId("export-report-md"));
+      await waitFor(() => {
+        expect(mockExportSecurityReport).toHaveBeenCalledWith("markdown");
+      });
+      expect(screen.getByTestId("action-feedback-toast")).toHaveTextContent(
+        "MARKDOWN",
+      );
+
+      fireEvent.click(screen.getByTestId("export-report-json"));
+      await waitFor(() => {
+        expect(mockExportSecurityReport).toHaveBeenCalledWith("json");
+      });
+      expect(clickSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      clickSpy.mockRestore();
+      URL.createObjectURL = origCreateObjectUrl;
+      URL.revokeObjectURL = origRevokeObjectUrl;
+    }
+  });
+
+  it("opens Ctrl+K Command Palette, filters commands, and navigates cleanly", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+
+    render(<App />);
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+
+    // Open via Ctrl+K
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const palette = await screen.findByTestId("command-palette");
+    const input = within(palette).getByTestId("command-palette-input");
+
+    // Filter for Open Ports
+    fireEvent.change(input, { target: { value: "Open Ports" } });
+    expect(
+      within(palette).getByTestId("command-item-nav-ports"),
+    ).toBeInTheDocument();
+    expect(
+      within(palette).queryByTestId("command-item-nav-privacy"),
+    ).not.toBeInTheDocument();
+
+    // Select Open Ports command
+    fireEvent.click(within(palette).getByTestId("command-item-nav-ports"));
+    expect(screen.queryByTestId("command-palette")).not.toBeInTheDocument();
+    expect(screen.getByTestId("listening-ports-table")).toBeInTheDocument();
+  });
+
+  it("toggles collapsible sidebar rail and HWiNFO compact density mode", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+
+    render(<App />);
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+
+    const sidebar = screen.getByTestId("desktop-sidebar");
+    expect(sidebar).toHaveAttribute("data-collapsed", "false");
+
+    fireEvent.click(screen.getByTestId("sidebar-collapse-toggle"));
+    expect(sidebar).toHaveAttribute("data-collapsed", "true");
+
+    const appRoot = screen.getByTestId("app-root");
+    expect(appRoot).toHaveAttribute("data-density", "comfortable");
+
+    fireEvent.click(screen.getByTestId("density-toggle"));
+    expect(appRoot).toHaveAttribute("data-density", "compact");
+  });
+
+  it("filters Listening Ports, sorts Live Traffic columns, and supports cross-tab jump from Services Atlas", async () => {
+    mockFetchNetworkOverview.mockResolvedValueOnce(makeOverview());
+
+    render(<App />);
+    expect(await screen.findByText("workstation-01")).toBeInTheDocument();
+
+    // Listening Ports search & filter pills
+    fireEvent.click(screen.getByTestId("tab-ports"));
+    const portsTable = screen.getByTestId("listening-ports-table");
+    expect(within(portsTable).getByText("sshd")).toBeInTheDocument();
+    expect(within(portsTable).getByText("postgres")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("ports-filter-exposed"));
+    expect(within(portsTable).getByText("sshd")).toBeInTheDocument();
+    expect(within(portsTable).queryByText("postgres")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("ports-filter-local"));
+    expect(within(portsTable).getByText("postgres")).toBeInTheDocument();
+    expect(within(portsTable).queryByText("sshd")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("ports-filter-all"));
+    fireEvent.change(screen.getByTestId("ports-search-input"), {
+      target: { value: "5432" },
+    });
+    expect(within(portsTable).getByText("postgres")).toBeInTheDocument();
+    expect(within(portsTable).queryByText("sshd")).not.toBeInTheDocument();
+
+    // Live Traffic column sorting + NEW badge
+    fireEvent.click(screen.getByTestId("tab-traffic"));
+    const trafficTable = screen.getByTestId("live-traffic-table");
+    expect(
+      within(trafficTable).getByTestId("new-conn-badge-conn-danger"),
+    ).toHaveTextContent("NEW");
+
+    // Sort by process name ascending -> firefox comes before rogue-bin and sshd
+    fireEvent.click(screen.getByTestId("traffic-sort-process"));
+    const rowsAsc = within(trafficTable).getAllByRole("row").slice(1);
+    expect(rowsAsc[0]).toHaveTextContent("firefox");
+    expect(rowsAsc[2]).toHaveTextContent("sshd");
+
+    // Cross-tab jump from Services Atlas -> Live Traffic filtered to firefox
+    fireEvent.click(screen.getByTestId("tab-services"));
+    expect(
+      await screen.findByTestId("atlas-services-list"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("atlas-service-row-svc-https-443"));
+    fireEvent.click(screen.getByTestId("atlas-jump-app-firefox"));
+
+    // Landed in Live Traffic filtered to firefox
+    expect(screen.getByTestId("traffic-search-input")).toHaveValue("firefox");
+    const jumpedTable = screen.getByTestId("live-traffic-table");
+    expect(within(jumpedTable).getByText("firefox")).toBeInTheDocument();
+    expect(
+      within(jumpedTable).queryByText("rogue-bin"),
+    ).not.toBeInTheDocument();
   });
 });
