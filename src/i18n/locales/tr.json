@@ -1128,5 +1128,24 @@
   },
   "lazyError": {
     "title": "Bölüm telemetrisi yüklenemedi"
+  },
+  "daemon": {
+    "connectedPrivileged": "Servis: Aktif",
+    "connectedUnprivileged": "Servis: Bağlı",
+    "offlineLocal": "Yerel Mod",
+    "trayMinimizeOn": "Tepsi: AÇIK",
+    "trayMinimizeOff": "Tepsi: KAPALI",
+    "trayTooltip": "Pencere kapatıldığında uygulamayı kapatmak yerine sistem tepsisine küçült"
+  },
+  "enrichment": {
+    "providerLabel": "Sağlayıcı",
+    "dnsCacheHint": "Yerel şifreli DNS proxy üzerinden çözüldü",
+    "upstreamTransport": "Taşıma",
+    "dnsCacheCount": "DNS Önbelleği",
+    "bulkImportTitle": "Topluluk Engelleme Listesi İçe Aktar (Hosts / AdGuard)",
+    "bulkImportSubtitle": "Hosts (0.0.0.0 domain), AdGuard (||domain^) veya düz domain listelerini yapıştırın (Hagezi, OISD, StevenBlack).",
+    "bulkImportPlaceholder": "0.0.0.0 tracker.example.com\n||ads.example.net^",
+    "bulkImportButton": "Domainleri İçe Aktar",
+    "bulkImporting": "İçe aktarılıyor..."
   }
 }

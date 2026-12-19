@@ -1,18 +1,21 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use neteye_core::{
     AndroidActionResult, AndroidAppCategory, AndroidStateSnapshot, AndroidUpstreamExit,
     AndroidVpnMode, BlocklistCategory, BrowserActionResult, BrowserCompanionStateSnapshot,
-    BrowserTelemetryCounters, DeepNetworkInventory, DnsCheckResult, DnsProtocol, DnsProviderPreset,
-    FirewallStateSnapshot, LiveTelemetrySnapshot, LiveTrafficSnapshot, NetworkDiagnostics,
-    NetworkOverview, PrivacyActionResult, PrivacyStateSnapshot, PromptDecision, QuickActionResult,
-    RuleAction, RuleTargetType, ServiceAppAtlas, SplitTunnelMode, TorRoutingMode,
-    build_security_audit_json, build_security_audit_markdown, build_service_app_atlas,
+    BrowserTelemetryCounters, DaemonIpcStatus, DeepNetworkInventory, DnsCheckResult, DnsProtocol,
+    DnsProviderPreset, FirewallStateSnapshot, LiveTelemetrySnapshot, LiveTrafficSnapshot,
+    NetworkDiagnostics, NetworkOverview, PrivacyActionResult, PrivacyStateSnapshot, PromptDecision,
+    QuickActionResult, RuleAction, RuleTargetType, ServiceAppAtlas, SplitTunnelMode,
+    TorRoutingMode, build_security_audit_json, build_security_audit_markdown,
+    build_service_app_atlas,
 };
 use neteye_platform::{
-    AndroidController, BrowserCompanionController, FirewallController, PrivacyController,
-    TelemetryController,
+    AndroidController, BrowserCompanionController, DaemonIpcClient, FirewallController,
+    PrivacyController, TelemetryController, probe_daemon_ipc_status,
 };
+use serde::{Deserialize, Serialize};
 use tauri::State;
 
 type FirewallState = Mutex<FirewallController>;
@@ -20,6 +23,39 @@ type PrivacyState = Mutex<PrivacyController>;
 type AndroidState = Mutex<AndroidController>;
 type BrowserState = Mutex<BrowserCompanionController>;
 type TelemetryState = Mutex<TelemetryController>;
+
+/// User desktop shell behavior preferences (tray behavior and background monitoring).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopPreferences {
+    pub minimize_to_tray: bool,
+    pub tray_supported: bool,
+}
+
+struct DesktopPreferencesState {
+    minimize_to_tray: AtomicBool,
+}
+
+impl Default for DesktopPreferencesState {
+    fn default() -> Self {
+        Self {
+            minimize_to_tray: AtomicBool::new(true),
+        }
+    }
+}
+
+/// Discovers a running local `neteye-daemon` IPC server in production runs (disabled in unit tests
+/// to keep isolated in-memory tests completely deterministic).
+fn discover_live_daemon() -> Option<DaemonIpcClient> {
+    #[cfg(test)]
+    {
+        None
+    }
+    #[cfg(not(test))]
+    {
+        DaemonIpcClient::discover()
+    }
+}
 
 fn lock_firewall<'a>(
     state: &'a FirewallState,
@@ -107,6 +143,36 @@ fn run_network_diagnostics(include_external_ip: bool) -> Result<NetworkDiagnosti
     Ok(inspector.run_diagnostics(include_external_ip))
 }
 
+/// Returns live connection and privilege status of the background `neteye-daemon` IPC server.
+#[tauri::command]
+fn get_daemon_status() -> Result<DaemonIpcStatus, String> {
+    Ok(probe_daemon_ipc_status())
+}
+
+/// Returns current desktop shell preferences (such as minimize-to-tray behavior).
+#[tauri::command]
+fn get_desktop_preferences(
+    prefs: State<'_, DesktopPreferencesState>,
+) -> Result<DesktopPreferences, String> {
+    Ok(DesktopPreferences {
+        minimize_to_tray: prefs.minimize_to_tray.load(Ordering::Relaxed),
+        tray_supported: cfg!(desktop),
+    })
+}
+
+/// Updates whether closing the desktop window minimizes NetEye to the system tray.
+#[tauri::command]
+fn set_minimize_to_tray(
+    prefs: State<'_, DesktopPreferencesState>,
+    enabled: bool,
+) -> Result<DesktopPreferences, String> {
+    prefs.minimize_to_tray.store(enabled, Ordering::SeqCst);
+    Ok(DesktopPreferences {
+        minimize_to_tray: enabled,
+        tray_supported: cfg!(desktop),
+    })
+}
+
 /// Returns the current interactive firewall policy, prompts, events, capabilities, and nftables preview.
 #[tauri::command]
 fn get_firewall_state(state: State<'_, FirewallState>) -> Result<FirewallStateSnapshot, String> {
@@ -114,6 +180,11 @@ fn get_firewall_state(state: State<'_, FirewallState>) -> Result<FirewallStateSn
 }
 
 fn get_firewall_state_impl(state: &FirewallState) -> Result<FirewallStateSnapshot, String> {
+    if let Some(daemon) = discover_live_daemon()
+        && let Ok(remote) = daemon.get_firewall_state()
+    {
+        return Ok(remote);
+    }
     let controller = lock_firewall(state)?;
     Ok(controller.snapshot())
 }
@@ -137,6 +208,9 @@ fn add_firewall_rule_impl(
     action: RuleAction,
     note: Option<String>,
 ) -> Result<QuickActionResult, String> {
+    if let Some(daemon) = discover_live_daemon() {
+        return daemon.add_firewall_rule(target_type, target_value, action, note);
+    }
     let mut controller = lock_firewall(state)?;
     controller.add_rule(target_type, target_value, action, note)
 }
@@ -156,6 +230,9 @@ fn toggle_firewall_rule_impl(
     rule_id: &str,
     enabled: bool,
 ) -> Result<QuickActionResult, String> {
+    if let Some(daemon) = discover_live_daemon() {
+        return daemon.toggle_firewall_rule(rule_id.to_string(), enabled);
+    }
     let mut controller = lock_firewall(state)?;
     controller.toggle_rule(rule_id, enabled)
 }
@@ -173,6 +250,9 @@ fn remove_firewall_rule_impl(
     state: &FirewallState,
     rule_id: &str,
 ) -> Result<QuickActionResult, String> {
+    if let Some(daemon) = discover_live_daemon() {
+        return daemon.remove_firewall_rule(rule_id.to_string());
+    }
     let mut controller = lock_firewall(state)?;
     controller.remove_rule(rule_id)
 }
@@ -187,6 +267,9 @@ fn set_kill_switch(
 }
 
 fn set_kill_switch_impl(state: &FirewallState, active: bool) -> Result<QuickActionResult, String> {
+    if let Some(daemon) = discover_live_daemon() {
+        return daemon.set_kill_switch(active);
+    }
     let mut controller = lock_firewall(state)?;
     controller.set_kill_switch(active)
 }
@@ -210,6 +293,12 @@ fn set_firewall_settings_impl(
     interactive_mode_enabled: bool,
     exfiltration_threshold_kbps: u64,
 ) -> Result<FirewallStateSnapshot, String> {
+    if let Some(daemon) = discover_live_daemon()
+        && let Ok(remote) =
+            daemon.set_firewall_settings(interactive_mode_enabled, exfiltration_threshold_kbps)
+    {
+        return Ok(remote);
+    }
     let mut controller = lock_firewall(state)?;
     Ok(controller.set_settings(interactive_mode_enabled, exfiltration_threshold_kbps))
 }
@@ -414,6 +503,23 @@ fn test_dns_domain_impl(state: &PrivacyState, domain: &str) -> Result<DnsCheckRe
     controller.test_dns_domain(domain)
 }
 
+/// Bulk-imports domains from hosts, AdGuard `||domain^`, or plain domain list text.
+#[tauri::command]
+fn import_dns_blocklist(
+    state: State<'_, PrivacyState>,
+    content: String,
+) -> Result<PrivacyActionResult, String> {
+    import_dns_blocklist_impl(state.inner(), &content)
+}
+
+fn import_dns_blocklist_impl(
+    state: &PrivacyState,
+    content: &str,
+) -> Result<PrivacyActionResult, String> {
+    let mut controller = lock_privacy(state)?;
+    controller.import_blocklist_text(content)
+}
+
 /// Parses and imports a WireGuard `.conf` profile (private keys stay in memory only).
 #[tauri::command]
 fn import_wireguard_profile(
@@ -559,12 +665,27 @@ fn update_leak_protection_impl(
     webrtc_guard_planned: Option<bool>,
 ) -> Result<PrivacyActionResult, String> {
     let mut controller = lock_privacy(state)?;
-    controller.update_leak_protection(
+    let mut local_result = controller.update_leak_protection(
         strict_tunnel_kill_switch,
         block_plain_dns,
         block_ipv6_leaks,
         webrtc_guard_planned,
-    )
+    )?;
+
+    // Mirror privacy leak-protection nftables rules through the privileged daemon when available.
+    if let Some(daemon) = discover_live_daemon()
+        && let Ok(remote) = daemon.sync_privacy_leak_protection(
+            strict_tunnel_kill_switch,
+            block_plain_dns,
+            block_ipv6_leaks,
+            webrtc_guard_planned,
+        )
+    {
+        local_result.enforcement_mode = remote.enforcement_mode;
+        local_result.state.runtime.enforcement_mode = remote.enforcement_mode;
+    }
+
+    Ok(local_result)
 }
 
 /// Runs a live privacy & leak audit against the current host network overview and returns the result.
@@ -955,16 +1076,110 @@ fn export_security_report_impl(
     }
 }
 
+#[cfg(desktop)]
+fn setup_system_tray(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    use tauri::Manager;
+
+    let show_hide = MenuItem::with_id(app, "tray_show_hide", "Show / Hide NetEye", true, None::<&str>)?;
+    let kill_switch = MenuItem::with_id(
+        app,
+        "tray_toggle_kill_switch",
+        "Toggle Emergency Kill-Switch",
+        true,
+        None::<&str>,
+    )?;
+    let quit = MenuItem::with_id(app, "tray_quit", "Quit NetEye", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show_hide, &kill_switch, &quit])?;
+
+    let mut builder = TrayIconBuilder::with_id("neteye-tray")
+        .menu(&menu)
+        .tooltip("NetEye — Network Intelligence & Firewall")
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "tray_show_hide" => {
+                if let Some(window) = app.get_webview_window("main") {
+                    if window.is_visible().unwrap_or(false) {
+                        let _ = window.hide();
+                    } else {
+                        let _ = window.show();
+                        let _ = window.unminimize();
+                        let _ = window.set_focus();
+                    }
+                }
+            }
+            "tray_toggle_kill_switch" => {
+                let fw_state = app.state::<FirewallState>();
+                let currently_active = get_firewall_state_impl(fw_state.inner())
+                    .map(|s| s.kill_switch_active)
+                    .unwrap_or(false);
+                let _ = set_kill_switch_impl(fw_state.inner(), !currently_active);
+            }
+            "tray_quit" => {
+                app.exit(0);
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                let app = tray.app_handle();
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                }
+            }
+        });
+
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+
+    let _tray = builder.build(app)?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .manage(DesktopPreferencesState::default())
         .manage(Mutex::new(FirewallController::with_default_storage()))
         .manage(Mutex::new(PrivacyController::with_default_storage()))
         .manage(Mutex::new(AndroidController::with_default_storage()))
         .manage(Mutex::new(BrowserCompanionController::with_default_storage()))
-        .manage(Mutex::new(TelemetryController::new()))
+        .manage(Mutex::new(TelemetryController::new()));
+
+    #[cfg(desktop)]
+    let builder = builder
+        .setup(|app| {
+            if let Err(err) = setup_system_tray(app) {
+                eprintln!("neteye: system tray initialization skipped: {err}");
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            use tauri::{Manager, WindowEvent};
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let prefs = window.app_handle().state::<DesktopPreferencesState>();
+                if prefs.minimize_to_tray.load(Ordering::Relaxed) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        });
+
+    builder
         .invoke_handler(tauri::generate_handler![
+            get_daemon_status,
+            get_desktop_preferences,
+            set_minimize_to_tray,
             get_network_overview,
             get_deep_network_inventory,
             get_live_traffic_snapshot,
@@ -986,6 +1201,7 @@ pub fn run() {
             add_dns_custom_domain,
             remove_dns_custom_domain,
             test_dns_domain,
+            import_dns_blocklist,
             import_wireguard_profile,
             set_wireguard_profile_active,
             update_wireguard_split_tunnel,

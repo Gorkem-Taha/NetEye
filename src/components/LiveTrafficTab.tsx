@@ -96,6 +96,8 @@ function matchesQuery(conn: LiveConnection, normalizedQuery: string): boolean {
     conn.remoteAddress,
     String(conn.remotePort),
     conn.remoteHost ?? "",
+    conn.remoteOrg ?? "",
+    conn.remoteCategory ?? "",
     conn.protocol,
     conn.state,
     conn.threatCategory ?? "",
@@ -858,8 +860,28 @@ export function LiveTrafficTab({
                                 → {conn.remoteAddress}:{conn.remotePort}
                               </span>
                               {conn.remoteHost && (
-                                <span className="max-w-[200px] truncate text-[11px] text-sky-300">
+                                <span
+                                  title={
+                                    conn.domainSource === "dns_cache"
+                                      ? t("enrichment.dnsCacheHint")
+                                      : conn.remoteHost
+                                  }
+                                  className="max-w-[200px] truncate text-[11px] text-sky-300"
+                                >
                                   {conn.remoteHost}
+                                </span>
+                              )}
+                              {conn.remoteOrg && (
+                                <span
+                                  data-testid={`conn-org-${conn.id}`}
+                                  className="inline-flex w-fit items-center gap-1 rounded border border-[#253047] bg-[#0e1420] px-1.5 py-0.5 font-sans text-[10px] font-medium text-slate-300"
+                                >
+                                  <span>{conn.remoteOrg}</span>
+                                  {conn.remoteCategory && (
+                                    <span className="text-slate-500">
+                                      · {conn.remoteCategory}
+                                    </span>
+                                  )}
                                 </span>
                               )}
                             </div>
@@ -1150,6 +1172,24 @@ export function LiveTrafficTab({
                         label="Local"
                       />
                     </div>
+                    {selectedConnection.remoteOrg && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate">
+                          <span className="text-slate-500">
+                            {t("enrichment.providerLabel")}:{" "}
+                          </span>
+                          <span className="text-sky-300">
+                            {selectedConnection.remoteOrg}
+                          </span>
+                          {selectedConnection.remoteCategory && (
+                            <span className="text-slate-500">
+                              {" "}
+                              ({selectedConnection.remoteCategory})
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate">
                         <span className="text-slate-500">Remote: </span>

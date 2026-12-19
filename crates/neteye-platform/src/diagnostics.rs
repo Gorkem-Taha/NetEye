@@ -1,16 +1,15 @@
-use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
+use std::net::{SocketAddr, TcpStream};
 use std::time::{Duration, Instant};
 
 use neteye_core::{ExternalIpInfo, LatencyProbe, NetworkDiagnostics};
 
-use crate::parsers::parse_http_plain_ip_response;
+use crate::tls_dns::https_get_plain_text;
 use crate::{current_unix_ms, read_dns_servers};
 
 const PROBE_SAMPLES: u32 = 3;
 const PROBE_TIMEOUT: Duration = Duration::from_millis(1_200);
-const EXTERNAL_IP_TIMEOUT: Duration = Duration::from_millis(2_500);
-const EXTERNAL_IP_PROVIDER: &str = "api.ipify.org";
+const EXTERNAL_IP_TIMEOUT: Duration = Duration::from_millis(3_000);
+const EXTERNAL_IP_PROVIDER: &str = "https://api.ipify.org";
 const EXTERNAL_IP_MAX_RESPONSE_BYTES: u64 = 4_096;
 
 /// Runs on-demand TCP latency probes and an optional public IP lookup.
@@ -117,48 +116,16 @@ fn round_two_decimals(value: f64) -> f64 {
 }
 
 fn fetch_external_ip(timeout: Duration) -> Result<String, String> {
-    let addrs: Vec<SocketAddr> = (EXTERNAL_IP_PROVIDER, 80)
-        .to_socket_addrs()
-        .map_err(|err| format!("DNS resolution failed for {EXTERNAL_IP_PROVIDER}: {err}"))?
-        .collect();
-
-    if addrs.is_empty() {
-        return Err(format!("No addresses resolved for {EXTERNAL_IP_PROVIDER}"));
-    }
-
-    let mut last_error = String::from("Unable to connect to external IP provider");
-    let mut stream = None;
-    for addr in addrs {
-        match TcpStream::connect_timeout(&addr, timeout) {
-            Ok(connected) => {
-                stream = Some(connected);
-                break;
-            }
-            Err(err) => {
-                last_error = format!("Connection to {addr} failed: {err}");
-            }
-        }
-    }
-
-    let mut stream = stream.ok_or(last_error)?;
-    let _ = stream.set_read_timeout(Some(timeout));
-    let _ = stream.set_write_timeout(Some(timeout));
-
-    let request = format!(
-        "GET / HTTP/1.1\r\nHost: {EXTERNAL_IP_PROVIDER}\r\nUser-Agent: NetEye/0.1\r\nConnection: close\r\n\r\n"
-    );
-    stream
-        .write_all(request.as_bytes())
-        .map_err(|err| format!("Failed sending HTTP request: {err}"))?;
-
-    let mut raw_response = String::new();
-    stream
-        .take(EXTERNAL_IP_MAX_RESPONSE_BYTES)
-        .read_to_string(&mut raw_response)
-        .map_err(|err| format!("Failed reading HTTP response: {err}"))?;
-
-    parse_http_plain_ip_response(&raw_response)
-        .ok_or_else(|| "Provider returned an unexpected or non-IP response".to_string())
+    let body = https_get_plain_text(
+        &format!("{EXTERNAL_IP_PROVIDER}/"),
+        timeout,
+        EXTERNAL_IP_MAX_RESPONSE_BYTES,
+    )?;
+    let trimmed = body.trim();
+    trimmed
+        .parse::<std::net::IpAddr>()
+        .map(|ip| ip.to_string())
+        .map_err(|_| "Provider returned an unexpected or non-IP response".to_string())
 }
 
 #[cfg(test)]

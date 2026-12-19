@@ -138,6 +138,9 @@ export interface LiveConnection {
   remoteAddress: string;
   remotePort: number;
   remoteHost: string | null;
+  remoteOrg?: string | null;
+  remoteCategory?: string | null;
+  domainSource?: string | null;
   pid: number | null;
   processName: string | null;
   processPath: string | null;
@@ -403,6 +406,8 @@ export interface LeakProtectionConfig {
 export interface PrivacyRuntimeStatus {
   dnsProxyRunning: boolean;
   dnsProxyAddress: string | null;
+  upstreamTransport?: string;
+  dnsCacheEntries?: number;
   activeWireguardProfileId: string | null;
   wireguardBackend: string;
   wireguardToolAvailable: boolean;
@@ -730,4 +735,23 @@ export interface LiveTelemetrySnapshot {
   recentChanges: ConnectionChangeEvent[];
   newConnectionIds: string[];
   sampledAtUnixMs: number;
+}
+
+export interface DaemonIpcStatus {
+  connected: boolean;
+  version: string;
+  pid: number | null;
+  isPrivileged: boolean;
+  enforcementMode: FirewallEnforcementMode;
+  socketPath: string;
+  uptimeSecs: number;
+  killSwitchActive: boolean;
+  dnsProxyRunning: boolean;
+  dnsProxyAddress: string | null;
+  hint: string;
+}
+
+export interface DesktopPreferences {
+  minimizeToTray: boolean;
+  traySupported: boolean;
 }

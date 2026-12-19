@@ -1128,5 +1128,24 @@
   },
   "lazyError": {
     "title": "Failed to load section telemetry"
+  },
+  "daemon": {
+    "connectedPrivileged": "Daemon: Enforced",
+    "connectedUnprivileged": "Daemon: Connected",
+    "offlineLocal": "Local Mode",
+    "trayMinimizeOn": "Tray: ON",
+    "trayMinimizeOff": "Tray: OFF",
+    "trayTooltip": "Minimize NetEye to the system tray instead of quitting when closing the window"
+  },
+  "enrichment": {
+    "providerLabel": "Provider",
+    "dnsCacheHint": "Resolved via local encrypted DNS proxy",
+    "upstreamTransport": "Transport",
+    "dnsCacheCount": "DNS Cache",
+    "bulkImportTitle": "Import Community Blocklist (Hosts / AdGuard)",
+    "bulkImportSubtitle": "Paste hosts (0.0.0.0 domain), AdGuard (||domain^), or plain domain lists (Hagezi, OISD, StevenBlack).",
+    "bulkImportPlaceholder": "0.0.0.0 tracker.example.com\n||ads.example.net^",
+    "bulkImportButton": "Import Domains",
+    "bulkImporting": "Importing..."
   }
 }

@@ -244,6 +244,10 @@ impl Default for LeakProtectionConfig {
 pub struct PrivacyRuntimeStatus {
     pub dns_proxy_running: bool,
     pub dns_proxy_address: Option<String>,
+    #[serde(default)]
+    pub upstream_transport: String,
+    #[serde(default)]
+    pub dns_cache_entries: usize,
     pub active_wireguard_profile_id: Option<String>,
     pub wireguard_backend: String,
     pub wireguard_tool_available: bool,
@@ -507,6 +511,7 @@ pub struct DnsBlocklistEngine {
     telemetry: Vec<&'static str>,
     malware: Vec<&'static str>,
     phishing: Vec<&'static str>,
+    imported_domains: HashSet<String>,
 }
 
 impl Default for DnsBlocklistEngine {
@@ -524,16 +529,53 @@ impl DnsBlocklistEngine {
             telemetry: TELEMETRY_DOMAINS.to_vec(),
             malware: MALWARE_DOMAINS.to_vec(),
             phishing: PHISHING_DOMAINS.to_vec(),
+            imported_domains: HashSet::new(),
         }
     }
 
-    /// Returns the total number of curated domain entries across all categories.
+    /// Bulk-imports normalized domains (e.g. from hosts, OISD, or Hagezi files) into the
+    /// fast hash-indexed suffix lookup table. Returns the number of newly added entries.
+    pub fn import_domains(&mut self, domains: impl IntoIterator<Item = String>) -> usize {
+        let before = self.imported_domains.len();
+        for domain in domains {
+            let normalized = normalize_domain(&domain);
+            if !normalized.is_empty() && validate_dns_domain(&normalized).is_ok() {
+                self.imported_domains.insert(normalized);
+            }
+        }
+        self.imported_domains.len().saturating_sub(before)
+    }
+
+    /// Returns the number of user-imported external blocklist domains currently loaded.
+    pub fn imported_count(&self) -> usize {
+        self.imported_domains.len()
+    }
+
+    /// Returns the total number of curated and imported domain entries.
     pub fn total_entries(&self) -> usize {
         self.ads.len()
             + self.trackers.len()
             + self.telemetry.len()
             + self.malware.len()
             + self.phishing.len()
+            + self.imported_domains.len()
+    }
+
+    fn matches_imported_domain(&self, normalized: &str) -> bool {
+        if self.imported_domains.is_empty() {
+            return false;
+        }
+        if self.imported_domains.contains(normalized) {
+            return true;
+        }
+        let mut remaining = normalized;
+        while let Some(dot_idx) = remaining.find('.') {
+            remaining = &remaining[dot_idx + 1..];
+            if self.imported_domains.contains(remaining) {
+                return true;
+            }
+        }
+        false
     }
 
     /// Returns the curated domain slice for a specific category.
@@ -622,6 +664,18 @@ impl DnsBlocklistEngine {
                         protocol: settings.protocol,
                     };
                 }
+            }
+
+            // 4. Imported community/hosts blocklists (O(label_count) hash suffix lookup).
+            if self.matches_imported_domain(&normalized) {
+                return DnsCheckResult {
+                    domain: normalized,
+                    blocked: true,
+                    category: Some("imported".to_string()),
+                    reason: "blocklist_imported".to_string(),
+                    upstream_endpoint,
+                    protocol: settings.protocol,
+                };
             }
         }
 
@@ -787,6 +841,173 @@ pub fn build_dns_query_packet(tx_id: u16, domain: &str) -> Result<Vec<u8>, Strin
     packet.extend_from_slice(&1u16.to_be_bytes());
 
     Ok(packet)
+}
+
+/// Skips an RFC 1035 domain name starting at `offset` (handling compression pointers safely)
+/// and returns the byte offset immediately following the name.
+fn skip_dns_name(packet: &[u8], mut offset: usize) -> Option<usize> {
+    let mut jumps = 0usize;
+    loop {
+        if offset >= packet.len() {
+            return None;
+        }
+        let len_byte = packet[offset];
+        if len_byte == 0 {
+            return Some(offset + 1);
+        }
+        match len_byte & 0xC0 {
+            0xC0 => {
+                if offset + 1 >= packet.len() {
+                    return None;
+                }
+                return Some(offset + 2);
+            }
+            0x00 => {
+                let next = offset.checked_add(1 + len_byte as usize)?;
+                if next > packet.len() {
+                    return None;
+                }
+                offset = next;
+                jumps += 1;
+                if jumps > 128 {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+    }
+}
+
+/// Parses an RFC 1035 DNS response packet and extracts `(qname, resolved_ips)` from all
+/// `A` (IPv4) and `AAAA` (IPv6) answer records.
+///
+/// Used by NetEye's local DNS proxy to populate the live IP→Domain snooping cache so active
+/// connections display human-readable domains instead of raw IP addresses.
+pub fn parse_dns_answer_ips(packet: &[u8]) -> Option<(String, Vec<IpAddr>)> {
+    if packet.len() < 12 {
+        return None;
+    }
+
+    // QR bit (MSB of byte 2) must be 1 (response) and RCODE == 0 (NOERROR).
+    let is_response = (packet[2] & 0x80) != 0;
+    let rcode = packet[3] & 0x0F;
+    if !is_response || rcode != 0 {
+        return None;
+    }
+
+    let qdcount = u16::from_be_bytes([packet[4], packet[5]]);
+    let ancount = u16::from_be_bytes([packet[6], packet[7]]);
+    if qdcount == 0 || ancount == 0 {
+        return None;
+    }
+
+    let (_tx_id, qname, mut offset) = parse_dns_query_name(packet)?;
+    // Skip any additional questions beyond the first.
+    for _ in 1..qdcount {
+        offset = skip_dns_name(packet, offset)?;
+        offset = offset.checked_add(4)?;
+        if offset > packet.len() {
+            return None;
+        }
+    }
+
+    let mut ips = Vec::new();
+    for _ in 0..ancount {
+        offset = skip_dns_name(packet, offset)?;
+        if offset + 10 > packet.len() {
+            break;
+        }
+        let rtype = u16::from_be_bytes([packet[offset], packet[offset + 1]]);
+        let rclass = u16::from_be_bytes([packet[offset + 2], packet[offset + 3]]);
+        let rdlength = u16::from_be_bytes([packet[offset + 8], packet[offset + 9]]) as usize;
+        offset += 10;
+
+        if offset + rdlength > packet.len() {
+            break;
+        }
+        let rdata = &packet[offset..offset + rdlength];
+        offset += rdlength;
+
+        if rclass == 1 {
+            if rtype == 1 && rdlength == 4 {
+                let ip = IpAddr::V4(std::net::Ipv4Addr::new(
+                    rdata[0], rdata[1], rdata[2], rdata[3],
+                ));
+                if !ips.contains(&ip) {
+                    ips.push(ip);
+                }
+            } else if rtype == 28 && rdlength == 16 {
+                let mut octets = [0u8; 16];
+                octets.copy_from_slice(rdata);
+                let ip = IpAddr::V6(Ipv6Addr::from(octets));
+                if !ips.contains(&ip) {
+                    ips.push(ip);
+                }
+            }
+        }
+    }
+
+    if ips.is_empty() {
+        None
+    } else {
+        Some((qname, ips))
+    }
+}
+
+/// Parses common community DNS blocklist formats (hosts files, AdGuard/uBlock `||domain^`
+/// syntax, and plain domain lists) into a deduplicated list of normalized domains.
+pub fn parse_blocklist_text(content: &str) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+
+    for raw_line in content.lines() {
+        // Strip inline comments (# or !)
+        let without_comment = raw_line
+            .split(['#', '!'])
+            .next()
+            .unwrap_or("")
+            .trim();
+        if without_comment.is_empty() {
+            continue;
+        }
+
+        // Handle AdGuard / ABP syntax: ||ads.example.com^ or ||ads.example.com^$third-party
+        let candidate = if let Some(rest) = without_comment.strip_prefix("||") {
+            let domain_part = rest.split(['^', '/', '$']).next().unwrap_or("");
+            domain_part.trim()
+        } else {
+            let mut tokens = without_comment.split_whitespace();
+            let Some(first) = tokens.next() else {
+                continue;
+            };
+            // Hosts format: 0.0.0.0 domain.com / 127.0.0.1 domain.com / ::1 domain.com
+            if first.parse::<IpAddr>().is_ok() {
+                let Some(second) = tokens.next() else {
+                    continue;
+                };
+                second
+            } else {
+                first
+            }
+        };
+
+        let normalized = normalize_domain(candidate);
+        if normalized.is_empty()
+            || !normalized.contains('.')
+            || normalized == "localhost"
+            || normalized == "localhost.localdomain"
+            || normalized == "broadcasthost"
+            || normalized.parse::<IpAddr>().is_ok()
+        {
+            continue;
+        }
+
+        if validate_dns_domain(&normalized).is_ok() && seen.insert(normalized.clone()) {
+            out.push(normalized);
+        }
+    }
+
+    out
 }
 
 /// Masks a WireGuard public key into a short non-sensitive preview (`first8…last4`).
@@ -1426,6 +1647,8 @@ PersistentKeepalive = 25
         PrivacyRuntimeStatus {
             dns_proxy_running,
             dns_proxy_address: dns_proxy_running.then(|| "127.0.0.1:5354".to_string()),
+            upstream_transport: "DoH (TLS)".to_string(),
+            dns_cache_entries: 0,
             active_wireguard_profile_id: None,
             wireguard_backend: "linux-wireguard".to_string(),
             wireguard_tool_available: true,
@@ -1789,5 +2012,68 @@ PersistentKeepalive = 25
         let round_trip: PrivacyStateSnapshot =
             serde_json::from_value(val).expect("deserialize PrivacyStateSnapshot");
         assert_eq!(round_trip, snapshot);
+    }
+
+    #[test]
+    fn parses_dns_a_and_aaaa_answers_with_compression_pointers() {
+        let query = build_dns_query_packet(0x4242, "api.github.com").expect("build query");
+        let mut resp = query.clone();
+        // Mark QR=1, RD=1, RA=1, NOERROR
+        resp[2] = 0x81;
+        resp[3] = 0x80;
+        // ANCOUNT = 2
+        resp[6] = 0x00;
+        resp[7] = 0x02;
+
+        // Answer 1: pointer to offset 12 (0xC00C), TYPE=A (1), CLASS=IN (1), TTL=60, RDLEN=4
+        resp.extend_from_slice(&[0xC0, 0x0C, 0x00, 0x01, 0x00, 0x01, 0, 0, 0, 60, 0, 4]);
+        resp.extend_from_slice(&[140, 82, 121, 6]);
+
+        // Answer 2: pointer to offset 12 (0xC00C), TYPE=AAAA (28), CLASS=IN (1), TTL=60, RDLEN=16
+        resp.extend_from_slice(&[0xC0, 0x0C, 0x00, 0x1C, 0x00, 0x01, 0, 0, 0, 60, 0, 16]);
+        resp.extend_from_slice(&[
+            0x26, 0x06, 0x47, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x11, 0x11,
+        ]);
+
+        let (domain, ips) = parse_dns_answer_ips(&resp).expect("parse answer IPs");
+        assert_eq!(domain, "api.github.com");
+        assert_eq!(ips.len(), 2);
+        assert_eq!(ips[0].to_string(), "140.82.121.6");
+        assert_eq!(ips[1].to_string(), "2606:4700::1111");
+    }
+
+    #[test]
+    fn parses_hosts_adguard_and_plain_blocklists_and_matches_imported_domains() {
+        let sample = "\
+# Comment header
+! AdGuard comment
+0.0.0.0 ads.imported.example
+127.0.0.1 localhost
+127.0.0.1 tracker.imported.example # inline comment
+||telemetry.imported.example^
+plain-malware.imported.example
+0.0.0.0 ads.imported.example
+";
+        let domains = parse_blocklist_text(sample);
+        assert_eq!(
+            domains,
+            vec![
+                "ads.imported.example",
+                "tracker.imported.example",
+                "telemetry.imported.example",
+                "plain-malware.imported.example",
+            ]
+        );
+
+        let mut engine = DnsBlocklistEngine::new();
+        let before = engine.total_entries();
+        let added = engine.import_domains(domains);
+        assert_eq!(added, 4);
+        assert_eq!(engine.total_entries(), before + 4);
+
+        let settings = DnsFilterSettings::default();
+        let res = engine.evaluate_domain("sub.telemetry.imported.example", &settings);
+        assert!(res.blocked);
+        assert_eq!(res.category.as_deref(), Some("imported"));
     }
 }

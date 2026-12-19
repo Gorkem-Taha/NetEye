@@ -1,12 +1,15 @@
+use std::path::PathBuf;
+
 use neteye_core::{
-    AndroidStateSnapshot, BrowserCompanionStateSnapshot, DeepNetworkInventory,
+    AndroidStateSnapshot, BrowserCompanionStateSnapshot, DaemonIpcStatus, DeepNetworkInventory,
     FirewallStateSnapshot, LiveTelemetrySnapshot, LiveTrafficSnapshot, NetworkOverview,
     PrivacyStateSnapshot, ServiceAppAtlas, build_security_audit_json,
     build_security_audit_markdown, build_service_app_atlas,
 };
 use neteye_platform::{
-    AndroidController, BrowserCompanionController, FirewallController, PrivacyController,
-    TelemetryController,
+    AndroidController, BrowserCompanionController, DaemonIpcServerHandle, FirewallController,
+    PrivacyController, TelemetryController, probe_daemon_ipc_status,
+    resolve_default_server_socket_path,
 };
 use serde::{Deserialize, Serialize};
 
@@ -124,6 +127,27 @@ pub fn collect_security_report_json() -> Result<String, String> {
     build_security_audit_json(
         &overview, &inventory, &traffic, &firewall, &privacy, &telemetry,
     )
+}
+
+/// Probes the local IPC socket and returns the running daemon's live status (or disconnected state).
+pub fn collect_daemon_ipc_status() -> DaemonIpcStatus {
+    probe_daemon_ipc_status()
+}
+
+/// Runs the persistent `neteye-daemon` IPC server until a clean IPC `Shutdown` command is received.
+pub fn run_persistent_ipc_server(socket_override: Option<PathBuf>) -> Result<(), String> {
+    let socket_path = socket_override.unwrap_or_else(resolve_default_server_socket_path);
+    let firewall = FirewallController::with_default_storage();
+    let privacy = PrivacyController::with_default_storage();
+
+    let mut server = DaemonIpcServerHandle::start(&socket_path, firewall, privacy)?;
+    eprintln!(
+        "neteye-daemon v{} listening on {}",
+        env!("CARGO_PKG_VERSION"),
+        server.socket_path().display()
+    );
+    server.wait_until_stopped();
+    Ok(())
 }
 
 /// Runs the Chrome/Firefox Native Messaging 4-byte LE stdio loop against persisted NetEye state.

@@ -55,6 +55,7 @@ interface PrivacyTabProps {
   onAddDnsCustomDomain: (domain: string, blocked: boolean) => Promise<void>;
   onRemoveDnsCustomDomain: (domain: string, blocked: boolean) => Promise<void>;
   onTestDnsDomain: (domain: string) => Promise<DnsCheckResult>;
+  onImportDnsBlocklist?: (content: string) => Promise<void>;
   onImportWireguardProfile: (name: string, configText: string) => Promise<void>;
   onSetWireguardProfileActive: (
     profileId: string,
@@ -352,6 +353,7 @@ export const PrivacyTab = memo(function PrivacyTab({
   onAddDnsCustomDomain,
   onRemoveDnsCustomDomain,
   onTestDnsDomain,
+  onImportDnsBlocklist,
   onImportWireguardProfile,
   onSetWireguardProfileActive,
   onUpdateWireguardSplitTunnel,
@@ -389,9 +391,12 @@ export const PrivacyTab = memo(function PrivacyTab({
   const [testResult, setTestResult] = useState<DnsCheckResult | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
 
-  // Custom domain lists quick-add
+  // Custom domain lists quick-add & bulk import
   const [customBlockedInput, setCustomBlockedInput] = useState<string>("");
   const [customAllowedInput, setCustomAllowedInput] = useState<string>("");
+  const [bulkBlocklistText, setBulkBlocklistText] = useState<string>("");
+  const [importingBlocklist, setImportingBlocklist] = useState<boolean>(false);
+  const [bulkImportError, setBulkImportError] = useState<string | null>(null);
 
   // WireGuard import form
   const [showWgImport, setShowWgImport] = useState<boolean>(true);
@@ -881,7 +886,14 @@ export const PrivacyTab = memo(function PrivacyTab({
                 )}
               </div>
               <span className="mt-1.5 font-mono text-[11px] text-slate-400">
-                {dns.protocol.toUpperCase()} · {dns.provider}
+                {runtime.upstreamTransport
+                  ? `${runtime.upstreamTransport} · ${dns.provider}`
+                  : `${dns.protocol.toUpperCase()} · ${dns.provider}`}
+                {typeof runtime.dnsCacheEntries === "number" && (
+                  <span className="ml-1.5 text-sky-300/90">
+                    ({t("enrichment.dnsCacheCount")}: {runtime.dnsCacheEntries})
+                  </span>
+                )}
               </span>
             </div>
 
@@ -1522,6 +1534,67 @@ export const PrivacyTab = memo(function PrivacyTab({
                   )}
                 </div>
               </div>
+
+              {/* Bulk Community Blocklist Import (Hosts / AdGuard / Plain) */}
+              {onImportDnsBlocklist && (
+                <div className="rounded-md border border-[#222938] bg-[#0e1117] p-3">
+                  <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-200">
+                    {t("enrichment.bulkImportTitle")}
+                  </h4>
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    {t("enrichment.bulkImportSubtitle")}
+                  </p>
+                  <form
+                    data-testid="dns-bulk-import-form"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!bulkBlocklistText.trim()) return;
+                      setImportingBlocklist(true);
+                      setBulkImportError(null);
+                      void onImportDnsBlocklist(bulkBlocklistText)
+                        .then(() => setBulkBlocklistText(""))
+                        .catch((err: unknown) => {
+                          setBulkImportError(
+                            err instanceof Error ? err.message : String(err),
+                          );
+                        })
+                        .finally(() => setImportingBlocklist(false));
+                    }}
+                    className="mt-2 flex flex-col gap-2"
+                  >
+                    <textarea
+                      rows={3}
+                      data-testid="dns-bulk-import-textarea"
+                      value={bulkBlocklistText}
+                      onChange={(e) => setBulkBlocklistText(e.target.value)}
+                      placeholder={t("enrichment.bulkImportPlaceholder")}
+                      className="w-full rounded-md border border-[#2d3548] bg-[#171c26] px-2.5 py-1.5 font-mono text-[11px] text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
+                    />
+                    {bulkImportError && (
+                      <p className="text-[11px] text-rose-300">
+                        {bulkImportError}
+                      </p>
+                    )}
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={
+                          busy ||
+                          importingBlocklist ||
+                          bulkBlocklistText.trim().length === 0
+                        }
+                        data-testid="dns-bulk-import-submit"
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sky-500/45 bg-sky-500/15 px-3 py-1 text-xs font-semibold text-sky-100 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Upload className="h-3 w-3" aria-hidden="true" />
+                        {importingBlocklist
+                          ? t("enrichment.bulkImporting")
+                          : t("enrichment.bulkImportButton")}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
             </div>
           </div>
 

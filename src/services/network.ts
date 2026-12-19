@@ -14,7 +14,9 @@ import type {
   BrowserActionResult,
   BrowserCompanionStateSnapshot,
   ConnectionChangeEvent,
+  DaemonIpcStatus,
   DeepNetworkInventory,
+  DesktopPreferences,
   DnsCheckResult,
   DnsProtocol,
   DnsProviderPreset,
@@ -368,6 +370,9 @@ function createPreviewLiveTrafficSnapshot(): LiveTrafficSnapshot {
       remoteAddress: "140.82.121.4",
       remotePort: 443,
       remoteHost: "github.com",
+      remoteOrg: "GitHub",
+      remoteCategory: "Developer",
+      domainSource: "dns_cache",
       pid: 3104,
       processName: "firefox",
       processPath: "/usr/lib/firefox/firefox",
@@ -389,6 +394,9 @@ function createPreviewLiveTrafficSnapshot(): LiveTrafficSnapshot {
       remoteAddress: "1.1.1.1",
       remotePort: 443,
       remoteHost: "one.one.one.one",
+      remoteOrg: "Cloudflare DNS",
+      remoteCategory: "DNS / Privacy",
+      domainSource: "dns_cache",
       pid: 3104,
       processName: "firefox",
       processPath: "/usr/lib/firefox/firefox",
@@ -1522,6 +1530,8 @@ function createInitialPreviewPrivacyState(): PrivacyStateSnapshot {
     runtime: {
       dnsProxyRunning: true,
       dnsProxyAddress: "127.0.0.1:5354",
+      upstreamTransport: "DoH (HTTPS / TLS 1.3)",
+      dnsCacheEntries: 2,
       activeWireguardProfileId: null,
       wireguardBackend: "wg-quick (preview)",
       wireguardToolAvailable: true,
@@ -3749,4 +3759,71 @@ export async function exportSecurityReport(
     `- Current RX / TX: ${telemetry.currentRxBps} B/s / ${telemetry.currentTxBps} B/s`,
     `- Peak RX / TX: ${telemetry.peakRxBps} B/s / ${telemetry.peakTxBps} B/s`,
   ].join("\n");
+}
+
+let previewMinimizeToTray = true;
+
+export async function fetchDaemonStatus(): Promise<DaemonIpcStatus> {
+  if (isTauriRuntime()) {
+    return invoke<DaemonIpcStatus>("get_daemon_status");
+  }
+  return {
+    connected: false,
+    version: "0.3.0-dev",
+    pid: null,
+    isPrivileged: false,
+    enforcementMode: "dry_run",
+    socketPath: "/run/neteye/neteye.sock",
+    uptimeSecs: 0,
+    killSwitchActive: previewFirewallState.killSwitchActive,
+    dnsProxyRunning: previewPrivacyState.runtime.dnsProxyRunning,
+    dnsProxyAddress: previewPrivacyState.runtime.dnsProxyAddress,
+    hint: "Browser preview mode — start neteye-daemon --serve on Linux for live kernel enforcement.",
+  };
+}
+
+export async function fetchDesktopPreferences(): Promise<DesktopPreferences> {
+  if (isTauriRuntime()) {
+    return invoke<DesktopPreferences>("get_desktop_preferences");
+  }
+  return {
+    minimizeToTray: previewMinimizeToTray,
+    traySupported: false,
+  };
+}
+
+export async function setMinimizeToTray(
+  enabled: boolean,
+): Promise<DesktopPreferences> {
+  if (isTauriRuntime()) {
+    return invoke<DesktopPreferences>("set_minimize_to_tray", { enabled });
+  }
+  previewMinimizeToTray = enabled;
+  return {
+    minimizeToTray: previewMinimizeToTray,
+    traySupported: false,
+  };
+}
+
+export async function importDnsBlocklist(
+  content: string,
+): Promise<PrivacyActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<PrivacyActionResult>("import_dns_blocklist", { content });
+  }
+  const lines = content
+    .split(/\r?\n/)
+    .map((line) => line.split(/[#|!]/)[0]?.trim() ?? "")
+    .filter((line) => line.includes("."));
+  const unique = Array.from(new Set(lines));
+  if (unique.length === 0) {
+    throw new Error("No valid domain entries found in the provided blocklist text.");
+  }
+  previewPrivacyState.totalBlocklistEntries += unique.length;
+  return {
+    success: true,
+    message: `Imported ${unique.length} new blocklist domains (total active rules: ${previewPrivacyState.totalBlocklistEntries}).`,
+    enforcementMode: previewPrivacyState.runtime.enforcementMode,
+    state: clonePreviewPrivacyState(),
+  };
 }
