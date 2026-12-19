@@ -11,6 +11,7 @@ import type {
   AndroidStateSnapshot,
   BrowserCompanionStateSnapshot,
   DeepNetworkInventory,
+  NativeHostBrowser,
 } from "../types/network";
 import { AndroidTab } from "./AndroidTab";
 import { BrowserTab } from "./BrowserTab";
@@ -46,6 +47,8 @@ interface SystemEndpointsTabProps {
   onSyncBrowserTelemetry: (
     args: SyncBrowserCompanionTelemetryArgs,
   ) => Promise<void>;
+  onInstallBrowserNativeHost?: (browser: NativeHostBrowser) => Promise<void>;
+  onUninstallBrowserNativeHost?: (browser: NativeHostBrowser) => Promise<void>;
 }
 
 export function SystemEndpointsTab({
@@ -68,6 +71,8 @@ export function SystemEndpointsTab({
   onAddBrowserExemptDomain,
   onRemoveBrowserExemptDomain,
   onSyncBrowserTelemetry,
+  onInstallBrowserNativeHost,
+  onUninstallBrowserNativeHost,
 }: SystemEndpointsTabProps) {
   const { t } = useTranslation();
 
@@ -197,6 +202,8 @@ export function SystemEndpointsTab({
           onAddExemptDomain={onAddBrowserExemptDomain}
           onRemoveExemptDomain={onRemoveBrowserExemptDomain}
           onSyncTelemetry={onSyncBrowserTelemetry}
+          onInstallNativeHost={onInstallBrowserNativeHost}
+          onUninstallNativeHost={onUninstallBrowserNativeHost}
         />
       )}
     </div>

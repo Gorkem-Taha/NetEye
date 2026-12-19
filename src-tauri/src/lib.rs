@@ -6,10 +6,10 @@ use neteye_core::{
     AndroidVpnMode, BlocklistCategory, BrowserActionResult, BrowserCompanionStateSnapshot,
     BrowserTelemetryCounters, DaemonIpcStatus, DeepNetworkInventory, DnsCheckResult, DnsProtocol,
     DnsProviderPreset, FirewallStateSnapshot, LiveTelemetrySnapshot, LiveTrafficSnapshot,
-    NetworkDiagnostics, NetworkOverview, PrivacyActionResult, PrivacyStateSnapshot, PromptDecision,
-    QuickActionResult, RuleAction, RuleTargetType, ServiceAppAtlas, SplitTunnelMode,
-    TorRoutingMode, build_security_audit_json, build_security_audit_markdown,
-    build_service_app_atlas,
+    NativeHostBrowser, NetworkDiagnostics, NetworkOverview, PrivacyActionResult,
+    PrivacyStateSnapshot, PromptDecision, QuickActionResult, RuleAction, RuleTargetType,
+    ServiceAppAtlas, SplitTunnelMode, TorRoutingMode, TrafficHistorySnapshot,
+    build_security_audit_json, build_security_audit_markdown, build_service_app_atlas,
 };
 use neteye_platform::{
     AndroidController, BrowserCompanionController, DaemonIpcClient, FirewallController,
@@ -1054,6 +1054,27 @@ fn sync_browser_companion_telemetry_impl(
     Ok(controller.sync_telemetry(telemetry))
 }
 
+/// Installs the Native Messaging host manifest for Chrome, Chromium, or Firefox in one click.
+#[tauri::command]
+fn install_browser_native_host(
+    state: State<'_, BrowserState>,
+    browser: NativeHostBrowser,
+    chrome_extension_id: Option<String>,
+) -> Result<BrowserActionResult, String> {
+    let controller = lock_browser(state.inner())?;
+    controller.install_native_host_manifest(browser, chrome_extension_id.as_deref())
+}
+
+/// Removes the installed Native Messaging host manifest for the selected browser.
+#[tauri::command]
+fn uninstall_browser_native_host(
+    state: State<'_, BrowserState>,
+    browser: NativeHostBrowser,
+) -> Result<BrowserActionResult, String> {
+    let controller = lock_browser(state.inner())?;
+    controller.uninstall_native_host_manifest(browser)
+}
+
 // ============================================================================
 // Live Bandwidth Telemetry (HWiNFO Min/Avg/Peak), Diff Timeline & Audit Export
 // ============================================================================
@@ -1087,6 +1108,30 @@ fn reset_telemetry_stats(
 fn reset_telemetry_stats_impl(state: &TelemetryState) -> Result<LiveTelemetrySnapshot, String> {
     let mut controller = lock_telemetry(state)?;
     Ok(controller.reset_stats())
+}
+
+/// Returns the local offline 24h / 7d / 30d and per-application traffic history snapshot.
+#[tauri::command]
+fn get_traffic_history(state: State<'_, TelemetryState>) -> Result<TrafficHistorySnapshot, String> {
+    get_traffic_history_impl(state.inner())
+}
+
+fn get_traffic_history_impl(state: &TelemetryState) -> Result<TrafficHistorySnapshot, String> {
+    let controller = lock_telemetry(state)?;
+    Ok(controller.traffic_history_snapshot())
+}
+
+/// Clears all local offline traffic history records.
+#[tauri::command]
+fn clear_traffic_history(
+    state: State<'_, TelemetryState>,
+) -> Result<TrafficHistorySnapshot, String> {
+    clear_traffic_history_impl(state.inner())
+}
+
+fn clear_traffic_history_impl(state: &TelemetryState) -> Result<TrafficHistorySnapshot, String> {
+    let mut controller = lock_telemetry(state)?;
+    Ok(controller.clear_traffic_history())
 }
 
 /// Exports a comprehensive, secret-free security audit report in `"markdown"`/`"md"` or `"json"` format.
@@ -1226,7 +1271,7 @@ pub fn run() {
         .manage(Mutex::new(PrivacyController::with_default_storage()))
         .manage(Mutex::new(AndroidController::with_default_storage()))
         .manage(Mutex::new(BrowserCompanionController::with_default_storage()))
-        .manage(Mutex::new(TelemetryController::new()));
+        .manage(Mutex::new(TelemetryController::with_default_history_storage()));
 
     #[cfg(desktop)]
     let builder = builder
@@ -1295,8 +1340,12 @@ pub fn run() {
             add_browser_exempt_domain,
             remove_browser_exempt_domain,
             sync_browser_companion_telemetry,
+            install_browser_native_host,
+            uninstall_browser_native_host,
             sample_live_telemetry,
             reset_telemetry_stats,
+            get_traffic_history,
+            clear_traffic_history,
             export_security_report
         ])
         .run(tauri::generate_context!())

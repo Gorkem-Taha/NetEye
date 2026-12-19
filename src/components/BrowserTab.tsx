@@ -42,6 +42,8 @@ interface BrowserTabProps {
   onAddExemptDomain: (domain: string) => Promise<void>;
   onRemoveExemptDomain: (domain: string) => Promise<void>;
   onSyncTelemetry: (args: SyncBrowserCompanionTelemetryArgs) => Promise<void>;
+  onInstallNativeHost?: (browser: NativeHostBrowser) => Promise<void>;
+  onUninstallNativeHost?: (browser: NativeHostBrowser) => Promise<void>;
 }
 
 function normalizeClientDomain(raw: string): string {
@@ -81,6 +83,8 @@ export const BrowserTab = memo(function BrowserTab({
   onAddExemptDomain,
   onRemoveExemptDomain,
   onSyncTelemetry,
+  onInstallNativeHost,
+  onUninstallNativeHost,
 }: BrowserTabProps) {
   const { t } = useTranslation();
 
@@ -946,6 +950,37 @@ export const BrowserTab = memo(function BrowserTab({
               <p className="break-all font-mono text-[11px] text-slate-400">
                 {target.manifestPath}
               </p>
+              {(onInstallNativeHost || onUninstallNativeHost) && (
+                <div className="mt-2 flex items-center justify-end gap-1.5">
+                  {target.installed
+                    ? onUninstallNativeHost && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          data-testid={`uninstall-host-${target.browser}`}
+                          onClick={() =>
+                            void onUninstallNativeHost(target.browser)
+                          }
+                          className="cursor-pointer rounded border border-[#2d3548] bg-[#171c26] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:bg-[#1c2230] disabled:opacity-50"
+                        >
+                          {t("browser.install.uninstallButton")}
+                        </button>
+                      )
+                    : onInstallNativeHost && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          data-testid={`install-host-${target.browser}`}
+                          onClick={() =>
+                            void onInstallNativeHost(target.browser)
+                          }
+                          className="cursor-pointer rounded border border-sky-500/45 bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-100 transition hover:bg-sky-500/25 disabled:opacity-50"
+                        >
+                          {t("browser.install.installButton")}
+                        </button>
+                      )}
+                </div>
+              )}
             </article>
           ))}
         </div>

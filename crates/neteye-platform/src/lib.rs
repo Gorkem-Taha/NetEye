@@ -4,6 +4,7 @@ pub mod browser;
 pub mod daemon_ipc;
 pub mod diagnostics;
 pub mod firewall;
+pub mod history;
 pub mod inventory;
 pub mod parsers;
 pub mod privacy;
@@ -27,6 +28,7 @@ pub use firewall::{
     collect_kernel_rule_context, default_firewall_backend, generate_nftables_script,
     generate_nftables_script_with_context, parse_proc_cgroup_v2_path,
 };
+pub use history::TrafficHistoryStore;
 pub use privacy::{
     DnsProxySharedState, LocalDnsProxyHandle, PrivacyController, check_tor_socks_reachable,
     generate_privacy_nftables_script,

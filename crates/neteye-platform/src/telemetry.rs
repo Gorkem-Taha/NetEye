@@ -1,20 +1,47 @@
 use neteye_core::{
     LiveTelemetrySnapshot, LiveTrafficSnapshot, NetworkOverview, TelemetryAccumulator,
+    TrafficHistorySnapshot,
 };
 
-use crate::{NetworkInspector, current_unix_ms};
+use crate::{NetworkInspector, TrafficHistoryStore, current_unix_ms};
 
-/// Stateful host telemetry controller wrapping [`TelemetryAccumulator`] with snapshot caching.
-#[derive(Debug, Default)]
+/// Stateful host telemetry controller wrapping [`TelemetryAccumulator`] with snapshot caching
+/// and an offline 30-day / per-application [`TrafficHistoryStore`].
 pub struct TelemetryController {
     accumulator: TelemetryAccumulator,
     latest: Option<LiveTelemetrySnapshot>,
+    last_session_rx: u64,
+    last_session_tx: u64,
+    history: TrafficHistoryStore,
+}
+
+impl Default for TelemetryController {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl TelemetryController {
-    /// Creates a new telemetry controller with an empty accumulator.
+    /// Creates a new in-memory telemetry controller (does not touch disk; ideal for tests).
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            accumulator: TelemetryAccumulator::new(),
+            latest: None,
+            last_session_rx: 0,
+            last_session_tx: 0,
+            history: TrafficHistoryStore::new_in_memory(),
+        }
+    }
+
+    /// Creates a telemetry controller backed by the default offline traffic history store.
+    pub fn with_default_history_storage() -> Self {
+        Self {
+            accumulator: TelemetryAccumulator::new(),
+            latest: None,
+            last_session_rx: 0,
+            last_session_tx: 0,
+            history: TrafficHistoryStore::with_default_storage(),
+        }
     }
 
     /// Collects live overview and traffic snapshots from `inspector` and computes a fresh
@@ -26,7 +53,7 @@ impl TelemetryController {
     }
 
     /// Ingests pre-collected [`NetworkOverview`] and [`LiveTrafficSnapshot`] values into the
-    /// accumulator so callers can perform OS inspection before acquiring state locks.
+    /// accumulator and records interval deltas into the local traffic history store.
     pub fn sample_with_snapshots(
         &mut self,
         overview: &NetworkOverview,
@@ -38,6 +65,15 @@ impl TelemetryController {
             current_unix_ms()
         };
         let snapshot = self.accumulator.ingest(overview, traffic, now_ms);
+        let delta_rx = snapshot.session_rx_bytes.saturating_sub(self.last_session_rx);
+        let delta_tx = snapshot.session_tx_bytes.saturating_sub(self.last_session_tx);
+        self.last_session_rx = snapshot.session_rx_bytes;
+        self.last_session_tx = snapshot.session_tx_bytes;
+
+        if delta_rx > 0 || delta_tx > 0 || !traffic.connections.is_empty() {
+            self.history.record_sample(now_ms, delta_rx, delta_tx, traffic);
+        }
+
         self.latest = Some(snapshot.clone());
         snapshot
     }
@@ -45,6 +81,8 @@ impl TelemetryController {
     /// Resets HWiNFO Min/Avg/Peak counters, session totals, and history while keeping baselines.
     pub fn reset_stats(&mut self) -> LiveTelemetrySnapshot {
         let snapshot = self.accumulator.reset_stats(current_unix_ms());
+        self.last_session_rx = 0;
+        self.last_session_tx = 0;
         self.latest = Some(snapshot.clone());
         snapshot
     }
@@ -52,6 +90,16 @@ impl TelemetryController {
     /// Returns the most recently sampled or reset [`LiveTelemetrySnapshot`], if any.
     pub fn latest(&self) -> Option<LiveTelemetrySnapshot> {
         self.latest.clone()
+    }
+
+    /// Returns the 24h / 7d / 30d and per-application offline traffic history snapshot.
+    pub fn traffic_history_snapshot(&self) -> TrafficHistorySnapshot {
+        self.history.snapshot()
+    }
+
+    /// Clears all persisted local traffic history records.
+    pub fn clear_traffic_history(&mut self) -> TrafficHistorySnapshot {
+        self.history.clear()
     }
 }
 

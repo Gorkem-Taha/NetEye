@@ -1038,6 +1038,8 @@
       "installedSummary": "{{installed}} / {{total}} ana bilgisayar tespit edildi",
       "installed": "Kurulu",
       "notInstalled": "Kurulu Değil",
+      "installButton": "Tek Tık Kur",
+      "uninstallButton": "Kaldır",
       "stepsTitle": "Hızlı Paketsiz Eklenti Kurulumu (3 Adım)",
       "step1": "Aşağıdaki Native Messaging ana bilgisayar manifest JSON dosyasını tarayıcınızın NativeMessagingHosts klasöründe doğrulayın veya kopyalayın.",
       "step2": "chrome://extensions (Geliştirici Modu → Paketlenmemiş öğe yükle) veya Firefox about:debugging (Geçici Eklenti Yükle) ekranından extensions/browser-companion/ klasörünü seçin.",
@@ -1177,5 +1179,61 @@
       "updateButton": "İndir & Uygula",
       "updating": "İndiriliyor..."
     }
+  },
+  "history": {
+    "title": "Yerel Trafik Geçmişi (24s / 7g / 30g)",
+    "subtitle": "Yalnızca bu cihazda çevrimdışı saklanır. Bant genişliğini aktif uygulamalara göre izler.",
+    "clearButton": "Geçmişi Temizle",
+    "window24h": "Son 24 Saat",
+    "window7d": "Son 7 Gün",
+    "window30d": "Son 30 Gün",
+    "hourlyChartTitle": "24 Saatlik Bant Genişliği Etkinliği",
+    "topAppsTitle": "Tahmini Kullanıma Göre Öne Çıkan Uygulamalar",
+    "emptyApps": "Henüz kayıtlı uygulama kullanımı yok. Trafik aktıkça otomatik olarak burada görünür.",
+    "columns": {
+      "app": "Uygulama",
+      "usage": "Tahmini Veri",
+      "endpoints": "Hedefler",
+      "action": "İşlem"
+    },
+    "inspect": "İncele",
+    "blockApp": "İnternetini Kes",
+    "blocked": "Engelli"
+  },
+  "simpleMode": {
+    "modeBadgeSimple": "Basit Mod",
+    "modeBadgeExpert": "Uzman Mod",
+    "title": "Günlük Koruma Merkezi",
+    "subtitle": "Günlük kullanım için sadeleştirilmiş ağ izleme, şifreli DNS ve tek tık uygulama engelleme kontrolleri.",
+    "switchExpert": "Uzman Moda Geç",
+    "reviewAlerts": "Güvenlik Uyarılarını İncele",
+    "cards": {
+      "killSwitchTitle": "Acil İnternet Kesici",
+      "killSwitchDesc": "Şüpheli bir durum veya sızıntı anında tüm dış ağ trafiğini tek tıkla durdurun.",
+      "dnsTitle": "Şifreli DNS & Reklam Kalkanı",
+      "dnsDesc": "DNS sorgularını DoH/DoT ile şifreleyin ve reklam, izleyici ile zararlı alan adlarını engelleyin.",
+      "dnsStart": "Şifreli DNS'i Başlat",
+      "dnsStop": "Şifreli DNS'i Durdur",
+      "trayTitle": "Arka Plan Koruması",
+      "trayDesc": "Pencere kapatıldığında NetEye sistem tepsisinde sessizce korumaya devam eder."
+    }
+  },
+  "onboarding": {
+    "openButton": "Kurulum Sihirbazı",
+    "shortButton": "Kurulum",
+    "title": "NetEye'a Hoş Geldiniz — Hızlı Kurulum",
+    "stepIndicator": "Adım {{step}} / {{total}}",
+    "step1Desc": "NetEye'ı nasıl kullanmak istediğinizi seçin. Üst çubuktan istediğiniz zaman mod değiştirebilirsiniz.",
+    "simpleOptionTitle": "Basit Mod (Günlük Kullanım İçin Önerilen)",
+    "simpleOptionDesc": "Net koruma özeti, tek tıkla uygulama engelleme, şifreli DNS anahtarı ve 30 günlük kullanım geçmişi.",
+    "expertOptionTitle": "Uzman Mod (Tam Ağ İstihbaratı)",
+    "expertOptionDesc": "Tüm routing/ARP tabloları, dinleyen portlar, ham soketler, SHA-256 doğrulama ve çekirdek kural önizlemeleri.",
+    "step2Desc": "Gerçek çekirdek güvenlik duvarı için yetkili arka plan servisini çalıştırın ve sistem tepsisini açık tutun.",
+    "step3Desc": "DNS sorgularını DoH/DoT ile şifrelemek ve canlı trafikte gerçek site adlarını görmek için yerel DNS proxy'sini başlatın.",
+    "startDnsButton": "Şifreli DNS'i Etkinleştir",
+    "dnsActive": "Aktif",
+    "back": "Geri",
+    "next": "İleri",
+    "finish": "NetEye'ı Kullanmaya Başla"
   }
 }

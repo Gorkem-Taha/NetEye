@@ -26,9 +26,13 @@ import type {
   DeepNetworkInventory,
   LiveTelemetrySnapshot,
   LiveTrafficSnapshot,
+  ManagedFirewallRule,
   NetworkDiagnostics,
   NetworkInterfaceSummary,
   NetworkOverview,
+  RuleAction,
+  RuleTargetType,
+  TrafficHistorySnapshot,
 } from "../types/network";
 import {
   formatBytes,
@@ -47,6 +51,7 @@ import { CopyButton } from "./CopyButton";
 import { DiagnosticsCard } from "./DiagnosticsCard";
 import { InfoTip } from "./InfoTip";
 import { InterfaceKindIcon, RiskIcon } from "./RiskIcons";
+import { TrafficHistoryCard } from "./TrafficHistoryCard";
 import { WifiCard } from "./WifiCard";
 
 interface OverviewTabProps {
@@ -54,6 +59,9 @@ interface OverviewTabProps {
   inventory: DeepNetworkInventory | null;
   traffic: LiveTrafficSnapshot | null;
   telemetry: LiveTelemetrySnapshot | null;
+  trafficHistory?: TrafficHistorySnapshot | null;
+  firewallRules?: ManagedFirewallRule[];
+  firewallBusy?: boolean;
   telemetryIntervalMs: TelemetryIntervalMs;
   telemetryResetting?: boolean;
   exportingReport?: boolean;
@@ -64,6 +72,13 @@ interface OverviewTabProps {
   locale: string;
   onChangeTelemetryInterval: (ms: TelemetryIntervalMs) => void;
   onResetTelemetryStats: () => void;
+  onClearTrafficHistory?: () => Promise<void>;
+  onQuickRule?: (
+    targetType: RuleTargetType,
+    targetValue: string,
+    action: RuleAction,
+    note: string | null,
+  ) => void;
   onExportReport: (format: "markdown" | "json") => void;
   onToggleIncludeExternalIp: (checked: boolean) => void;
   onRunDiagnostics: () => void;
@@ -93,6 +108,9 @@ export function OverviewTab({
   inventory,
   traffic,
   telemetry,
+  trafficHistory = null,
+  firewallRules = [],
+  firewallBusy = false,
   telemetryIntervalMs,
   telemetryResetting = false,
   exportingReport = false,
@@ -103,6 +121,8 @@ export function OverviewTab({
   locale,
   onChangeTelemetryInterval,
   onResetTelemetryStats,
+  onClearTrafficHistory,
+  onQuickRule,
   onExportReport,
   onToggleIncludeExternalIp,
   onRunDiagnostics,
@@ -898,6 +918,17 @@ export function OverviewTab({
           </div>
         )}
       </section>
+
+      {trafficHistory && onClearTrafficHistory && onQuickRule && (
+        <TrafficHistoryCard
+          history={trafficHistory}
+          rules={firewallRules}
+          busy={firewallBusy}
+          onClearHistory={onClearTrafficHistory}
+          onQuickRule={onQuickRule}
+          onJumpToTraffic={onJumpToTraffic}
+        />
+      )}
     </div>
   );
 }

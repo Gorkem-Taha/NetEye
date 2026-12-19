@@ -1038,6 +1038,8 @@
       "installedSummary": "{{installed}} / {{total}} hosts detected",
       "installed": "Installed",
       "notInstalled": "Not Installed",
+      "installButton": "One-Click Install",
+      "uninstallButton": "Remove",
       "stepsTitle": "Quick Unpacked Extension Setup (3 Steps)",
       "step1": "Verify or copy the Native Messaging host manifest JSON below into your browser's NativeMessagingHosts folder.",
       "step2": "Open chrome://extensions (Developer Mode → Load unpacked) or Firefox about:debugging (Load Temporary Add-on) and pick extensions/browser-companion/.",
@@ -1177,5 +1179,61 @@
       "updateButton": "Download & Apply",
       "updating": "Downloading..."
     }
+  },
+  "history": {
+    "title": "Local Traffic History (24h / 7d / 30d)",
+    "subtitle": "Stored strictly offline on this device. Apportions bandwidth across active apps.",
+    "clearButton": "Clear History",
+    "window24h": "Last 24 Hours",
+    "window7d": "Last 7 Days",
+    "window30d": "Last 30 Days",
+    "hourlyChartTitle": "24-Hour Bandwidth Activity",
+    "topAppsTitle": "Top Applications by Estimated Usage",
+    "emptyApps": "No application usage recorded yet. Activity appears automatically as traffic flows.",
+    "columns": {
+      "app": "Application",
+      "usage": "Estimated Traffic",
+      "endpoints": "Endpoints",
+      "action": "Action"
+    },
+    "inspect": "Inspect",
+    "blockApp": "Cut Internet",
+    "blocked": "Blocked"
+  },
+  "simpleMode": {
+    "modeBadgeSimple": "Simple Mode",
+    "modeBadgeExpert": "Expert Mode",
+    "title": "Everyday Protection Center",
+    "subtitle": "Clean, plain-language controls for everyday monitoring, encrypted DNS, and one-click app blocking.",
+    "switchExpert": "Switch to Expert Mode",
+    "reviewAlerts": "Review Security Alerts",
+    "cards": {
+      "killSwitchTitle": "Emergency Internet Cut",
+      "killSwitchDesc": "Instantly block all external network traffic if you suspect an attack or leak.",
+      "dnsTitle": "Encrypted DNS & Ad Shield",
+      "dnsDesc": "Encrypt DNS lookups via DoH/DoT and block known ads, trackers, and malware.",
+      "dnsStart": "Start Encrypted DNS",
+      "dnsStop": "Stop Encrypted DNS",
+      "trayTitle": "Background Protection",
+      "trayDesc": "Keep NetEye silently protecting in the system tray when closing the window."
+    }
+  },
+  "onboarding": {
+    "openButton": "Setup Wizard",
+    "shortButton": "Setup",
+    "title": "Welcome to NetEye — Quick Setup",
+    "stepIndicator": "Step {{step}} of {{total}}",
+    "step1Desc": "Choose how you prefer to use NetEye. You can switch modes anytime from the top bar.",
+    "simpleOptionTitle": "Simple Mode (Recommended for Everyday)",
+    "simpleOptionDesc": "Clear protection score, one-click app blocking, encrypted DNS toggle, and 30-day usage history.",
+    "expertOptionTitle": "Expert Mode (Full Network Intelligence)",
+    "expertOptionDesc": "Full routing/ARP tables, listening ports, raw sockets, SHA-256 verification, and kernel ruleset previews.",
+    "step2Desc": "For real kernel firewall enforcement, run the privileged background daemon and keep NetEye in your system tray.",
+    "step3Desc": "Start NetEye's local encrypted DNS proxy to encrypt lookups via DoH/DoT and enrich live traffic with real domain names.",
+    "startDnsButton": "Enable Encrypted DNS",
+    "dnsActive": "Active",
+    "back": "Back",
+    "next": "Next",
+    "finish": "Start Using NetEye"
   }
 }

@@ -2,6 +2,7 @@ pub mod android;
 pub mod browser;
 pub mod enrichment;
 pub mod firewall;
+pub mod history;
 pub mod inventory;
 pub mod ipc;
 pub mod models;
@@ -39,6 +40,10 @@ pub use firewall::{
     ManagedFirewallRule, PendingPrompt, ProcessIntegrityRecord, PromptDecision, PromptTrigger,
     QuickActionResult, RuleEnforcementDetail, RuleTargetType, SecurityEvent, SecurityEventKind,
     evaluate_snapshot_for_prompts, prompt_dedup_key, validate_rule_target,
+};
+pub use history::{
+    AppTrafficHistoryRecord, HourlyTrafficBucket, MAX_HISTORY_HOURS, MAX_TRACKED_APPS,
+    MS_PER_HOUR, TrafficHistoryEngine, TrafficHistorySnapshot,
 };
 pub use inventory::{
     ArpNeighbor, DeepNetworkInventory, InterfaceDetailedStats, RouteEntry, WifiDetails,
