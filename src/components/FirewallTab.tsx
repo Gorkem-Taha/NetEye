@@ -903,7 +903,11 @@ export const FirewallTab = memo(function FirewallTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#222938]">
-                {filteredRules.map((rule) => (
+                {filteredRules.map((rule) => {
+                  const enforcementDetail = firewall.enforcementDetails?.find(
+                    (d) => d.ruleId === rule.id,
+                  );
+                  return (
                   <tr
                     key={rule.id}
                     className={`transition hover:bg-[#1c2230] ${
@@ -918,7 +922,29 @@ export const FirewallTab = memo(function FirewallTab({
                       </span>
                     </td>
                     <td className="px-3.5 py-2.5 align-middle font-mono text-xs font-semibold text-slate-100">
-                      {rule.targetValue}
+                      <div className="flex flex-col gap-0.5">
+                        <span>{rule.targetValue}</span>
+                        {enforcementDetail && (
+                          <span
+                            data-testid={`rule-enforcement-${rule.id}`}
+                            title={enforcementDetail.resolvedTargets.join(", ")}
+                            className={`inline-flex w-fit items-center gap-1 rounded border px-1.5 py-0.5 font-sans text-[10px] font-medium ${
+                              enforcementDetail.mechanism === "policy_watch"
+                                ? "border-amber-500/35 bg-amber-500/10 text-amber-200"
+                                : "border-emerald-500/35 bg-emerald-500/10 text-emerald-200"
+                            }`}
+                          >
+                            {t(`enrichment.mechanisms.${enforcementDetail.mechanism}`, {
+                              defaultValue: enforcementDetail.mechanism,
+                            })}
+                            {enforcementDetail.resolvedTargets.length > 0 && (
+                              <span className="font-mono text-[9px] opacity-80">
+                                ({enforcementDetail.resolvedTargets.length})
+                              </span>
+                            )}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-3.5 py-2.5 align-middle">
                       <span
@@ -973,7 +999,8 @@ export const FirewallTab = memo(function FirewallTab({
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

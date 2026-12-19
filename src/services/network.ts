@@ -1543,6 +1543,60 @@ function createInitialPreviewPrivacyState(): PrivacyStateSnapshot {
     },
     privacyNftablesPreview: "",
     lastLeakAudit: null,
+    systemDns: {
+      backend: "systemd-resolved",
+      activeInterface: "wlan0",
+      redirectedToNeteye: false,
+      currentDnsServers: ["1.1.1.1", "9.9.9.9"],
+      backupDnsServers: [],
+      backupPresent: false,
+      enforcementMode: "dry_run",
+      commandPreview:
+        "resolvectl dns wlan0 127.0.0.1:5354 && resolvectl domain wlan0 '~.'",
+      hint: "Detected systemd-resolved. Start privileged neteye-daemon (--serve) to redirect OS DNS automatically.",
+    },
+    blocklistFeeds: [
+      {
+        id: "hagezi-light",
+        name: "HaGeZi Light (Ads & Trackers)",
+        category: "ads_trackers",
+        license: "MIT / Permissive",
+        sourceUrl:
+          "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/light.txt",
+        description:
+          "Low false-positive everyday ad, telemetry, and tracking protection list.",
+        cached: false,
+        domainCount: 0,
+        sha256Preview: null,
+        updatedAtUnixMs: null,
+      },
+      {
+        id: "stevenblack-hosts",
+        name: "StevenBlack Unified Hosts",
+        category: "adware_malware",
+        license: "MIT",
+        sourceUrl:
+          "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts",
+        description:
+          "Widely trusted unified adware and malware hosts blocklist.",
+        cached: false,
+        domainCount: 0,
+        sha256Preview: null,
+        updatedAtUnixMs: null,
+      },
+      {
+        id: "urlhaus-malware",
+        name: "Abuse.ch URLhaus Malware",
+        category: "malware",
+        license: "CC0-1.0",
+        sourceUrl: "https://urlhaus.abuse.ch/downloads/hostfile/",
+        description: "Active malware distribution domains curated by Abuse.ch.",
+        cached: false,
+        domainCount: 0,
+        sha256Preview: null,
+        updatedAtUnixMs: null,
+      },
+    ],
   };
 
   state.privacyNftablesPreview = buildPreviewPrivacyNftables(state);
@@ -3823,6 +3877,65 @@ export async function importDnsBlocklist(
   return {
     success: true,
     message: `Imported ${unique.length} new blocklist domains (total active rules: ${previewPrivacyState.totalBlocklistEntries}).`,
+    enforcementMode: previewPrivacyState.runtime.enforcementMode,
+    state: clonePreviewPrivacyState(),
+  };
+}
+
+export async function applySystemDnsRedirect(): Promise<PrivacyActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<PrivacyActionResult>("apply_system_dns_redirect");
+  }
+  if (previewPrivacyState.systemDns) {
+    previewPrivacyState.systemDns.backupPresent = true;
+    previewPrivacyState.systemDns.backupDnsServers = [
+      ...previewPrivacyState.systemDns.currentDnsServers,
+    ];
+    previewPrivacyState.systemDns.redirectedToNeteye = true;
+  }
+  return {
+    success: true,
+    message: "System DNS backup saved and redirected to 127.0.0.1:5354 (preview).",
+    enforcementMode: "dry_run",
+    state: clonePreviewPrivacyState(),
+  };
+}
+
+export async function restoreSystemDns(): Promise<PrivacyActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<PrivacyActionResult>("restore_system_dns");
+  }
+  if (previewPrivacyState.systemDns) {
+    previewPrivacyState.systemDns.redirectedToNeteye = false;
+    previewPrivacyState.systemDns.backupPresent = false;
+    previewPrivacyState.systemDns.backupDnsServers = [];
+  }
+  return {
+    success: true,
+    message: "Original system DNS configuration restored.",
+    enforcementMode: "dry_run",
+    state: clonePreviewPrivacyState(),
+  };
+}
+
+export async function refreshBlocklistFeed(
+  feedId: string,
+): Promise<PrivacyActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<PrivacyActionResult>("refresh_blocklist_feed", { feedId });
+  }
+  const feed = previewPrivacyState.blocklistFeeds?.find((f) => f.id === feedId);
+  if (!feed) {
+    throw new Error(`Unknown curated blocklist feed '${feedId}'.`);
+  }
+  feed.cached = true;
+  feed.domainCount = 45_000;
+  feed.sha256Preview = "a1b2c3d4e5f6";
+  feed.updatedAtUnixMs = Date.now();
+  previewPrivacyState.totalBlocklistEntries += 45_000;
+  return {
+    success: true,
+    message: `Updated '${feed.name}' (45000 domains cached offline).`,
     enforcementMode: previewPrivacyState.runtime.enforcementMode,
     state: clonePreviewPrivacyState(),
   };

@@ -56,6 +56,9 @@ interface PrivacyTabProps {
   onRemoveDnsCustomDomain: (domain: string, blocked: boolean) => Promise<void>;
   onTestDnsDomain: (domain: string) => Promise<DnsCheckResult>;
   onImportDnsBlocklist?: (content: string) => Promise<void>;
+  onApplySystemDnsRedirect?: () => Promise<void>;
+  onRestoreSystemDns?: () => Promise<void>;
+  onRefreshBlocklistFeed?: (feedId: string) => Promise<void>;
   onImportWireguardProfile: (name: string, configText: string) => Promise<void>;
   onSetWireguardProfileActive: (
     profileId: string,
@@ -354,6 +357,9 @@ export const PrivacyTab = memo(function PrivacyTab({
   onRemoveDnsCustomDomain,
   onTestDnsDomain,
   onImportDnsBlocklist,
+  onApplySystemDnsRedirect,
+  onRestoreSystemDns,
+  onRefreshBlocklistFeed,
   onImportWireguardProfile,
   onSetWireguardProfileActive,
   onUpdateWireguardSplitTunnel,
@@ -397,6 +403,8 @@ export const PrivacyTab = memo(function PrivacyTab({
   const [bulkBlocklistText, setBulkBlocklistText] = useState<string>("");
   const [importingBlocklist, setImportingBlocklist] = useState<boolean>(false);
   const [bulkImportError, setBulkImportError] = useState<string | null>(null);
+  const [systemDnsBusy, setSystemDnsBusy] = useState<boolean>(false);
+  const [refreshingFeedId, setRefreshingFeedId] = useState<string | null>(null);
 
   // WireGuard import form
   const [showWgImport, setShowWgImport] = useState<boolean>(true);
@@ -1597,6 +1605,193 @@ export const PrivacyTab = memo(function PrivacyTab({
               )}
             </div>
           </div>
+
+          {/* One-Click System DNS Redirect + Curated Opt-In Community Blocklists */}
+          {(privacy.systemDns ||
+            (privacy.blocklistFeeds && privacy.blocklistFeeds.length > 0)) && (
+            <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
+              {privacy.systemDns && (
+                <div
+                  data-testid="system-dns-panel"
+                  className="flex flex-col justify-between gap-3 rounded-md border border-[#222938] bg-[#0e1117] p-3.5 xl:col-span-5"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-100">
+                        {t("enrichment.systemDns.title")}
+                      </h4>
+                      <span
+                        data-testid="system-dns-state-badge"
+                        className={`rounded border px-2 py-0.5 text-[10px] font-semibold ${
+                          privacy.systemDns.redirectedToNeteye
+                            ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+                            : "border-[#2d3548] bg-[#171c26] text-slate-300"
+                        }`}
+                      >
+                        {privacy.systemDns.redirectedToNeteye
+                          ? t("enrichment.systemDns.redirected")
+                          : t("enrichment.systemDns.notRedirected")}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-400">
+                      {t("enrichment.systemDns.subtitle")}
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap gap-2 font-mono text-[11px] text-slate-300">
+                      <span className="rounded border border-[#222938] bg-[#171c26] px-2 py-0.5">
+                        {t("enrichment.systemDns.backend")}:{" "}
+                        <span className="text-sky-300">
+                          {privacy.systemDns.backend}
+                        </span>
+                      </span>
+                      {privacy.systemDns.activeInterface && (
+                        <span className="rounded border border-[#222938] bg-[#171c26] px-2 py-0.5">
+                          {t("enrichment.systemDns.interface")}:{" "}
+                          <span className="text-slate-100">
+                            {privacy.systemDns.activeInterface}
+                          </span>
+                        </span>
+                      )}
+                      {privacy.systemDns.backupPresent && (
+                        <span className="rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-emerald-200">
+                          {t("enrichment.systemDns.backupSaved")}
+                        </span>
+                      )}
+                    </div>
+                    <pre className="mt-2 overflow-x-auto rounded border border-[#222938] bg-[#090c12] px-2.5 py-1.5 font-mono text-[10px] text-slate-300">
+                      {privacy.systemDns.commandPreview}
+                    </pre>
+                    <p className="mt-1.5 text-[11px] text-slate-400">
+                      {privacy.systemDns.hint}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {onApplySystemDnsRedirect && (
+                      <button
+                        type="button"
+                        disabled={busy || systemDnsBusy}
+                        data-testid="system-dns-apply-button"
+                        onClick={() => {
+                          setSystemDnsBusy(true);
+                          void onApplySystemDnsRedirect().finally(() =>
+                            setSystemDnsBusy(false),
+                          );
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sky-500/45 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-100 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                        {systemDnsBusy
+                          ? t("enrichment.systemDns.applying")
+                          : t("enrichment.systemDns.applyButton")}
+                      </button>
+                    )}
+                    {onRestoreSystemDns && (
+                      <button
+                        type="button"
+                        disabled={busy || systemDnsBusy}
+                        data-testid="system-dns-restore-button"
+                        onClick={() => {
+                          setSystemDnsBusy(true);
+                          void onRestoreSystemDns().finally(() =>
+                            setSystemDnsBusy(false),
+                          );
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#2d3548] bg-[#171c26] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-[#1c2230] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {systemDnsBusy
+                          ? t("enrichment.systemDns.restoring")
+                          : t("enrichment.systemDns.restoreButton")}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {privacy.blocklistFeeds && privacy.blocklistFeeds.length > 0 && (
+                <div
+                  data-testid="community-feeds-panel"
+                  className="flex flex-col gap-2.5 rounded-md border border-[#222938] bg-[#0e1117] p-3.5 xl:col-span-7"
+                >
+                  <div>
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-100">
+                      {t("enrichment.feeds.title")}
+                    </h4>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      {t("enrichment.feeds.subtitle")}
+                    </p>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    {privacy.blocklistFeeds.map((feed) => {
+                      const isRefreshing = refreshingFeedId === feed.id;
+                      return (
+                        <div
+                          key={feed.id}
+                          data-testid={`blocklist-feed-${feed.id}`}
+                          className="flex flex-col justify-between gap-2 rounded-md border border-[#222938] bg-[#12161f] p-2.5 sm:flex-row sm:items-center"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs font-semibold text-slate-100">
+                                {feed.name}
+                              </span>
+                              <span className="rounded border border-[#2d3548] bg-[#171c26] px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                                {feed.license}
+                              </span>
+                              <span
+                                className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                  feed.cached
+                                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+                                    : "border-[#222938] bg-[#0b0d11] text-slate-400"
+                                }`}
+                              >
+                                {feed.cached
+                                  ? t("enrichment.feeds.cached")
+                                  : t("enrichment.feeds.notCached")}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-[11px] text-slate-400">
+                              {feed.description}
+                            </p>
+                            {feed.cached && (
+                              <div className="mt-1 flex flex-wrap gap-2 font-mono text-[10px] text-slate-400">
+                                <span className="text-sky-300">
+                                  {t("enrichment.feeds.domainsCount", {
+                                    count: feed.domainCount,
+                                  })}
+                                </span>
+                                {feed.sha256Preview && (
+                                  <span>SHA-256: {feed.sha256Preview}…</span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                          {onRefreshBlocklistFeed && (
+                            <button
+                              type="button"
+                              disabled={busy || refreshingFeedId !== null}
+                              data-testid={`refresh-feed-${feed.id}`}
+                              onClick={() => {
+                                setRefreshingFeedId(feed.id);
+                                void onRefreshBlocklistFeed(feed.id).finally(
+                                  () => setRefreshingFeedId(null),
+                                );
+                              }}
+                              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-sky-500/45 bg-sky-500/15 px-2.5 py-1 text-xs font-semibold text-sky-100 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              <Globe className="h-3 w-3" aria-hidden="true" />
+                              {isRefreshing
+                                ? t("enrichment.feeds.updating")
+                                : t("enrichment.feeds.updateButton")}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Collapsible Recent DNS Query Log Table */}
           <div className="overflow-hidden rounded-md border border-[#222938] bg-[#0e1117]">

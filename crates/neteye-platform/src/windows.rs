@@ -857,6 +857,14 @@ fn plan_windows_firewall_items(
     rules: &[ManagedFirewallRule],
     kill_switch_active: bool,
 ) -> Vec<WindowsNetshItem> {
+    plan_windows_firewall_items_with_context(rules, kill_switch_active, &HashMap::new())
+}
+
+fn plan_windows_firewall_items_with_context(
+    rules: &[ManagedFirewallRule],
+    kill_switch_active: bool,
+    domain_ips: &HashMap<String, Vec<IpAddr>>,
+) -> Vec<WindowsNetshItem> {
     let mut items = vec![
         WindowsNetshItem::Comment(
             "# NetEye Windows Defender Firewall Policy (prefix: NetEye_)".to_string(),
@@ -990,7 +998,35 @@ fn plan_windows_firewall_items(
             }
             RuleTargetType::Domain => {
                 let safe_label = sanitize_windows_comment(&rule.target_value);
-                if !safe_label.is_empty() {
+                let domain_key = rule.target_value.trim().trim_matches('.').to_ascii_lowercase();
+                if let Some(ips) = domain_ips.get(&domain_key)
+                    && !ips.is_empty()
+                {
+                    for (ip_idx, ip) in ips.iter().enumerate() {
+                        let ip_str = ip.to_string();
+                        items.push(WindowsNetshItem::Command(vec![
+                            "advfirewall".to_string(),
+                            "firewall".to_string(),
+                            "add".to_string(),
+                            "rule".to_string(),
+                            format!("name=NetEye_Block_Domain_{safe_id}_{ip_idx}_Out"),
+                            "dir=out".to_string(),
+                            "action=block".to_string(),
+                            format!("remoteip={ip_str}"),
+                        ]));
+                        items.push(WindowsNetshItem::Command(vec![
+                            "advfirewall".to_string(),
+                            "firewall".to_string(),
+                            "add".to_string(),
+                            "rule".to_string(),
+                            format!("name=NetEye_Block_Domain_{safe_id}_{ip_idx}_In"),
+                            "dir=in".to_string(),
+                            "action=block".to_string(),
+                            format!("remoteip={ip_str}"),
+                        ]));
+                    }
+                    emitted_rule = true;
+                } else if !safe_label.is_empty() {
                     items.push(WindowsNetshItem::Comment(format!(
                         "# Domain block '{safe_label}' (enforced by NetEye local DNS filter proxy)"
                     )));
@@ -1015,6 +1051,23 @@ pub fn generate_windows_firewall_script(
     kill_switch_active: bool,
 ) -> String {
     plan_windows_firewall_items(rules, kill_switch_active)
+        .into_iter()
+        .map(|item| match item {
+            WindowsNetshItem::Comment(text) => text,
+            WindowsNetshItem::Command(args) => format_netsh_command_line(&args),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Generates a Windows Firewall (`netsh advfirewall`) script enriched with resolved domain→IP
+/// mappings so blocked domains also emit kernel remoteip rules.
+pub fn generate_windows_firewall_script_with_context(
+    rules: &[ManagedFirewallRule],
+    kill_switch_active: bool,
+    domain_ips: &HashMap<String, Vec<IpAddr>>,
+) -> String {
+    plan_windows_firewall_items_with_context(rules, kill_switch_active, domain_ips)
         .into_iter()
         .map(|item| match item {
             WindowsNetshItem::Comment(text) => text,

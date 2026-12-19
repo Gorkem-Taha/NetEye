@@ -190,15 +190,32 @@ fn get_firewall_state_impl(state: &FirewallState) -> Result<FirewallStateSnapsho
 }
 
 /// Validates, persists, and syncs a new (or updated) firewall rule.
+///
+/// Domain block rules are automatically mirrored into the local encrypted DNS proxy blocklist
+/// so both DNS resolution and resolved kernel IPs are blocked together.
 #[tauri::command]
 fn add_firewall_rule(
     state: State<'_, FirewallState>,
+    privacy: State<'_, PrivacyState>,
     target_type: RuleTargetType,
     target_value: String,
     action: RuleAction,
     note: Option<String>,
 ) -> Result<QuickActionResult, String> {
-    add_firewall_rule_impl(state.inner(), target_type, target_value, action, note)
+    let result = add_firewall_rule_impl(
+        state.inner(),
+        target_type,
+        target_value.clone(),
+        action,
+        note,
+    )?;
+    if target_type == RuleTargetType::Domain
+        && action == RuleAction::Block
+        && let Ok(mut priv_ctrl) = lock_privacy(privacy.inner())
+    {
+        let _ = priv_ctrl.add_custom_domain(target_value, true);
+    }
+    Ok(result)
 }
 
 fn add_firewall_rule_impl(
@@ -518,6 +535,61 @@ fn import_dns_blocklist_impl(
 ) -> Result<PrivacyActionResult, String> {
     let mut controller = lock_privacy(state)?;
     controller.import_blocklist_text(content)
+}
+
+/// Redirects host OS DNS to NetEye's local encrypted DNS proxy with automatic backup.
+#[tauri::command]
+fn apply_system_dns_redirect(
+    state: State<'_, PrivacyState>,
+) -> Result<PrivacyActionResult, String> {
+    apply_system_dns_redirect_impl(state.inner())
+}
+
+fn apply_system_dns_redirect_impl(state: &PrivacyState) -> Result<PrivacyActionResult, String> {
+    let listen_port = {
+        let controller = lock_privacy(state)?;
+        controller.snapshot().dns.listen_port
+    };
+    if let Some(daemon) = discover_live_daemon()
+        && let Ok(remote) = daemon.apply_system_dns(listen_port)
+    {
+        return Ok(remote);
+    }
+    let mut controller = lock_privacy(state)?;
+    controller.apply_system_dns_redirect()
+}
+
+/// Restores host OS DNS settings from NetEye's saved backup.
+#[tauri::command]
+fn restore_system_dns(state: State<'_, PrivacyState>) -> Result<PrivacyActionResult, String> {
+    restore_system_dns_impl(state.inner())
+}
+
+fn restore_system_dns_impl(state: &PrivacyState) -> Result<PrivacyActionResult, String> {
+    if let Some(daemon) = discover_live_daemon()
+        && let Ok(remote) = daemon.restore_system_dns()
+    {
+        return Ok(remote);
+    }
+    let mut controller = lock_privacy(state)?;
+    controller.restore_system_dns()
+}
+
+/// Explicitly downloads (opt-in HTTPS), caches offline, and activates a curated blocklist feed.
+#[tauri::command]
+fn refresh_blocklist_feed(
+    state: State<'_, PrivacyState>,
+    feed_id: String,
+) -> Result<PrivacyActionResult, String> {
+    refresh_blocklist_feed_impl(state.inner(), &feed_id)
+}
+
+fn refresh_blocklist_feed_impl(
+    state: &PrivacyState,
+    feed_id: &str,
+) -> Result<PrivacyActionResult, String> {
+    let mut controller = lock_privacy(state)?;
+    controller.refresh_blocklist_feed(feed_id)
 }
 
 /// Parses and imports a WireGuard `.conf` profile (private keys stay in memory only).
@@ -1202,6 +1274,9 @@ pub fn run() {
             remove_dns_custom_domain,
             test_dns_domain,
             import_dns_blocklist,
+            apply_system_dns_redirect,
+            restore_system_dns,
+            refresh_blocklist_feed,
             import_wireguard_profile,
             set_wireguard_profile_active,
             update_wireguard_split_tunnel,

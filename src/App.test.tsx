@@ -146,6 +146,10 @@ const mockSetMinimizeToTray =
   vi.fn<(enabled: boolean) => Promise<DesktopPreferences>>();
 const mockImportDnsBlocklist =
   vi.fn<(content: string) => Promise<PrivacyActionResult>>();
+const mockApplySystemDnsRedirect = vi.fn<() => Promise<PrivacyActionResult>>();
+const mockRestoreSystemDns = vi.fn<() => Promise<PrivacyActionResult>>();
+const mockRefreshBlocklistFeed =
+  vi.fn<(feedId: string) => Promise<PrivacyActionResult>>();
 
 vi.mock("./services/network", () => ({
   fetchNetworkOverview: () => mockFetchNetworkOverview(),
@@ -231,6 +235,9 @@ vi.mock("./services/network", () => ({
   fetchDesktopPreferences: () => mockFetchDesktopPreferences(),
   setMinimizeToTray: (enabled: boolean) => mockSetMinimizeToTray(enabled),
   importDnsBlocklist: (content: string) => mockImportDnsBlocklist(content),
+  applySystemDnsRedirect: () => mockApplySystemDnsRedirect(),
+  restoreSystemDns: () => mockRestoreSystemDns(),
+  refreshBlocklistFeed: (feedId: string) => mockRefreshBlocklistFeed(feedId),
   isTauriRuntime: () => true,
 }));
 
@@ -1152,6 +1159,9 @@ describe("App", () => {
     mockFetchDesktopPreferences.mockReset();
     mockSetMinimizeToTray.mockReset();
     mockImportDnsBlocklist.mockReset();
+    mockApplySystemDnsRedirect.mockReset();
+    mockRestoreSystemDns.mockReset();
+    mockRefreshBlocklistFeed.mockReset();
 
     window.localStorage.clear();
 
@@ -1181,6 +1191,62 @@ describe("App", () => {
       message: "Imported 2 new blocklist domains (total active rules: 62).",
       enforcementMode: "enforced",
       state: makePrivacyState({ totalBlocklistEntries: 62 }),
+    });
+    const sampleFeed = {
+      id: "hagezi-light",
+      name: "HaGeZi Light (Ads & Trackers)",
+      category: "ads_trackers",
+      license: "MIT / Permissive",
+      sourceUrl: "https://example.invalid/light.txt",
+      description: "Everyday tracker protection",
+      cached: false,
+      domainCount: 0,
+      sha256Preview: null,
+      updatedAtUnixMs: null,
+    };
+    mockApplySystemDnsRedirect.mockResolvedValue({
+      success: true,
+      message: "System DNS redirected on 'wlan0' to 127.0.0.1:5354.",
+      enforcementMode: "enforced",
+      state: makePrivacyState({
+        systemDns: {
+          backend: "systemd-resolved",
+          activeInterface: "wlan0",
+          redirectedToNeteye: true,
+          currentDnsServers: ["127.0.0.1"],
+          backupDnsServers: ["1.1.1.1"],
+          backupPresent: true,
+          enforcementMode: "enforced",
+          commandPreview: "resolvectl dns wlan0 127.0.0.1:5354 && resolvectl domain wlan0 '~.'",
+          hint: "Active",
+        },
+        blocklistFeeds: [sampleFeed],
+      }),
+    });
+    mockRestoreSystemDns.mockResolvedValue({
+      success: true,
+      message: "Original system DNS configuration restored.",
+      enforcementMode: "enforced",
+      state: makePrivacyState({
+        systemDns: {
+          backend: "systemd-resolved",
+          activeInterface: "wlan0",
+          redirectedToNeteye: false,
+          currentDnsServers: ["1.1.1.1"],
+          backupDnsServers: [],
+          backupPresent: false,
+          enforcementMode: "enforced",
+          commandPreview: "resolvectl dns wlan0 127.0.0.1:5354 && resolvectl domain wlan0 '~.'",
+          hint: "Ready",
+        },
+        blocklistFeeds: [sampleFeed],
+      }),
+    });
+    mockRefreshBlocklistFeed.mockResolvedValue({
+      success: true,
+      message: "Updated 'HaGeZi Light (Ads & Trackers)' (45000 domains).",
+      enforcementMode: "enforced",
+      state: makePrivacyState({ totalBlocklistEntries: 45060 }),
     });
 
     mockFetchDeepNetworkInventory.mockResolvedValue(makeInventory());
@@ -3069,6 +3135,84 @@ describe("App", () => {
       expect(mockImportDnsBlocklist).toHaveBeenCalledWith(
         "0.0.0.0 tracker.test\n||ads.test^",
       );
+    });
+  });
+
+  it("renders kernel enforcement badges in Firewall and supports System DNS redirect/restore and curated blocklist feeds in Privacy", async () => {
+    mockFetchNetworkOverview.mockResolvedValue(makeOverview());
+    const baseFw = makeFirewallState();
+    mockFetchFirewallState.mockResolvedValue({
+      ...baseFw,
+      enforcementDetails: [
+        {
+          ruleId: baseFw.rules[0].id,
+          mechanism: "nftables_cgroup_v2",
+          resolvedTargets: [
+            "user.slice/user-1000.slice/user@1000.service/app.slice/app-rogue.scope",
+          ],
+        },
+      ],
+    });
+    mockFetchPrivacyState.mockResolvedValue(
+      makePrivacyState({
+        systemDns: {
+          backend: "systemd-resolved",
+          activeInterface: "wlan0",
+          redirectedToNeteye: false,
+          currentDnsServers: ["1.1.1.1"],
+          backupDnsServers: [],
+          backupPresent: false,
+          enforcementMode: "enforced",
+          commandPreview:
+            "resolvectl dns wlan0 127.0.0.1:5354 && resolvectl domain wlan0 '~.'",
+          hint: "Ready",
+        },
+        blocklistFeeds: [
+          {
+            id: "hagezi-light",
+            name: "HaGeZi Light (Ads & Trackers)",
+            category: "ads_trackers",
+            license: "MIT / Permissive",
+            sourceUrl: "https://example.invalid/light.txt",
+            description: "Everyday tracker protection",
+            cached: false,
+            domainCount: 0,
+            sha256Preview: null,
+            updatedAtUnixMs: null,
+          },
+        ],
+      }),
+    );
+
+    render(<App />);
+    await screen.findByTestId("daemon-ipc-status");
+
+    // Verify kernel cgroup v2 badge renders on Firewall rule
+    fireEvent.click(screen.getByTestId("tab-firewall"));
+    expect(
+      await screen.findByTestId(`rule-enforcement-${baseFw.rules[0].id}`),
+    ).toHaveTextContent("Kernel cgroup v2");
+
+    // Verify System DNS redirect & restore + curated feed update in Privacy
+    fireEvent.click(screen.getByTestId("tab-privacy"));
+    expect(await screen.findByTestId("system-dns-panel")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("system-dns-apply-button"));
+    await waitFor(() => {
+      expect(mockApplySystemDnsRedirect).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByTestId("system-dns-state-badge")).toHaveTextContent(
+      "Redirected to NetEye",
+    );
+
+    fireEvent.click(screen.getByTestId("system-dns-restore-button"));
+    await waitFor(() => {
+      expect(mockRestoreSystemDns).toHaveBeenCalledTimes(1);
+    });
+
+    fireEvent.click(screen.getByTestId("refresh-feed-hagezi-light"));
+    await waitFor(() => {
+      expect(mockRefreshBlocklistFeed).toHaveBeenCalledWith("hagezi-light");
     });
   });
 });

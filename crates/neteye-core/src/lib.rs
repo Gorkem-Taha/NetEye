@@ -37,7 +37,7 @@ pub use firewall::{
     DEFAULT_EXFILTRATION_THRESHOLD_KBPS, FirewallCapabilities, FirewallEnforcementMode,
     FirewallPolicyState, FirewallStateSnapshot, MAX_PENDING_PROMPTS, MAX_RECENT_EVENTS,
     ManagedFirewallRule, PendingPrompt, ProcessIntegrityRecord, PromptDecision, PromptTrigger,
-    QuickActionResult, RuleTargetType, SecurityEvent, SecurityEventKind,
+    QuickActionResult, RuleEnforcementDetail, RuleTargetType, SecurityEvent, SecurityEventKind,
     evaluate_snapshot_for_prompts, prompt_dedup_key, validate_rule_target,
 };
 pub use inventory::{
@@ -51,12 +51,12 @@ pub use models::{
     DaemonStatus, InterfaceKind, NetworkInterfaceSummary, NetworkOverview, RiskLevel,
 };
 pub use privacy::{
-    ActiveTunnelKind, BlocklistCategory, DEFAULT_DNS_PROXY_PORT, DEFAULT_TOR_SOCKS_PORT,
-    DnsBlocklistEngine, DnsCheckResult, DnsFilterSettings, DnsProtocol, DnsProviderPreset,
-    DnsQueryLogEntry, LeakAuditCheck, LeakAuditReport, LeakProtectionConfig,
+    ActiveTunnelKind, BlocklistCategory, BlocklistFeedInfo, DEFAULT_DNS_PROXY_PORT,
+    DEFAULT_TOR_SOCKS_PORT, DnsBlocklistEngine, DnsCheckResult, DnsFilterSettings, DnsProtocol,
+    DnsProviderPreset, DnsQueryLogEntry, LeakAuditCheck, LeakAuditReport, LeakProtectionConfig,
     MAX_RECENT_DNS_QUERIES, ParsedWireGuardProfile, PrivacyActionResult, PrivacyPolicyState,
-    PrivacyRuntimeStatus, PrivacyStateSnapshot, SplitTunnelMode, TorConfig, TorRoutingMode,
-    WireGuardProfileSummary, build_dns_nxdomain_response, build_dns_query_packet,
+    PrivacyRuntimeStatus, PrivacyStateSnapshot, SplitTunnelMode, SystemDnsStatus, TorConfig,
+    TorRoutingMode, WireGuardProfileSummary, build_dns_nxdomain_response, build_dns_query_packet,
     build_dns_servfail_response, domain_matches, evaluate_leak_audit, mask_wireguard_key,
     normalize_domain, parse_blocklist_text, parse_dns_answer_ips, parse_dns_query_name,
     parse_wireguard_config, resolve_upstream_endpoint, validate_custom_dns_endpoint,
