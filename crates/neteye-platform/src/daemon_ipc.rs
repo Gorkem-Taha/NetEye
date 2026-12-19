@@ -1,18 +1,22 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+#[cfg(unix)]
+use std::time::Duration;
+use std::time::Instant;
 
 use neteye_core::{
     DEFAULT_UNIX_SOCKET_PATH, DaemonIpcRequest, DaemonIpcResponse, DaemonIpcStatus,
     FirewallEnforcementMode, FirewallStateSnapshot, PrivacyActionResult, PrivacyStateSnapshot,
-    QuickActionResult, RuleAction, RuleTargetType, SystemDnsStatus, decode_ipc_line,
-    encode_ipc_line,
+    QuickActionResult, RuleAction, RuleTargetType, SystemDnsStatus,
 };
+#[cfg(unix)]
+use neteye_core::{decode_ipc_line, encode_ipc_line};
 use serde::de::DeserializeOwned;
 
 use crate::{FirewallController, PrivacyController};
 
+#[cfg(unix)]
 const IPC_IO_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Returns ordered local socket candidates for connecting to a running `neteye-daemon`.

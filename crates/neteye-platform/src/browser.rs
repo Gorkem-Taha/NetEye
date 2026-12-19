@@ -434,6 +434,7 @@ impl BrowserCompanionController {
 ///
 /// Checks whether each manifest path currently exists on disk without creating or modifying files.
 pub fn detect_native_host_targets() -> Vec<NativeHostTarget> {
+    #[cfg(not(target_os = "windows"))]
     let manifest_filename = format!("{NATIVE_HOST_NAME}.json");
 
     #[cfg(target_os = "macos")]
@@ -534,6 +535,7 @@ pub fn detect_native_host_targets() -> Vec<NativeHostTarget> {
         .collect()
 }
 
+#[cfg(not(target_os = "windows"))]
 fn home_dir_path() -> PathBuf {
     std::env::var("HOME")
         .ok()

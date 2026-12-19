@@ -115,55 +115,59 @@ pub fn collect_kernel_rule_context(rules: &[ManagedFirewallRule]) -> KernelRuleC
     let mut ctx = KernelRuleContext::default();
     let now = current_unix_ms();
 
-    let blocked_apps: HashSet<String> = rules
-        .iter()
-        .filter(|r| r.enabled && r.action == RuleAction::Block && r.target_type == RuleTargetType::App)
-        .map(|r| {
-            let trimmed = r.target_value.trim();
-            std::path::Path::new(trimmed)
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or(trimmed)
-                .to_ascii_lowercase()
-        })
-        .collect();
-
     #[cfg(target_os = "linux")]
-    if !blocked_apps.is_empty()
-        && let Ok(proc_entries) = fs::read_dir("/proc")
     {
-        for entry in proc_entries.flatten() {
-            let Ok(name) = entry.file_name().into_string() else {
-                continue;
-            };
-            if name.parse::<u32>().is_err() {
-                continue;
-            }
-            let proc_dir = entry.path();
-            let comm = fs::read_to_string(proc_dir.join("comm"))
-                .ok()
-                .map(|s| s.trim().to_ascii_lowercase())
-                .unwrap_or_default();
-            let exe_name = fs::read_link(proc_dir.join("exe"))
-                .ok()
-                .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()))
-                .unwrap_or_default();
+        let blocked_apps: HashSet<String> = rules
+            .iter()
+            .filter(|r| {
+                r.enabled && r.action == RuleAction::Block && r.target_type == RuleTargetType::App
+            })
+            .map(|r| {
+                let trimmed = r.target_value.trim();
+                std::path::Path::new(trimmed)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(trimmed)
+                    .to_ascii_lowercase()
+            })
+            .collect();
 
-            let matched_key = if blocked_apps.contains(&comm) {
-                Some(comm)
-            } else if blocked_apps.contains(&exe_name) {
-                Some(exe_name)
-            } else {
-                None
-            };
+        if !blocked_apps.is_empty()
+            && let Ok(proc_entries) = fs::read_dir("/proc")
+        {
+            for entry in proc_entries.flatten() {
+                let Ok(name) = entry.file_name().into_string() else {
+                    continue;
+                };
+                if name.parse::<u32>().is_err() {
+                    continue;
+                }
+                let proc_dir = entry.path();
+                let comm = fs::read_to_string(proc_dir.join("comm"))
+                    .ok()
+                    .map(|s| s.trim().to_ascii_lowercase())
+                    .unwrap_or_default();
+                let exe_name = fs::read_link(proc_dir.join("exe"))
+                    .ok()
+                    .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()))
+                    .unwrap_or_default();
 
-            if let Some(app_key) = matched_key
-                && let Ok(cgroup_raw) = fs::read_to_string(proc_dir.join("cgroup"))
-                && let Some(parsed) = parse_proc_cgroup_v2_path(&cgroup_raw)
-            {
-                let list = ctx.app_cgroups.entry(app_key).or_default();
-                if !list.contains(&parsed) {
-                    list.push(parsed);
+                let matched_key = if blocked_apps.contains(&comm) {
+                    Some(comm)
+                } else if blocked_apps.contains(&exe_name) {
+                    Some(exe_name)
+                } else {
+                    None
+                };
+
+                if let Some(app_key) = matched_key
+                    && let Ok(cgroup_raw) = fs::read_to_string(proc_dir.join("cgroup"))
+                    && let Some(parsed) = parse_proc_cgroup_v2_path(&cgroup_raw)
+                {
+                    let list = ctx.app_cgroups.entry(app_key).or_default();
+                    if !list.contains(&parsed) {
+                        list.push(parsed);
+                    }
                 }
             }
         }
@@ -399,6 +403,7 @@ pub fn default_firewall_backend() -> Box<dyn FirewallBackend> {
 }
 
 /// Parses Linux `/proc/self/status` contents and returns `true` when effective UID is 0 (root).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn parse_proc_status_is_root(status_content: &str) -> bool {
     for line in status_content.lines() {
         if let Some(rest) = line.strip_prefix("Uid:") {
