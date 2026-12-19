@@ -251,6 +251,10 @@ pub struct PrivacyRuntimeStatus {
     pub active_wireguard_profile_id: Option<String>,
     pub wireguard_backend: String,
     pub wireguard_tool_available: bool,
+    #[serde(default)]
+    pub wireguard_quick_available: bool,
+    #[serde(default)]
+    pub wireguard_command_preview: Option<String>,
     pub tor_socks_reachable: bool,
     pub tor_backend: String,
     pub enforcement_mode: FirewallEnforcementMode,
@@ -1687,6 +1691,8 @@ PersistentKeepalive = 25
             active_wireguard_profile_id: None,
             wireguard_backend: "linux-wireguard".to_string(),
             wireguard_tool_available: true,
+            wireguard_quick_available: false,
+            wireguard_command_preview: None,
             tor_socks_reachable,
             tor_backend: "tor-socks5".to_string(),
             enforcement_mode: FirewallEnforcementMode::DryRun,

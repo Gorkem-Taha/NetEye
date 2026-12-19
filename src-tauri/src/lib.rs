@@ -626,6 +626,11 @@ fn set_wireguard_profile_active_impl(
     profile_id: &str,
     active: bool,
 ) -> Result<PrivacyActionResult, String> {
+    if let Some(daemon) = discover_live_daemon()
+        && let Ok(remote) = daemon.set_wireguard_profile_active(profile_id.to_string(), active)
+    {
+        return Ok(remote);
+    }
     let mut controller = lock_privacy(state)?;
     controller.set_wireguard_profile_active(profile_id, active)
 }

@@ -3339,4 +3339,41 @@ describe("App", () => {
       );
     });
   });
+
+  it("displays WireGuard 0600 key vault status, command preview, and transparent Tor Labs badge", async () => {
+    mockFetchNetworkOverview.mockResolvedValue(makeOverview());
+    mockFetchPrivacyState.mockResolvedValue(
+      makePrivacyState({
+        runtime: {
+          dnsProxyRunning: true,
+          dnsProxyAddress: "127.0.0.1:5354",
+          upstreamTransport: "DoH (HTTPS / TLS 1.3)",
+          dnsCacheEntries: 4,
+          activeWireguardProfileId: null,
+          wireguardBackend: "linux-wireguard",
+          wireguardToolAvailable: true,
+          wireguardQuickAvailable: true,
+          wireguardCommandPreview: "wg-quick up /home/user/.local/share/neteye/wireguard/ne-wg1.conf",
+          torSocksReachable: false,
+          torBackend: "tor-socks5",
+          enforcementMode: "enforced",
+          elevationHint: "Active",
+        },
+      }),
+    );
+
+    render(<App />);
+    await screen.findByTestId("daemon-ipc-status");
+
+    fireEvent.click(screen.getByTestId("tab-privacy"));
+    expect(await screen.findByTestId("wg-vault-badge")).toHaveTextContent(
+      "0600 Key Vault",
+    );
+    expect(screen.getByTestId("wg-command-preview")).toHaveTextContent(
+      "wg-quick up",
+    );
+    expect(screen.getByTestId("tor-labs-badge")).toHaveTextContent(
+      "Labs / External Bridge",
+    );
+  });
 });

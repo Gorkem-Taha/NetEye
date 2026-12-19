@@ -84,6 +84,10 @@ pub enum DaemonIpcRequest {
         port: u16,
     },
     RestoreSystemDns,
+    SetWireguardProfileActive {
+        profile_id: String,
+        active: bool,
+    },
     Shutdown,
 }
 

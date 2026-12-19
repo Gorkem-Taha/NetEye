@@ -230,6 +230,15 @@ impl DaemonSharedControllers {
                 },
                 Err(_) => DaemonIpcResponse::failure("Privacy controller lock was poisoned."),
             },
+            DaemonIpcRequest::SetWireguardProfileActive { profile_id, active } => {
+                match self.privacy.lock() {
+                    Ok(mut guard) => match guard.set_wireguard_profile_active(&profile_id, active) {
+                        Ok(res) => DaemonIpcResponse::success(&res),
+                        Err(err) => DaemonIpcResponse::failure(err),
+                    },
+                    Err(_) => DaemonIpcResponse::failure("Privacy controller lock was poisoned."),
+                }
+            }
             DaemonIpcRequest::Shutdown => {
                 // Failsafe: disarm kill-switch and restore OS DNS on explicit daemon shutdown
                 // so the host is never left without internet access.
@@ -637,6 +646,14 @@ impl DaemonIpcClient {
 
     pub fn restore_system_dns(&self) -> Result<PrivacyActionResult, String> {
         self.send(&DaemonIpcRequest::RestoreSystemDns)
+    }
+
+    pub fn set_wireguard_profile_active(
+        &self,
+        profile_id: String,
+        active: bool,
+    ) -> Result<PrivacyActionResult, String> {
+        self.send(&DaemonIpcRequest::SetWireguardProfileActive { profile_id, active })
     }
 
     pub fn shutdown(&self) -> Result<(), String> {

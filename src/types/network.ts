@@ -418,6 +418,8 @@ export interface PrivacyRuntimeStatus {
   activeWireguardProfileId: string | null;
   wireguardBackend: string;
   wireguardToolAvailable: boolean;
+  wireguardQuickAvailable?: boolean;
+  wireguardCommandPreview?: string | null;
   torSocksReachable: boolean;
   torBackend: string;
   enforcementMode: FirewallEnforcementMode;

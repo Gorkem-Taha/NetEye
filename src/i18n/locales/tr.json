@@ -1235,5 +1235,10 @@
     "back": "Geri",
     "next": "İleri",
     "finish": "NetEye'ı Kullanmaya Başla"
+  },
+  "labs": {
+    "betaBadge": "Labs / Harici Köprü",
+    "wgVaultBadge": "0600 Anahtar Kasası",
+    "torExternalNotice": "Yerel bir Tor servisi (127.0.0.1:9050) gerektirir; yerleşik Tor motoru Labs kapsamında planlanmıştır."
   }
 }
