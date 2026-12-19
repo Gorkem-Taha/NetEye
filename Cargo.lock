@@ -2158,7 +2158,7 @@ dependencies = [
 
 [[package]]
 name = "neteye"
-version = "0.3.0-dev"
+version = "1.0.0-rc.1"
 dependencies = [
  "neteye-core",
  "neteye-platform",
@@ -2171,7 +2171,7 @@ dependencies = [
 
 [[package]]
 name = "neteye-core"
-version = "0.3.0-dev"
+version = "1.0.0-rc.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -2179,7 +2179,7 @@ dependencies = [
 
 [[package]]
 name = "neteye-daemon"
-version = "0.3.0-dev"
+version = "1.0.0-rc.1"
 dependencies = [
  "neteye-core",
  "neteye-platform",
@@ -2189,7 +2189,7 @@ dependencies = [
 
 [[package]]
 name = "neteye-platform"
-version = "0.3.0-dev"
+version = "1.0.0-rc.1"
 dependencies = [
  "neteye-core",
  "rustls",

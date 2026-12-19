@@ -58,7 +58,7 @@ All dependencies across every phase strictly remain **MIT / Apache-2.0 / BSD / I
 
 ---
 
-## Phase 5 — Public Launch, Trust & Distribution
+## Phase 5 — Public Launch, Trust & Distribution *(Completed)*
 **Goal:** Ship signed, auto-updating builds with strong community and commercial-ready repository hygiene.
 
 - **Signed Auto-Updates & Packaging:** `tauri-plugin-updater`, code signing (Windows SmartScreen / SignPath), Winget, Flatpak, AUR, and macOS (`.dmg` + Homebrew) evaluation.

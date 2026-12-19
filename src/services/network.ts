@@ -3825,7 +3825,7 @@ export async function fetchDaemonStatus(): Promise<DaemonIpcStatus> {
   }
   return {
     connected: false,
-    version: "0.3.0-dev",
+    version: "1.0.0-rc.1",
     pid: null,
     isPrivileged: false,
     enforcementMode: "dry_run",
