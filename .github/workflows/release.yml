@@ -153,7 +153,30 @@ jobs:
 
       - name: Build Tauri Windows installers
         shell: pwsh
-        run: pnpm tauri build --bundles msi,nsis
+        run: |
+          $ErrorActionPreference = "Stop"
+          $conf = Get-Content "src-tauri\tauri.conf.json" -Raw | ConvertFrom-Json
+          $ver = [string]$conf.version
+          if ($ver -match '^(\d+\.\d+\.\d+)-(.+)$') {
+            $base = $Matches[1]
+            $pre = $Matches[2]
+            if ($pre -match '^\d+$' -and [int]$pre -le 65535) {
+              pnpm tauri build --bundles msi,nsis
+            } else {
+              $msiVer = if ($pre -match '(\d+)') {
+                $num = [Math]::Min([int]$Matches[1], 65535)
+                "$base-$num"
+              } else {
+                $base
+              }
+              Write-Host "WiX MSI requires numeric-only pre-release; overriding Windows bundle version $ver -> $msiVer"
+              New-Item -ItemType Directory -Force -Path target | Out-Null
+              @{ version = $msiVer } | ConvertTo-Json -Compress | Set-Content -Path "target\tauri-windows-bundle.json" -Encoding utf8NoBOM
+              pnpm tauri build --bundles msi,nsis --config "target\tauri-windows-bundle.json"
+            }
+          } else {
+            pnpm tauri build --bundles msi,nsis
+          }
 
       - name: Build standalone neteye-daemon binary
         shell: pwsh

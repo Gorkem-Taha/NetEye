@@ -301,6 +301,7 @@ mod tests {
             .store_config(&summary.id, &conf)
             .expect("store config")
             .expect("path returned");
+        assert!(stored.exists());
         assert!(vault.has_stored_config(&summary.id));
 
         #[cfg(unix)]
