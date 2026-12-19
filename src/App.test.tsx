@@ -7,7 +7,9 @@ import type {
   AndroidStateSnapshot,
   BrowserActionResult,
   BrowserCompanionStateSnapshot,
+  DaemonIpcStatus,
   DeepNetworkInventory,
+  DesktopPreferences,
   DnsCheckResult,
   FirewallStateSnapshot,
   LiveTelemetrySnapshot,
@@ -138,6 +140,12 @@ const mockSampleLiveTelemetry = vi.fn<() => Promise<LiveTelemetrySnapshot>>();
 const mockResetTelemetryStats = vi.fn<() => Promise<LiveTelemetrySnapshot>>();
 const mockExportSecurityReport =
   vi.fn<(format: "markdown" | "json") => Promise<string>>();
+const mockFetchDaemonStatus = vi.fn<() => Promise<DaemonIpcStatus>>();
+const mockFetchDesktopPreferences = vi.fn<() => Promise<DesktopPreferences>>();
+const mockSetMinimizeToTray =
+  vi.fn<(enabled: boolean) => Promise<DesktopPreferences>>();
+const mockImportDnsBlocklist =
+  vi.fn<(content: string) => Promise<PrivacyActionResult>>();
 
 vi.mock("./services/network", () => ({
   fetchNetworkOverview: () => mockFetchNetworkOverview(),
@@ -219,6 +227,10 @@ vi.mock("./services/network", () => ({
   resetTelemetryStats: () => mockResetTelemetryStats(),
   exportSecurityReport: (format: "markdown" | "json") =>
     mockExportSecurityReport(format),
+  fetchDaemonStatus: () => mockFetchDaemonStatus(),
+  fetchDesktopPreferences: () => mockFetchDesktopPreferences(),
+  setMinimizeToTray: (enabled: boolean) => mockSetMinimizeToTray(enabled),
+  importDnsBlocklist: (content: string) => mockImportDnsBlocklist(content),
   isTauriRuntime: () => true,
 }));
 
@@ -1136,8 +1148,40 @@ describe("App", () => {
     mockSampleLiveTelemetry.mockReset();
     mockResetTelemetryStats.mockReset();
     mockExportSecurityReport.mockReset();
+    mockFetchDaemonStatus.mockReset();
+    mockFetchDesktopPreferences.mockReset();
+    mockSetMinimizeToTray.mockReset();
+    mockImportDnsBlocklist.mockReset();
 
     window.localStorage.clear();
+
+    mockFetchDaemonStatus.mockResolvedValue({
+      connected: true,
+      version: "0.3.0-dev",
+      pid: 4242,
+      isPrivileged: true,
+      enforcementMode: "enforced",
+      socketPath: "/run/neteye/neteye.sock",
+      uptimeSecs: 120,
+      killSwitchActive: false,
+      dnsProxyRunning: true,
+      dnsProxyAddress: "127.0.0.1:5354",
+      hint: "Kernel nftables enforcement is active.",
+    });
+    mockFetchDesktopPreferences.mockResolvedValue({
+      minimizeToTray: true,
+      traySupported: true,
+    });
+    mockSetMinimizeToTray.mockImplementation(async (enabled) => ({
+      minimizeToTray: enabled,
+      traySupported: true,
+    }));
+    mockImportDnsBlocklist.mockResolvedValue({
+      success: true,
+      message: "Imported 2 new blocklist domains (total active rules: 62).",
+      enforcementMode: "enforced",
+      state: makePrivacyState({ totalBlocklistEntries: 62 }),
+    });
 
     mockFetchDeepNetworkInventory.mockResolvedValue(makeInventory());
     mockFetchLiveTrafficSnapshot.mockResolvedValue(makeTraffic());
@@ -2963,5 +3007,68 @@ describe("App", () => {
     expect(
       within(jumpedTable).queryByText("rogue-bin"),
     ).not.toBeInTheDocument();
+  });
+
+  it("displays daemon IPC status, toggles tray minimization, renders provider enrichment, and imports community blocklists", async () => {
+    mockFetchNetworkOverview.mockResolvedValue(makeOverview());
+    const baseTraffic = makeTraffic();
+    mockFetchLiveTrafficSnapshot.mockResolvedValue({
+      ...baseTraffic,
+      connections: baseTraffic.connections.map((c) =>
+        c.id === "conn-safe"
+          ? {
+              ...c,
+              remoteOrg: "Cloudflare DNS",
+              remoteCategory: "DNS / Privacy",
+              domainSource: "dns_cache",
+            }
+          : c,
+      ),
+    });
+
+    render(<App />);
+
+    expect(await screen.findByTestId("daemon-ipc-status")).toHaveTextContent(
+      "Daemon: Enforced",
+    );
+
+    const trayToggle = screen.getByTestId("tray-minimize-toggle");
+    expect(trayToggle).toHaveTextContent("Tray: ON");
+    fireEvent.click(trayToggle);
+    await waitFor(() => {
+      expect(mockSetMinimizeToTray).toHaveBeenCalledWith(false);
+    });
+    expect(screen.getByTestId("tray-minimize-toggle")).toHaveTextContent(
+      "Tray: OFF",
+    );
+
+    // Live Traffic displays offline provider badge and filters by provider name
+    fireEvent.click(screen.getByTestId("tab-traffic"));
+    const trafficTable = await screen.findByTestId("live-traffic-table");
+    expect(
+      within(trafficTable).getByTestId("conn-org-conn-safe"),
+    ).toHaveTextContent("Cloudflare DNS");
+
+    fireEvent.change(screen.getByTestId("traffic-search-input"), {
+      target: { value: "Cloudflare" },
+    });
+    expect(within(trafficTable).getByText("firefox")).toBeInTheDocument();
+    expect(
+      within(trafficTable).queryByText("rogue-bin"),
+    ).not.toBeInTheDocument();
+
+    // Privacy tab supports bulk hosts/AdGuard blocklist import
+    fireEvent.click(screen.getByTestId("tab-privacy"));
+    const textarea = await screen.findByTestId("dns-bulk-import-textarea");
+    fireEvent.change(textarea, {
+      target: { value: "0.0.0.0 tracker.test\n||ads.test^" },
+    });
+    fireEvent.click(screen.getByTestId("dns-bulk-import-submit"));
+
+    await waitFor(() => {
+      expect(mockImportDnsBlocklist).toHaveBeenCalledWith(
+        "0.0.0.0 tracker.test\n||ads.test^",
+      );
+    });
   });
 });

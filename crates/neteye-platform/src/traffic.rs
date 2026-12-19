@@ -5,13 +5,14 @@ use std::sync::{Mutex, OnceLock};
 use neteye_core::{
     ListeningPort, LiveConnection, LiveTrafficSnapshot, RiskLevel, ThreatIntelDb,
     TrafficDirection, TrafficRiskSummary, TransportProtocol, assess_listening_port,
-    assess_live_connection, is_encrypted_standard_port, is_exposed_bind_address,
+    assess_live_connection, enrich_endpoint, is_encrypted_standard_port, is_exposed_bind_address,
     service_hint_for_port,
 };
 
 #[cfg(not(target_os = "windows"))]
 use crate::current_unix_ms;
 use crate::parsers::RawSocketEntry;
+use crate::tls_dns::global_dns_snooping_cache;
 
 /// Resolved process identity associated with a socket inode.
 #[derive(Debug, Clone)]
@@ -136,12 +137,25 @@ pub(crate) fn build_traffic_snapshot(
             }
         };
 
+        let dns_cache = global_dns_snooping_cache();
+        let (remote_host, domain_source) =
+            if let Some(domain) = dns_cache.lookup_str(&socket.remote_address, collected_at_unix_ms)
+            {
+                (Some(domain), Some("dns_cache".to_string()))
+            } else {
+                (None, None)
+            };
+
+        let enriched = enrich_endpoint(&socket.remote_address, remote_host.as_deref());
+        let remote_org = enriched.as_ref().map(|e| e.organization.to_string());
+        let remote_category = enriched.as_ref().map(|e| e.category.to_string());
+
         let (risk_level, risk_reasons, threat_category, prompt_recommended) =
             assess_live_connection(
                 direction,
                 &socket.remote_address,
                 socket.remote_port,
-                None,
+                remote_host.as_deref(),
                 process_known,
                 threat_db,
             );
@@ -165,7 +179,10 @@ pub(crate) fn build_traffic_snapshot(
             local_port: socket.local_port,
             remote_address: socket.remote_address,
             remote_port: socket.remote_port,
-            remote_host: None,
+            remote_host,
+            remote_org,
+            remote_category,
+            domain_source,
             pid: proc_info.map(|info| info.pid),
             process_name: proc_info.and_then(|info| info.name.clone()),
             process_path: proc_info.and_then(|info| info.path.clone()),

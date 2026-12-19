@@ -46,6 +46,12 @@ pub struct LiveConnection {
     pub remote_address: String,
     pub remote_port: u16,
     pub remote_host: Option<String>,
+    #[serde(default)]
+    pub remote_org: Option<String>,
+    #[serde(default)]
+    pub remote_category: Option<String>,
+    #[serde(default)]
+    pub domain_source: Option<String>,
     pub pid: Option<u32>,
     pub process_name: Option<String>,
     pub process_path: Option<String>,
@@ -147,6 +153,9 @@ mod tests {
                 remote_address: "1.1.1.1".to_string(),
                 remote_port: 443,
                 remote_host: Some("one.one.one.one".to_string()),
+                remote_org: Some("Cloudflare DNS".to_string()),
+                remote_category: Some("DNS / Privacy".to_string()),
+                domain_source: Some("dns_cache".to_string()),
                 pid: Some(1234),
                 process_name: Some("firefox".to_string()),
                 process_path: Some("/usr/bin/firefox".to_string()),

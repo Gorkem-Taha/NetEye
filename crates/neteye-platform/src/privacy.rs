@@ -18,10 +18,15 @@ use neteye_core::{
     LeakProtectionConfig, MAX_RECENT_DNS_QUERIES, NetworkOverview, PrivacyActionResult,
     PrivacyPolicyState, PrivacyRuntimeStatus, PrivacyStateSnapshot, SplitTunnelMode, TorConfig,
     TorRoutingMode, WireGuardProfileSummary, build_dns_nxdomain_response,
-    build_dns_servfail_response, evaluate_leak_audit, normalize_domain, parse_dns_query_name,
-    parse_wireguard_config, validate_custom_dns_endpoint, validate_dns_domain,
+    build_dns_servfail_response, evaluate_leak_audit, normalize_domain, parse_blocklist_text,
+    parse_dns_query_name, parse_wireguard_config, validate_custom_dns_endpoint,
+    validate_dns_domain,
 };
 
+use crate::tls_dns::{
+    describe_upstream_transport, forward_dns_over_https, forward_dns_over_tls,
+    global_dns_snooping_cache, record_dns_response_in_snooping_cache,
+};
 use crate::{NetworkInspector, current_unix_ms};
 
 /// Secret WireGuard key material held exclusively in process memory (never serialized to disk).
@@ -32,10 +37,11 @@ struct WireGuardProfileSecrets {
     peer_public_key: String,
 }
 
-/// Shared DNS proxy configuration, query counters, and recent query ring buffer.
+/// Shared DNS proxy configuration, blocklist engine, query counters, and recent query ring buffer.
 #[derive(Debug, Clone)]
 pub struct DnsProxySharedState {
     pub settings: DnsFilterSettings,
+    pub engine: DnsBlocklistEngine,
     pub blocked_queries_count: u64,
     pub allowed_queries_count: u64,
     pub recent_dns_queries: Vec<DnsQueryLogEntry>,
@@ -45,6 +51,7 @@ impl DnsProxySharedState {
     fn new(settings: DnsFilterSettings) -> Self {
         Self {
             settings,
+            engine: DnsBlocklistEngine::new(),
             blocked_queries_count: 0,
             allowed_queries_count: 0,
             recent_dns_queries: Vec::new(),
@@ -236,6 +243,27 @@ fn forward_dns_query_udp(packet: &[u8], upstream: SocketAddr) -> Option<Vec<u8>>
     Some(response[..len].to_vec())
 }
 
+fn forward_dns_upstream(
+    packet: &[u8],
+    protocol: DnsProtocol,
+    provider: DnsProviderPreset,
+    custom_endpoint: Option<&str>,
+) -> Option<Vec<u8>> {
+    let tls_timeout = Duration::from_millis(2_500);
+    match protocol {
+        DnsProtocol::Doh => {
+            forward_dns_over_https(packet, provider, custom_endpoint, tls_timeout).ok()
+        }
+        DnsProtocol::Dot => {
+            forward_dns_over_tls(packet, provider, custom_endpoint, tls_timeout).ok()
+        }
+        DnsProtocol::System => {
+            let upstream = resolve_upstream_udp_addr(provider, custom_endpoint);
+            forward_dns_query_udp(packet, upstream)
+        }
+    }
+}
+
 /// Running handle for the local loopback UDP DNS filter proxy (`127.0.0.1:<port>`).
 ///
 /// Automatically signals shutdown and joins its background thread on [`Self::stop`] or `Drop`.
@@ -268,7 +296,6 @@ impl LocalDnsProxyHandle {
         let join_handle = thread::Builder::new()
             .name("neteye-dns-proxy".to_string())
             .spawn(move || {
-                let engine = DnsBlocklistEngine::new();
                 let mut buf = [0u8; 4096];
 
                 while !worker_stop.load(Ordering::Relaxed) {
@@ -279,15 +306,16 @@ impl LocalDnsProxyHandle {
                                 continue;
                             };
 
-                            let (result, provider, custom_endpoint) = {
+                            let (result, protocol, provider, custom_endpoint) = {
                                 let Ok(mut guard) = shared.lock() else {
                                     break;
                                 };
-                                let result = engine.evaluate_domain(&qname, &guard.settings);
+                                let result = guard.engine.evaluate_domain(&qname, &guard.settings);
+                                let protocol = guard.settings.protocol;
                                 let provider = guard.settings.provider;
                                 let custom_endpoint = guard.settings.custom_endpoint.clone();
                                 guard.record_query(&result, current_unix_ms());
-                                (result, provider, custom_endpoint)
+                                (result, protocol, provider, custom_endpoint)
                             };
 
                             if result.blocked {
@@ -295,10 +323,14 @@ impl LocalDnsProxyHandle {
                                     let _ = socket.send_to(&resp, src);
                                 }
                             } else {
-                                let upstream =
-                                    resolve_upstream_udp_addr(provider, custom_endpoint.as_deref());
-                                match forward_dns_query_udp(packet, upstream) {
+                                match forward_dns_upstream(
+                                    packet,
+                                    protocol,
+                                    provider,
+                                    custom_endpoint.as_deref(),
+                                ) {
                                     Some(reply) => {
+                                        record_dns_response_in_snooping_cache(&reply);
                                         let _ = socket.send_to(&reply, src);
                                     }
                                     None => {
@@ -538,16 +570,28 @@ impl PrivacyController {
 
     /// Returns the complete current Privacy Shield snapshot.
     pub fn snapshot(&self) -> PrivacyStateSnapshot {
-        let (dns, blocked_queries_count, allowed_queries_count, recent_dns_queries) =
-            match self.shared_dns.lock() {
-                Ok(guard) => (
-                    guard.settings.clone(),
-                    guard.blocked_queries_count,
-                    guard.allowed_queries_count,
-                    guard.recent_dns_queries.clone(),
-                ),
-                Err(_) => (DnsFilterSettings::default(), 0, 0, Vec::new()),
-            };
+        let (
+            dns,
+            blocked_queries_count,
+            allowed_queries_count,
+            total_blocklist_entries,
+            recent_dns_queries,
+        ) = match self.shared_dns.lock() {
+            Ok(guard) => (
+                guard.settings.clone(),
+                guard.blocked_queries_count,
+                guard.allowed_queries_count,
+                guard.engine.total_entries(),
+                guard.recent_dns_queries.clone(),
+            ),
+            Err(_) => (
+                DnsFilterSettings::default(),
+                0,
+                0,
+                self.dns_engine.total_entries(),
+                Vec::new(),
+            ),
+        };
 
         let runtime = self.build_runtime_status();
         let active_wg_endpoint = self.active_wireguard_endpoint();
@@ -579,7 +623,7 @@ impl PrivacyController {
             dns,
             blocked_queries_count,
             allowed_queries_count,
-            total_blocklist_entries: self.dns_engine.total_entries(),
+            total_blocklist_entries,
             recent_dns_queries,
             wireguard_profiles: self.wireguard_profiles.clone(),
             tor: self.tor.clone(),
@@ -806,11 +850,38 @@ impl PrivacyController {
         let now = current_unix_ms();
         let result = {
             let mut guard = self.lock_dns()?;
-            let res = self.dns_engine.evaluate_domain(&normalized, &guard.settings);
+            let res = guard.engine.evaluate_domain(&normalized, &guard.settings);
             guard.record_query(&res, now);
             res
         };
         Ok(result)
+    }
+
+    /// Bulk-imports domains from hosts, AdGuard `||domain^`, or plain domain list text into the
+    /// live DNS filter engine without requiring a restart.
+    pub fn import_blocklist_text(&mut self, content: &str) -> Result<PrivacyActionResult, String> {
+        let parsed = parse_blocklist_text(content);
+        if parsed.is_empty() {
+            return Err(
+                "No valid domain entries found in the provided blocklist text.".to_string(),
+            );
+        }
+
+        let (added, total) = {
+            let mut guard = self.lock_dns()?;
+            let added = guard.engine.import_domains(parsed);
+            (added, guard.engine.total_entries())
+        };
+
+        let snapshot = self.snapshot();
+        Ok(PrivacyActionResult {
+            success: true,
+            message: format!(
+                "Imported {added} new blocklist domains (total active rules: {total})."
+            ),
+            enforcement_mode: snapshot.runtime.enforcement_mode,
+            state: snapshot,
+        })
     }
 
     /// Parses and imports a WireGuard `.conf` profile, keeping private key material in memory only.
@@ -1099,10 +1170,17 @@ impl PrivacyController {
     fn build_runtime_status(&self) -> PrivacyRuntimeStatus {
         let (_has_priv, _nft_avail, wg_available, enforcement_mode, elevation_hint) =
             detect_privacy_platform_caps();
+        let protocol = self
+            .shared_dns
+            .lock()
+            .map(|g| g.settings.protocol)
+            .unwrap_or(DnsProtocol::Doh);
 
         PrivacyRuntimeStatus {
             dns_proxy_running: self.dns_proxy.is_some(),
             dns_proxy_address: self.dns_proxy.as_ref().map(LocalDnsProxyHandle::address_string),
+            upstream_transport: describe_upstream_transport(protocol),
+            dns_cache_entries: global_dns_snooping_cache().len(),
             active_wireguard_profile_id: self.active_wireguard_profile_id(),
             wireguard_backend: wireguard_backend_name().to_string(),
             wireguard_tool_available: wg_available,

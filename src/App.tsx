@@ -64,12 +64,15 @@ import {
   exportSecurityReport,
   fetchAndroidState,
   fetchBrowserCompanionState,
+  fetchDaemonStatus,
   fetchDeepNetworkInventory,
+  fetchDesktopPreferences,
   fetchFirewallState,
   fetchLiveTrafficSnapshot,
   fetchNetworkOverview,
   fetchPrivacyState,
   fetchServiceAppAtlas,
+  importDnsBlocklist,
   importWireguardProfile,
   isTauriRuntime,
   removeBrowserExemptDomain,
@@ -89,6 +92,7 @@ import {
   setDnsProxyRunning,
   setFirewallSettings,
   setKillSwitch,
+  setMinimizeToTray,
   setWireguardProfileActive,
   syncBrowserCompanionTelemetry,
   terminateFlaggedProcess,
@@ -114,7 +118,9 @@ import type {
   AndroidStateSnapshot,
   BrowserActionResult,
   BrowserCompanionStateSnapshot,
+  DaemonIpcStatus,
   DeepNetworkInventory,
+  DesktopPreferences,
   DnsCheckResult,
   FirewallEnforcementMode,
   FirewallStateSnapshot,
@@ -248,6 +254,10 @@ export function App() {
   const [overview, setOverview] = useState<NetworkOverview | null>(null);
   const [traffic, setTraffic] = useState<LiveTrafficSnapshot | null>(null);
   const [firewall, setFirewall] = useState<FirewallStateSnapshot | null>(null);
+  const [daemonStatus, setDaemonStatus] = useState<DaemonIpcStatus | null>(null);
+  const [desktopPrefs, setDesktopPrefs] = useState<DesktopPreferences | null>(
+    null,
+  );
   const [telemetry, setTelemetry] = useState<LiveTelemetrySnapshot | null>(
     null,
   );
@@ -451,12 +461,16 @@ export function App() {
           firewallResult,
           telemetryResult,
           inventoryResult,
+          daemonResult,
+          prefsResult,
         ] = await Promise.allSettled([
           fetchNetworkOverview(),
           fetchLiveTrafficSnapshot(),
           fetchFirewallState(),
           sampleLiveTelemetry(),
           fetchDeepNetworkInventory(),
+          fetchDaemonStatus(),
+          fetchDesktopPreferences(),
         ]);
 
         if (!active) return;
@@ -486,6 +500,14 @@ export function App() {
         if (inventoryResult.status === "fulfilled") {
           setInventory(inventoryResult.value);
           fetchedLazyRef.current.inventory = true;
+        }
+
+        if (daemonResult.status === "fulfilled") {
+          setDaemonStatus(daemonResult.value);
+        }
+
+        if (prefsResult.status === "fulfilled") {
+          setDesktopPrefs(prefsResult.value);
         }
       } finally {
         if (active) {
@@ -973,6 +995,29 @@ export function App() {
     },
     [],
   );
+
+  const handleImportDnsBlocklist = useCallback(
+    async (content: string) => {
+      setPrivacyBusy(true);
+      try {
+        const result = await importDnsBlocklist(content);
+        applyPrivacyActionResult(result);
+      } finally {
+        setPrivacyBusy(false);
+      }
+    },
+    [applyPrivacyActionResult],
+  );
+
+  const handleToggleMinimizeToTray = useCallback(async () => {
+    const next = !(desktopPrefs?.minimizeToTray ?? true);
+    try {
+      const updated = await setMinimizeToTray(next);
+      setDesktopPrefs(updated);
+    } catch {
+      // Ignore preference update failure
+    }
+  }, [desktopPrefs]);
 
   const handleImportWireguardProfile = useCallback(
     async (name: string, configText: string) => {
@@ -1900,12 +1945,64 @@ export function App() {
         </nav>
       </div>
 
-      {/* Sidebar Footer: Kill-Switch, Beginner Guide, TR/EN */}
+      {/* Sidebar Footer: Daemon IPC Status, Kill-Switch, Beginner Guide, TR/EN */}
       <div
         className={`flex flex-col gap-2 border-t border-[#222938] ${
           collapsed ? "items-center p-2" : "p-3"
         }`}
       >
+        {/* Daemon IPC & Tray Status Strip */}
+        {!collapsed && daemonStatus && (
+          <div className="flex items-center justify-between gap-1.5 rounded-md border border-[#222938] bg-[#0e1117] px-2 py-1 text-[10px]">
+            <span
+              data-testid="daemon-ipc-status"
+              title={daemonStatus.hint}
+              className={`inline-flex items-center gap-1.5 truncate font-medium ${
+                daemonStatus.connected && daemonStatus.isPrivileged
+                  ? "text-emerald-300"
+                  : daemonStatus.connected
+                    ? "text-sky-300"
+                    : "text-slate-400"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                  daemonStatus.connected && daemonStatus.isPrivileged
+                    ? "bg-emerald-400"
+                    : daemonStatus.connected
+                      ? "bg-sky-400"
+                      : "bg-slate-500"
+                }`}
+                aria-hidden="true"
+              />
+              <span className="truncate">
+                {daemonStatus.connected
+                  ? daemonStatus.isPrivileged
+                    ? t("daemon.connectedPrivileged")
+                    : t("daemon.connectedUnprivileged")
+                  : t("daemon.offlineLocal")}
+              </span>
+            </span>
+            {desktopPrefs && (
+              <button
+                type="button"
+                data-testid="tray-minimize-toggle"
+                title={t("daemon.trayTooltip")}
+                onClick={() => void handleToggleMinimizeToTray()}
+                className={`shrink-0 cursor-pointer rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold transition ${
+                  desktopPrefs.minimizeToTray
+                    ? "border-sky-500/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25"
+                    : "border-[#222938] bg-[#171c26] text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                {desktopPrefs.minimizeToTray
+                  ? t("daemon.trayMinimizeOn")
+                  : t("daemon.trayMinimizeOff")}
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Emergency Kill-Switch */}
         <div className={`flex items-center gap-1.5 ${collapsed ? "w-full justify-center" : ""}`}>
           <button
@@ -2399,6 +2496,7 @@ export function App() {
                     onAddDnsCustomDomain={handleAddDnsCustomDomain}
                     onRemoveDnsCustomDomain={handleRemoveDnsCustomDomain}
                     onTestDnsDomain={handleTestDnsDomain}
+                    onImportDnsBlocklist={handleImportDnsBlocklist}
                     onImportWireguardProfile={handleImportWireguardProfile}
                     onSetWireguardProfileActive={handleSetWireguardProfileActive}
                     onUpdateWireguardSplitTunnel={

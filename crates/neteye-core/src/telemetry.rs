@@ -1286,6 +1286,9 @@ mod tests {
             remote_address: remote_address.to_string(),
             remote_port,
             remote_host: None,
+            remote_org: None,
+            remote_category: None,
+            domain_source: None,
             pid: Some(1000),
             process_name: process_name.map(str::to_string),
             process_path: process_name.map(|p| format!("/usr/bin/{p}")),
@@ -1711,6 +1714,8 @@ mod tests {
             runtime: PrivacyRuntimeStatus {
                 dns_proxy_running: true,
                 dns_proxy_address: Some("127.0.0.1:5354".to_string()),
+                upstream_transport: "DoH (TLS)".to_string(),
+                dns_cache_entries: 0,
                 active_wireguard_profile_id: Some("wg-1".to_string()),
                 wireguard_backend: "wg-quick".to_string(),
                 wireguard_tool_available: true,

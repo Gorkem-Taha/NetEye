@@ -108,3 +108,4 @@ Her aktif bağlantı, süreç ve ağ olayı `neteye-core` risk motoru tarafında
 - **Şeffaf Dış İstekler:** Tehdit listesi güncellemesi veya dış IP/ASN testi yalnızca kullanıcı açıkça izin verdiğinde ve görünür biçimde yapılır.
 - **En Az Yetki:** Arayüz normal kullanıcı haklarıyla çalışır; ağ engelleme/paket yakalama yalnızca izole `neteye-daemon` servisi tarafından yürütülür. Yetki verilmediğinde uygulama çökmez, salt-okunur izleme modunda çalışır ve ne için yetki gerektiğini açıklar.
 - **Kasa ve Proje Takibi:** `~/projects/NetEye` reposu + `~/OWogBrain/20-Projects/NetEye/Status.md`.
+- **v1.0 Üretim Yol Haritası:** Faz 0–5 beta temelinin üzerine inşa edilen v1.0 fazlı üretim planı (Kalıcı Daemon + IPC, System Tray, Gerçek DoH/DoT, Domain/Org Zenginleştirme, Gerçek Çekirdek Firewall, UX/Geçmiş, Android `smoltcp`, Dağıtım) için bkz. [`docs/ROADMAP_V1.md`](./docs/ROADMAP_V1.md).

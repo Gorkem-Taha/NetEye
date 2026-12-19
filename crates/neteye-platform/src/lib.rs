@@ -1,17 +1,23 @@
 pub mod android;
 pub mod browser;
+pub mod daemon_ipc;
 pub mod diagnostics;
 pub mod firewall;
 pub mod inventory;
 pub mod parsers;
 pub mod privacy;
 pub mod telemetry;
+pub mod tls_dns;
 pub mod traffic;
 pub mod windows;
 
 pub use android::{AndroidController, parse_adb_devices_output, probe_adb_devices};
 pub use browser::{
     BrowserCompanionController, COMPANION_HEARTBEAT_TIMEOUT_MS, detect_native_host_targets,
+};
+pub use daemon_ipc::{
+    DaemonIpcClient, DaemonIpcServerHandle, DaemonSharedControllers, daemon_socket_candidates,
+    probe_daemon_ipc_status, resolve_default_server_socket_path,
 };
 pub use firewall::{
     FirewallBackend, FirewallController, SystemFirewallBackend, default_firewall_backend,
@@ -22,6 +28,10 @@ pub use privacy::{
     generate_privacy_nftables_script,
 };
 pub use telemetry::TelemetryController;
+pub use tls_dns::{
+    DnsSnoopingCache, describe_upstream_transport, forward_dns_over_https, forward_dns_over_tls,
+    global_dns_snooping_cache, https_get_plain_text,
+};
 
 use std::net::IpAddr;
 use std::time::{SystemTime, UNIX_EPOCH};
