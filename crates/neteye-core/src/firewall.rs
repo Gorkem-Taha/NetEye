@@ -198,6 +198,15 @@ pub struct FirewallCapabilities {
     pub elevation_hint: String,
 }
 
+/// Describes how a specific managed firewall rule is enforced at the OS/kernel level.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleEnforcementDetail {
+    pub rule_id: String,
+    pub mechanism: String,
+    pub resolved_targets: Vec<String>,
+}
+
 /// Complete firewall state snapshot returned to the UI and daemon CLI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -206,6 +215,8 @@ pub struct FirewallStateSnapshot {
     pub interactive_mode_enabled: bool,
     pub exfiltration_threshold_kbps: u64,
     pub rules: Vec<ManagedFirewallRule>,
+    #[serde(default)]
+    pub enforcement_details: Vec<RuleEnforcementDetail>,
     pub trusted_processes: Vec<ProcessIntegrityRecord>,
     pub pending_prompts: Vec<PendingPrompt>,
     pub recent_events: Vec<SecurityEvent>,
@@ -859,6 +870,7 @@ mod tests {
                 note: Some("C2 host".to_string()),
                 created_at_unix_ms: 1_700_000_000_000,
             }],
+            enforcement_details: vec![],
             trusted_processes: vec![ProcessIntegrityRecord {
                 process_name: "firefox".to_string(),
                 executable_path: "/usr/bin/firefox".to_string(),

@@ -1674,6 +1674,7 @@ mod tests {
                 note: Some("Block C2".to_string()),
                 created_at_unix_ms: 1_700_000_000_000,
             }],
+            enforcement_details: vec![],
             trusted_processes: vec![],
             pending_prompts: vec![],
             recent_events: vec![],
@@ -1726,6 +1727,8 @@ mod tests {
             },
             privacy_nftables_preview: "table inet neteye_privacy {}".to_string(),
             last_leak_audit: None,
+            system_dns: None,
+            blocklist_feeds: vec![],
         };
 
         let mut acc = TelemetryAccumulator::new();

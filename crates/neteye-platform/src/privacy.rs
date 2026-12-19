@@ -23,6 +23,8 @@ use neteye_core::{
     validate_dns_domain,
 };
 
+use crate::blocklist_feeds::BlocklistFeedStore;
+use crate::system_dns::SystemDnsManager;
 use crate::tls_dns::{
     describe_upstream_transport, forward_dns_over_https, forward_dns_over_tls,
     global_dns_snooping_cache, record_dns_response_in_snooping_cache,
@@ -519,6 +521,8 @@ pub struct PrivacyController {
     shared_dns: Arc<Mutex<DnsProxySharedState>>,
     dns_engine: DnsBlocklistEngine,
     dns_proxy: Option<LocalDnsProxyHandle>,
+    system_dns: SystemDnsManager,
+    feed_store: BlocklistFeedStore,
     wireguard_profiles: Vec<WireGuardProfileSummary>,
     wireguard_secrets: HashMap<String, WireGuardProfileSecrets>,
     tor: TorConfig,
@@ -554,10 +558,31 @@ impl PrivacyController {
             .and_then(|raw| serde_json::from_str::<PrivacyPolicyState>(&raw).ok())
             .unwrap_or_default();
 
+        let (system_dns, feed_store) = if storage_path.is_some() {
+            (
+                SystemDnsManager::with_default_storage(),
+                BlocklistFeedStore::with_default_storage(),
+            )
+        } else {
+            (
+                SystemDnsManager::new_in_memory(),
+                BlocklistFeedStore::new_in_memory(),
+            )
+        };
+
+        let mut shared_state = DnsProxySharedState::new(persisted.dns);
+        // Load previously downloaded offline community blocklists without any network calls.
+        let cached_domains = feed_store.load_all_cached_domains();
+        if !cached_domains.is_empty() {
+            shared_state.engine.import_domains(cached_domains);
+        }
+
         Self {
-            shared_dns: Arc::new(Mutex::new(DnsProxySharedState::new(persisted.dns))),
+            shared_dns: Arc::new(Mutex::new(shared_state)),
             dns_engine: DnsBlocklistEngine::new(),
             dns_proxy: None,
+            system_dns,
+            feed_store,
             wireguard_profiles: persisted.wireguard_profiles,
             wireguard_secrets: HashMap::new(),
             tor: persisted.tor,
@@ -619,6 +644,14 @@ impl PrivacyController {
             self.tor.socks_port,
         );
 
+        let listen_port = self
+            .dns_proxy
+            .as_ref()
+            .map(LocalDnsProxyHandle::port)
+            .unwrap_or(dns.listen_port);
+        let system_dns = Some(self.system_dns.status(listen_port));
+        let blocklist_feeds = self.feed_store.list_feeds();
+
         PrivacyStateSnapshot {
             dns,
             blocked_queries_count,
@@ -631,6 +664,8 @@ impl PrivacyController {
             runtime,
             privacy_nftables_preview,
             last_leak_audit: self.last_leak_audit.clone(),
+            system_dns,
+            blocklist_feeds,
         }
     }
 
@@ -737,8 +772,13 @@ impl PrivacyController {
                 format!("Started local DNS filter proxy on {addr}.")
             }
         } else if let Some(existing) = self.dns_proxy.take() {
+            let port = existing.port();
             let addr = existing.address_string();
             existing.stop();
+            // Failsafe: if OS DNS was redirected to NetEye, restore it cleanly when proxy stops.
+            if self.system_dns.status(port).backup_present {
+                let _ = self.system_dns.restore_original(port);
+            }
             format!("Stopped local DNS filter proxy on {addr}.")
         } else {
             "Local DNS filter proxy is already stopped.".to_string()
@@ -878,6 +918,71 @@ impl PrivacyController {
             success: true,
             message: format!(
                 "Imported {added} new blocklist domains (total active rules: {total})."
+            ),
+            enforcement_mode: snapshot.runtime.enforcement_mode,
+            state: snapshot,
+        })
+    }
+
+    /// Redirects host OS DNS to NetEye's local encrypted DNS proxy (backing up original settings).
+    pub fn apply_system_dns_redirect(&mut self) -> Result<PrivacyActionResult, String> {
+        let port = self
+            .dns_proxy
+            .as_ref()
+            .map(LocalDnsProxyHandle::port)
+            .unwrap_or_else(|| {
+                self.shared_dns
+                    .lock()
+                    .map(|g| g.settings.listen_port)
+                    .unwrap_or(neteye_core::DEFAULT_DNS_PROXY_PORT)
+            });
+        let (dns_status, message) = self.system_dns.apply_redirect(port)?;
+        let snapshot = self.snapshot();
+        Ok(PrivacyActionResult {
+            success: true,
+            message,
+            enforcement_mode: dns_status.enforcement_mode,
+            state: snapshot,
+        })
+    }
+
+    /// Restores host OS DNS settings from the saved NetEye backup.
+    pub fn restore_system_dns(&mut self) -> Result<PrivacyActionResult, String> {
+        let port = self
+            .dns_proxy
+            .as_ref()
+            .map(LocalDnsProxyHandle::port)
+            .unwrap_or_else(|| {
+                self.shared_dns
+                    .lock()
+                    .map(|g| g.settings.listen_port)
+                    .unwrap_or(neteye_core::DEFAULT_DNS_PROXY_PORT)
+            });
+        let (dns_status, message) = self.system_dns.restore_original(port)?;
+        let snapshot = self.snapshot();
+        Ok(PrivacyActionResult {
+            success: true,
+            message,
+            enforcement_mode: dns_status.enforcement_mode,
+            state: snapshot,
+        })
+    }
+
+    /// Explicitly downloads and caches a curated community blocklist feed over HTTPS (opt-in)
+    /// and immediately activates its domains in the live DNS engine.
+    pub fn refresh_blocklist_feed(&mut self, feed_id: &str) -> Result<PrivacyActionResult, String> {
+        let (info, domains) = self.feed_store.fetch_and_cache_feed(feed_id)?;
+        let (added, total) = {
+            let mut guard = self.lock_dns()?;
+            let added = guard.engine.import_domains(domains);
+            (added, guard.engine.total_entries())
+        };
+        let snapshot = self.snapshot();
+        Ok(PrivacyActionResult {
+            success: true,
+            message: format!(
+                "Updated '{}' ({} domains, {} newly activated; total rules: {}).",
+                info.name, info.domain_count, added, total
             ),
             enforcement_mode: snapshot.runtime.enforcement_mode,
             state: snapshot,

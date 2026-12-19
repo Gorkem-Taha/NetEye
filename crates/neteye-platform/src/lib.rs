@@ -1,4 +1,5 @@
 pub mod android;
+pub mod blocklist_feeds;
 pub mod browser;
 pub mod daemon_ipc;
 pub mod diagnostics;
@@ -6,12 +7,14 @@ pub mod firewall;
 pub mod inventory;
 pub mod parsers;
 pub mod privacy;
+pub mod system_dns;
 pub mod telemetry;
 pub mod tls_dns;
 pub mod traffic;
 pub mod windows;
 
 pub use android::{AndroidController, parse_adb_devices_output, probe_adb_devices};
+pub use blocklist_feeds::{BlocklistFeedStore, CURATED_BLOCKLIST_FEEDS, CuratedFeedSpec};
 pub use browser::{
     BrowserCompanionController, COMPANION_HEARTBEAT_TIMEOUT_MS, detect_native_host_targets,
 };
@@ -20,12 +23,16 @@ pub use daemon_ipc::{
     probe_daemon_ipc_status, resolve_default_server_socket_path,
 };
 pub use firewall::{
-    FirewallBackend, FirewallController, SystemFirewallBackend, default_firewall_backend,
-    generate_nftables_script,
+    FirewallBackend, FirewallController, KernelRuleContext, SystemFirewallBackend,
+    collect_kernel_rule_context, default_firewall_backend, generate_nftables_script,
+    generate_nftables_script_with_context, parse_proc_cgroup_v2_path,
 };
 pub use privacy::{
     DnsProxySharedState, LocalDnsProxyHandle, PrivacyController, check_tor_socks_reachable,
     generate_privacy_nftables_script,
+};
+pub use system_dns::{
+    SystemDnsManager, build_system_dns_command_preview, is_safe_interface_name,
 };
 pub use telemetry::TelemetryController;
 pub use tls_dns::{

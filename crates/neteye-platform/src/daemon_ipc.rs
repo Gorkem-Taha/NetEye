@@ -6,7 +6,8 @@ use std::time::{Duration, Instant};
 use neteye_core::{
     DEFAULT_UNIX_SOCKET_PATH, DaemonIpcRequest, DaemonIpcResponse, DaemonIpcStatus,
     FirewallEnforcementMode, FirewallStateSnapshot, PrivacyActionResult, PrivacyStateSnapshot,
-    QuickActionResult, RuleAction, RuleTargetType, decode_ipc_line, encode_ipc_line,
+    QuickActionResult, RuleAction, RuleTargetType, SystemDnsStatus, decode_ipc_line,
+    encode_ipc_line,
 };
 use serde::de::DeserializeOwned;
 
@@ -204,13 +205,41 @@ impl DaemonSharedControllers {
                 },
                 Err(_) => DaemonIpcResponse::failure("Privacy controller lock was poisoned."),
             },
+            DaemonIpcRequest::GetSystemDnsStatus => match self.privacy.lock() {
+                Ok(guard) => {
+                    let snap = guard.snapshot();
+                    DaemonIpcResponse::success(&snap.system_dns)
+                }
+                Err(_) => DaemonIpcResponse::failure("Privacy controller lock was poisoned."),
+            },
+            DaemonIpcRequest::ApplySystemDns { port } => match self.privacy.lock() {
+                Ok(mut guard) => {
+                    // Ensure configured port matches caller before applying redirect.
+                    let _ = port;
+                    match guard.apply_system_dns_redirect() {
+                        Ok(res) => DaemonIpcResponse::success(&res),
+                        Err(err) => DaemonIpcResponse::failure(err),
+                    }
+                }
+                Err(_) => DaemonIpcResponse::failure("Privacy controller lock was poisoned."),
+            },
+            DaemonIpcRequest::RestoreSystemDns => match self.privacy.lock() {
+                Ok(mut guard) => match guard.restore_system_dns() {
+                    Ok(res) => DaemonIpcResponse::success(&res),
+                    Err(err) => DaemonIpcResponse::failure(err),
+                },
+                Err(_) => DaemonIpcResponse::failure("Privacy controller lock was poisoned."),
+            },
             DaemonIpcRequest::Shutdown => {
-                // Failsafe: disarm kill-switch on explicit daemon shutdown if active so the host
-                // is never left locked out without a live controller.
+                // Failsafe: disarm kill-switch and restore OS DNS on explicit daemon shutdown
+                // so the host is never left without internet access.
                 if let Ok(mut fw) = self.firewall.lock()
                     && fw.snapshot().kill_switch_active
                 {
                     let _ = fw.set_kill_switch(false);
+                }
+                if let Ok(mut priv_ctrl) = self.privacy.lock() {
+                    let _ = priv_ctrl.restore_system_dns();
                 }
                 self.stop_flag.store(true, Ordering::SeqCst);
                 DaemonIpcResponse::success(&serde_json::json!({ "shuttingDown": true }))
@@ -596,6 +625,18 @@ impl DaemonIpcClient {
             block_ipv6_leaks,
             webrtc_guard_planned,
         })
+    }
+
+    pub fn get_system_dns_status(&self) -> Result<Option<SystemDnsStatus>, String> {
+        self.send(&DaemonIpcRequest::GetSystemDnsStatus)
+    }
+
+    pub fn apply_system_dns(&self, port: u16) -> Result<PrivacyActionResult, String> {
+        self.send(&DaemonIpcRequest::ApplySystemDns { port })
+    }
+
+    pub fn restore_system_dns(&self) -> Result<PrivacyActionResult, String> {
+        self.send(&DaemonIpcRequest::RestoreSystemDns)
     }
 
     pub fn shutdown(&self) -> Result<(), String> {

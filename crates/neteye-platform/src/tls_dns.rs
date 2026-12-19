@@ -82,6 +82,28 @@ impl DnsSnoopingCache {
         self.lookup(normalized, now_unix_ms)
     }
 
+    /// Returns all non-expired IP addresses previously observed for `domain` (or its subdomains).
+    pub fn lookup_ips_for_domain(&self, domain: &str, now_unix_ms: u64) -> Vec<IpAddr> {
+        let target = domain.trim().trim_end_matches('.').to_ascii_lowercase();
+        if target.is_empty() {
+            return Vec::new();
+        }
+        let Ok(guard) = self.entries.lock() else {
+            return Vec::new();
+        };
+        let mut ips = Vec::new();
+        for (&ip, entry) in guard.iter() {
+            if now_unix_ms.saturating_sub(entry.observed_at_unix_ms) > DNS_CACHE_TTL_MS {
+                continue;
+            }
+            if neteye_core::domain_matches(&entry.domain, &target) && !ips.contains(&ip) {
+                ips.push(ip);
+            }
+        }
+        ips.sort();
+        ips
+    }
+
     /// Returns the number of currently cached IP→Domain mappings.
     pub fn len(&self) -> usize {
         self.entries.lock().map(|g| g.len()).unwrap_or(0)

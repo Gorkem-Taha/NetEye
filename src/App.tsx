@@ -61,6 +61,7 @@ import {
   addBrowserExemptDomain,
   addDnsCustomDomain,
   addFirewallRule,
+  applySystemDnsRedirect,
   exportSecurityReport,
   fetchAndroidState,
   fetchBrowserCompanionState,
@@ -75,6 +76,7 @@ import {
   importDnsBlocklist,
   importWireguardProfile,
   isTauriRuntime,
+  refreshBlocklistFeed,
   removeBrowserExemptDomain,
   removeDnsCustomDomain,
   removeFirewallRule,
@@ -82,6 +84,7 @@ import {
   removeWireguardProfile,
   resetTelemetryStats,
   resolveSecurityPrompt,
+  restoreSystemDns,
   runNetworkDiagnostics,
   runPrivacyLeakAudit,
   sampleLiveTelemetry,
@@ -1001,6 +1004,39 @@ export function App() {
       setPrivacyBusy(true);
       try {
         const result = await importDnsBlocklist(content);
+        applyPrivacyActionResult(result);
+      } finally {
+        setPrivacyBusy(false);
+      }
+    },
+    [applyPrivacyActionResult],
+  );
+
+  const handleApplySystemDnsRedirect = useCallback(async () => {
+    setPrivacyBusy(true);
+    try {
+      const result = await applySystemDnsRedirect();
+      applyPrivacyActionResult(result);
+    } finally {
+      setPrivacyBusy(false);
+    }
+  }, [applyPrivacyActionResult]);
+
+  const handleRestoreSystemDns = useCallback(async () => {
+    setPrivacyBusy(true);
+    try {
+      const result = await restoreSystemDns();
+      applyPrivacyActionResult(result);
+    } finally {
+      setPrivacyBusy(false);
+    }
+  }, [applyPrivacyActionResult]);
+
+  const handleRefreshBlocklistFeed = useCallback(
+    async (feedId: string) => {
+      setPrivacyBusy(true);
+      try {
+        const result = await refreshBlocklistFeed(feedId);
         applyPrivacyActionResult(result);
       } finally {
         setPrivacyBusy(false);
@@ -2497,6 +2533,9 @@ export function App() {
                     onRemoveDnsCustomDomain={handleRemoveDnsCustomDomain}
                     onTestDnsDomain={handleTestDnsDomain}
                     onImportDnsBlocklist={handleImportDnsBlocklist}
+                    onApplySystemDnsRedirect={handleApplySystemDnsRedirect}
+                    onRestoreSystemDns={handleRestoreSystemDns}
+                    onRefreshBlocklistFeed={handleRefreshBlocklistFeed}
                     onImportWireguardProfile={handleImportWireguardProfile}
                     onSetWireguardProfileActive={handleSetWireguardProfileActive}
                     onUpdateWireguardSplitTunnel={

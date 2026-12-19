@@ -299,11 +299,18 @@ export interface FirewallCapabilities {
   elevationHint: string;
 }
 
+export interface RuleEnforcementDetail {
+  ruleId: string;
+  mechanism: string;
+  resolvedTargets: string[];
+}
+
 export interface FirewallStateSnapshot {
   killSwitchActive: boolean;
   interactiveModeEnabled: boolean;
   exfiltrationThresholdKbps: number;
   rules: ManagedFirewallRule[];
+  enforcementDetails?: RuleEnforcementDetail[];
   trustedProcesses: ProcessIntegrityRecord[];
   pendingPrompts: PendingPrompt[];
   recentEvents: SecurityEvent[];
@@ -437,6 +444,31 @@ export interface LeakAuditReport {
   auditedAtUnixMs: number;
 }
 
+export interface SystemDnsStatus {
+  backend: string;
+  activeInterface: string | null;
+  redirectedToNeteye: boolean;
+  currentDnsServers: string[];
+  backupDnsServers: string[];
+  backupPresent: boolean;
+  enforcementMode: FirewallEnforcementMode;
+  commandPreview: string;
+  hint: string;
+}
+
+export interface BlocklistFeedInfo {
+  id: string;
+  name: string;
+  category: string;
+  license: string;
+  sourceUrl: string;
+  description: string;
+  cached: boolean;
+  domainCount: number;
+  sha256Preview: string | null;
+  updatedAtUnixMs: number | null;
+}
+
 export interface PrivacyStateSnapshot {
   dns: DnsFilterSettings;
   blockedQueriesCount: number;
@@ -449,6 +481,8 @@ export interface PrivacyStateSnapshot {
   runtime: PrivacyRuntimeStatus;
   privacyNftablesPreview: string;
   lastLeakAudit: LeakAuditReport | null;
+  systemDns?: SystemDnsStatus | null;
+  blocklistFeeds?: BlocklistFeedInfo[];
 }
 
 export interface PrivacyActionResult {

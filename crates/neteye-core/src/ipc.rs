@@ -79,6 +79,11 @@ pub enum DaemonIpcRequest {
         block_ipv6_leaks: bool,
         webrtc_guard_planned: Option<bool>,
     },
+    GetSystemDnsStatus,
+    ApplySystemDns {
+        port: u16,
+    },
+    RestoreSystemDns,
     Shutdown,
 }
 

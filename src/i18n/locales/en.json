@@ -1146,6 +1146,36 @@
     "bulkImportSubtitle": "Paste hosts (0.0.0.0 domain), AdGuard (||domain^), or plain domain lists (Hagezi, OISD, StevenBlack).",
     "bulkImportPlaceholder": "0.0.0.0 tracker.example.com\n||ads.example.net^",
     "bulkImportButton": "Import Domains",
-    "bulkImporting": "Importing..."
+    "bulkImporting": "Importing...",
+    "mechanisms": {
+      "nftables_ip": "Kernel IP",
+      "nftables_port": "Kernel Port",
+      "nftables_cgroup_v2": "Kernel cgroup v2",
+      "dns_and_ip_kernel": "DNS + Kernel IP",
+      "dns_proxy_block": "DNS Proxy",
+      "policy_watch": "Policy Watch"
+    },
+    "systemDns": {
+      "title": "One-Click System DNS Redirect",
+      "subtitle": "Route all device DNS lookups through NetEye's local encrypted DoH/DoT proxy with automatic backup and failsafe restore.",
+      "backend": "Backend",
+      "interface": "Interface",
+      "redirected": "Redirected to NetEye",
+      "notRedirected": "Using OS Default DNS",
+      "backupSaved": "Backup Saved",
+      "applyButton": "Redirect OS DNS",
+      "restoreButton": "Restore Original DNS",
+      "applying": "Applying...",
+      "restoring": "Restoring..."
+    },
+    "feeds": {
+      "title": "Curated Community Blocklists (Opt-In)",
+      "subtitle": "Offline-first: nothing is downloaded automatically. Click Update to fetch verified lists over HTTPS and cache them locally.",
+      "cached": "Cached Offline",
+      "notCached": "Not Downloaded",
+      "domainsCount": "{{count}} domains",
+      "updateButton": "Download & Apply",
+      "updating": "Downloading..."
+    }
   }
 }

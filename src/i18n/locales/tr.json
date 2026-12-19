@@ -1146,6 +1146,36 @@
     "bulkImportSubtitle": "Hosts (0.0.0.0 domain), AdGuard (||domain^) veya düz domain listelerini yapıştırın (Hagezi, OISD, StevenBlack).",
     "bulkImportPlaceholder": "0.0.0.0 tracker.example.com\n||ads.example.net^",
     "bulkImportButton": "Domainleri İçe Aktar",
-    "bulkImporting": "İçe aktarılıyor..."
+    "bulkImporting": "İçe aktarılıyor...",
+    "mechanisms": {
+      "nftables_ip": "Çekirdek IP",
+      "nftables_port": "Çekirdek Port",
+      "nftables_cgroup_v2": "Çekirdek cgroup v2",
+      "dns_and_ip_kernel": "DNS + Çekirdek IP",
+      "dns_proxy_block": "DNS Proxy",
+      "policy_watch": "Politika İzleme"
+    },
+    "systemDns": {
+      "title": "Tek Tık Sistem DNS Yönlendirme",
+      "subtitle": "Tüm cihaz DNS sorgularını otomatik yedekleme ve güvenli geri alma ile NetEye şifreli DoH/DoT proxy'sine yönlendirin.",
+      "backend": "Altyapı",
+      "interface": "Arayüz",
+      "redirected": "NetEye'a Yönlendirildi",
+      "notRedirected": "Sistem Varsayılan DNS",
+      "backupSaved": "Yedek Alındı",
+      "applyButton": "Sistem DNS'ini Yönlendir",
+      "restoreButton": "Orijinal DNS'e Dön",
+      "applying": "Uygulanıyor...",
+      "restoring": "Geri alınıyor..."
+    },
+    "feeds": {
+      "title": "Küratörlü Topluluk Engelleme Listeleri (İsteğe Bağlı)",
+      "subtitle": "Çevrimdışı-öncelikli: otomatik indirme yapılmaz. İndir & Uygula'ya bastığınızda liste HTTPS üzerinden doğrulanıp yerele önbelleklenir.",
+      "cached": "Çevrimdışı Önbellekte",
+      "notCached": "İndirilmedi",
+      "domainsCount": "{{count}} domain",
+      "updateButton": "İndir & Uygula",
+      "updating": "İndiriliyor..."
+    }
   }
 }

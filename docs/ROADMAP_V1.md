@@ -6,7 +6,7 @@ All dependencies across every phase strictly remain **MIT / Apache-2.0 / BSD / I
 
 ---
 
-## Phase 1 — Persistent Daemon, IPC, System Tray, Real DoH/DoT & Traffic Enrichment *(Active)*
+## Phase 1 — Persistent Daemon, IPC, System Tray, Real DoH/DoT & Traffic Enrichment *(Completed)*
 **Goal:** Make core desktop protection real instead of dry-run, keep NetEye running quietly in the system tray, encrypt DNS upstream traffic, and show human-readable domains & organizations instead of raw IPs.
 
 - **Persistent `neteye-daemon` & Local IPC (`--serve`):**
@@ -28,7 +28,7 @@ All dependencies across every phase strictly remain **MIT / Apache-2.0 / BSD / I
 
 ---
 
-## Phase 2 — Real Kernel App/Domain Firewall & One-Click System DNS
+## Phase 2 — Real Kernel App/Domain Firewall & One-Click System DNS *(Completed)*
 **Goal:** Enforce per-application and per-domain rules at the OS kernel level and pause suspicious first-time connections until the user decides.
 
 - **Linux:** cgroup v2 / `NFQUEUE` or eBPF (`aya`, MIT/Apache-2.0) per-process filtering and real connection hold for *"Was This Action Initiated By You?"* prompts.

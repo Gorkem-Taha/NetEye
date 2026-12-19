@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 #[cfg(target_os = "linux")]
 use std::io::Write;
@@ -11,10 +11,11 @@ use neteye_core::{
     DeepNetworkInventory, FirewallCapabilities, FirewallEnforcementMode, FirewallPolicyState,
     FirewallStateSnapshot, LiveTrafficSnapshot, ManagedFirewallRule, PendingPrompt,
     ProcessIntegrityRecord, PromptDecision, PromptTrigger, QuickActionResult, RiskLevel,
-    RuleAction, RuleTargetType, SecurityEvent, SecurityEventKind, evaluate_snapshot_for_prompts,
-    validate_rule_target,
+    RuleAction, RuleEnforcementDetail, RuleTargetType, SecurityEvent, SecurityEventKind,
+    evaluate_snapshot_for_prompts, validate_rule_target,
 };
 
+use crate::tls_dns::global_dns_snooping_cache;
 use crate::{NetworkInspector, current_unix_ms};
 
 /// Parsed and strictly validated IP or CIDR target safe to emit into an nftables statement.
@@ -53,15 +54,157 @@ fn sanitize_nft_comment(raw: &str) -> String {
         .to_string()
 }
 
+/// Resolved runtime targets (Linux cgroup v2 scopes and domain→IP mappings) used to emit
+/// real kernel `nftables` rules for `app` and `domain` block rules.
+#[derive(Debug, Clone, Default)]
+pub struct KernelRuleContext {
+    /// Map from lowercase process name (or exe basename) to unique `(level, cgroup_path)` tuples.
+    pub app_cgroups: HashMap<String, Vec<(usize, String)>>,
+    /// Map from lowercase domain name to resolved IPv4/IPv6 addresses (from DNS cache / OS).
+    pub domain_ips: HashMap<String, Vec<IpAddr>>,
+}
+
+/// Validates and parses an isolated application cgroup v2 path from Linux `/proc/<pid>/cgroup`.
+///
+/// Refuses root (`/`), top-level system slices, and shared interactive login session scopes
+/// (`session-*.scope`, `init.scope`) so blocking a single app can never accidentally block the
+/// entire desktop session.
+pub fn parse_proc_cgroup_v2_path(cgroup_content: &str) -> Option<(usize, String)> {
+    for line in cgroup_content.lines() {
+        let Some(raw_path) = line.strip_prefix("0::") else {
+            continue;
+        };
+        let trimmed = raw_path.trim().trim_start_matches('/').trim_end_matches('/');
+        if trimmed.is_empty() || trimmed.len() > 240 {
+            return None;
+        }
+        if !trimmed.chars().all(|ch| {
+            ch.is_ascii_alphanumeric() || matches!(ch, '/' | '.' | '-' | '_' | '@' | ':')
+        }) {
+            return None;
+        }
+        let segments: Vec<&str> = trimmed.split('/').filter(|s| !s.is_empty()).collect();
+        // Must be at least 2 levels deep and end in an app-specific scope/service (not a shared login session).
+        if segments.len() < 2 {
+            return None;
+        }
+        let leaf = *segments.last()?;
+        if leaf == "init.scope"
+            || leaf.starts_with("session-")
+            || leaf == "user.slice"
+            || leaf == "system.slice"
+            || leaf == "app.slice"
+        {
+            return None;
+        }
+        // Only target dedicated app scopes/services (systemd desktop app scopes, snap, flatpak, services).
+        let is_dedicated = trimmed.contains("app.slice/")
+            || leaf.starts_with("app-")
+            || leaf.starts_with("snap.")
+            || leaf.ends_with(".service");
+        if !is_dedicated {
+            return None;
+        }
+        return Some((segments.len(), trimmed.to_string()));
+    }
+    None
+}
+
+/// Collects live Linux `cgroup v2` scopes for blocked apps and cached IPs for blocked domains.
+pub fn collect_kernel_rule_context(rules: &[ManagedFirewallRule]) -> KernelRuleContext {
+    let mut ctx = KernelRuleContext::default();
+    let now = current_unix_ms();
+
+    let blocked_apps: HashSet<String> = rules
+        .iter()
+        .filter(|r| r.enabled && r.action == RuleAction::Block && r.target_type == RuleTargetType::App)
+        .map(|r| {
+            let trimmed = r.target_value.trim();
+            std::path::Path::new(trimmed)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or(trimmed)
+                .to_ascii_lowercase()
+        })
+        .collect();
+
+    #[cfg(target_os = "linux")]
+    if !blocked_apps.is_empty()
+        && let Ok(proc_entries) = fs::read_dir("/proc")
+    {
+        for entry in proc_entries.flatten() {
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
+            if name.parse::<u32>().is_err() {
+                continue;
+            }
+            let proc_dir = entry.path();
+            let comm = fs::read_to_string(proc_dir.join("comm"))
+                .ok()
+                .map(|s| s.trim().to_ascii_lowercase())
+                .unwrap_or_default();
+            let exe_name = fs::read_link(proc_dir.join("exe"))
+                .ok()
+                .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()))
+                .unwrap_or_default();
+
+            let matched_key = if blocked_apps.contains(&comm) {
+                Some(comm)
+            } else if blocked_apps.contains(&exe_name) {
+                Some(exe_name)
+            } else {
+                None
+            };
+
+            if let Some(app_key) = matched_key
+                && let Ok(cgroup_raw) = fs::read_to_string(proc_dir.join("cgroup"))
+                && let Some(parsed) = parse_proc_cgroup_v2_path(&cgroup_raw)
+            {
+                let list = ctx.app_cgroups.entry(app_key).or_default();
+                if !list.contains(&parsed) {
+                    list.push(parsed);
+                }
+            }
+        }
+    }
+
+    let dns_cache = global_dns_snooping_cache();
+    for rule in rules.iter().filter(|r| {
+        r.enabled && r.action == RuleAction::Block && r.target_type == RuleTargetType::Domain
+    }) {
+        let domain_key = rule.target_value.trim().trim_matches('.').to_ascii_lowercase();
+        let ips = dns_cache.lookup_ips_for_domain(&domain_key, now);
+        if !ips.is_empty() {
+            ctx.domain_ips.insert(domain_key, ips);
+        }
+    }
+
+    ctx
+}
+
 /// Generates an atomic `nftables` script for `table inet neteye`.
 ///
-/// All IP addresses, CIDR ranges, and port numbers are strictly parsed before emission so
-/// unsanitized user strings can never be injected into nftables statements.
+/// All IP addresses, CIDR ranges, port numbers, and cgroup paths are strictly validated before
+/// emission so unsanitized user strings can never be injected into nftables statements.
 pub fn generate_nftables_script(
     rules: &[ManagedFirewallRule],
     kill_switch_active: bool,
 ) -> String {
+    let (script, _details) =
+        generate_nftables_script_with_context(rules, kill_switch_active, &KernelRuleContext::default());
+    script
+}
+
+/// Generates an atomic `nftables` script together with per-rule enforcement details using
+/// resolved Linux `cgroup v2` scopes and cached domain→IP mappings.
+pub fn generate_nftables_script_with_context(
+    rules: &[ManagedFirewallRule],
+    kill_switch_active: bool,
+    ctx: &KernelRuleContext,
+) -> (String, Vec<RuleEnforcementDetail>) {
     let mut lines = Vec::new();
+    let mut details = Vec::new();
     lines.push("add table inet neteye".to_string());
     lines.push("flush table inet neteye".to_string());
     lines.push("table inet neteye {".to_string());
@@ -82,7 +225,7 @@ pub fn generate_nftables_script(
         lines.push("        type filter hook forward priority 0; policy drop;".to_string());
         lines.push("    }".to_string());
         lines.push("}".to_string());
-        return lines.join("\n");
+        return (lines.join("\n"), details);
     }
 
     let mut input_rules: Vec<String> = Vec::new();
@@ -98,10 +241,20 @@ pub fn generate_nftables_script(
                 Some(ValidatedIpTarget::V4(v4)) => {
                     input_rules.push(format!("        ip saddr {v4} drop"));
                     output_rules.push(format!("        ip daddr {v4} drop"));
+                    details.push(RuleEnforcementDetail {
+                        rule_id: rule.id.clone(),
+                        mechanism: "nftables_ip".to_string(),
+                        resolved_targets: vec![v4],
+                    });
                 }
                 Some(ValidatedIpTarget::V6(v6)) => {
                     input_rules.push(format!("        ip6 saddr {v6} drop"));
                     output_rules.push(format!("        ip6 daddr {v6} drop"));
+                    details.push(RuleEnforcementDetail {
+                        rule_id: rule.id.clone(),
+                        mechanism: "nftables_ip".to_string(),
+                        resolved_targets: vec![v6],
+                    });
                 }
                 None => {}
             },
@@ -117,22 +270,81 @@ pub fn generate_nftables_script(
                     output_rules.push(format!("        udp dport {port} drop"));
                     output_rules.push(format!("        tcp sport {port} drop"));
                     output_rules.push(format!("        udp sport {port} drop"));
+                    details.push(RuleEnforcementDetail {
+                        rule_id: rule.id.clone(),
+                        mechanism: "nftables_port".to_string(),
+                        resolved_targets: vec![format!("tcp/udp:{port}")],
+                    });
                 }
             }
             RuleTargetType::App => {
                 let safe = sanitize_nft_comment(&rule.target_value);
-                if !safe.is_empty() {
+                let app_key = std::path::Path::new(rule.target_value.trim())
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(rule.target_value.trim())
+                    .to_ascii_lowercase();
+
+                if let Some(cgroups) = ctx.app_cgroups.get(&app_key)
+                    && !cgroups.is_empty()
+                {
+                    let mut resolved = Vec::new();
+                    for (level, cg_path) in cgroups {
+                        output_rules.push(format!(
+                            "        socket cgroupv2 level {level} \"{cg_path}\" drop"
+                        ));
+                        resolved.push(cg_path.clone());
+                    }
+                    details.push(RuleEnforcementDetail {
+                        rule_id: rule.id.clone(),
+                        mechanism: "nftables_cgroup_v2".to_string(),
+                        resolved_targets: resolved,
+                    });
+                } else if !safe.is_empty() {
                     policy_comments.push(format!(
-                        "    # app block '{safe}' (enforced by user-space policy; daemon/cgroup enforcement in Phase 3)"
+                        "    # app block '{safe}' (awaiting dedicated cgroup v2 scope or active process match)"
                     ));
+                    details.push(RuleEnforcementDetail {
+                        rule_id: rule.id.clone(),
+                        mechanism: "policy_watch".to_string(),
+                        resolved_targets: vec![],
+                    });
                 }
             }
             RuleTargetType::Domain => {
                 let safe = sanitize_nft_comment(&rule.target_value);
-                if !safe.is_empty() {
+                let domain_key = rule.target_value.trim().trim_matches('.').to_ascii_lowercase();
+                if let Some(ips) = ctx.domain_ips.get(&domain_key)
+                    && !ips.is_empty()
+                {
+                    let mut resolved = Vec::new();
+                    for ip in ips {
+                        match ip {
+                            IpAddr::V4(v4) => {
+                                input_rules.push(format!("        ip saddr {v4} drop"));
+                                output_rules.push(format!("        ip daddr {v4} drop"));
+                            }
+                            IpAddr::V6(v6) => {
+                                input_rules.push(format!("        ip6 saddr {v6} drop"));
+                                output_rules.push(format!("        ip6 daddr {v6} drop"));
+                            }
+                        }
+                        resolved.push(ip.to_string());
+                    }
+                    details.push(RuleEnforcementDetail {
+                        rule_id: rule.id.clone(),
+                        mechanism: "dns_and_ip_kernel".to_string(),
+                        resolved_targets: resolved,
+                    });
+                } else if !safe.is_empty() {
                     policy_comments.push(format!(
-                        "    # domain block '{safe}' (enforced by user-space policy; DNS/daemon enforcement in Phase 3)"
+                        "    # domain block '{safe}' (enforced via local encrypted DNS proxy; kernel IPs attach automatically on resolution)"
                     ));
+                    details.push(RuleEnforcementDetail {
+                        rule_id: rule.id.clone(),
+                        mechanism: "dns_proxy_block".to_string(),
+                        resolved_targets: vec![domain_key],
+                    });
                 }
             }
         }
@@ -161,7 +373,7 @@ pub fn generate_nftables_script(
     lines.push("    }".to_string());
     lines.push("}".to_string());
 
-    lines.join("\n")
+    (lines.join("\n"), details)
 }
 
 /// Platform abstraction for kernel firewall synchronization and process termination.
@@ -309,7 +521,9 @@ impl FirewallBackend for SystemFirewallBackend {
 
         #[cfg(not(target_os = "windows"))]
         {
-            let script = generate_nftables_script(rules, kill_switch_active);
+            let ctx = collect_kernel_rule_context(rules);
+            let (script, _details) =
+                generate_nftables_script_with_context(rules, kill_switch_active, &ctx);
 
             #[cfg(target_os = "linux")]
             {
@@ -457,25 +671,33 @@ impl FirewallController {
     /// Returns the complete firewall state snapshot, including live backend capabilities and
     /// generated policy script preview.
     pub fn snapshot(&self) -> FirewallStateSnapshot {
+        let ctx = collect_kernel_rule_context(&self.policy.rules);
+        let (linux_preview, enforcement_details) = generate_nftables_script_with_context(
+            &self.policy.rules,
+            self.policy.kill_switch_active,
+            &ctx,
+        );
+
         #[cfg(target_os = "windows")]
         let nftables_preview = format!(
             "{}\n\n# --- Cross-platform nftables reference ---\n{}",
-            crate::windows::generate_windows_firewall_script(
+            crate::windows::generate_windows_firewall_script_with_context(
                 &self.policy.rules,
                 self.policy.kill_switch_active,
+                &ctx.domain_ips,
             ),
-            generate_nftables_script(&self.policy.rules, self.policy.kill_switch_active),
+            linux_preview,
         );
 
         #[cfg(not(target_os = "windows"))]
-        let nftables_preview =
-            generate_nftables_script(&self.policy.rules, self.policy.kill_switch_active);
+        let nftables_preview = linux_preview;
 
         FirewallStateSnapshot {
             kill_switch_active: self.policy.kill_switch_active,
             interactive_mode_enabled: self.policy.interactive_mode_enabled,
             exfiltration_threshold_kbps: self.policy.exfiltration_threshold_kbps,
             rules: self.policy.rules.clone(),
+            enforcement_details,
             trusted_processes: self.policy.trusted_processes.clone(),
             pending_prompts: self.pending_prompts.clone(),
             recent_events: self.policy.recent_events.clone(),
@@ -1673,5 +1895,74 @@ mod tests {
                 .terminate_flagged_process(std::process::id(), Some("neteye".to_string()))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn parses_isolated_cgroup_v2_scopes_and_rejects_shared_sessions() {
+        let valid = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-firefox-1234.scope\n";
+        let (level, path) = parse_proc_cgroup_v2_path(valid).expect("parse app cgroup");
+        assert_eq!(level, 5);
+        assert_eq!(
+            path,
+            "user.slice/user-1000.slice/user@1000.service/app.slice/app-firefox-1234.scope"
+        );
+
+        assert!(parse_proc_cgroup_v2_path("0::/\n").is_none());
+        assert!(parse_proc_cgroup_v2_path("0::/init.scope\n").is_none());
+        assert!(
+            parse_proc_cgroup_v2_path("0::/user.slice/user-1000.slice/session-2.scope\n").is_none()
+        );
+        // Reject injection characters
+        assert!(
+            parse_proc_cgroup_v2_path("0::/user.slice/app.slice/app-foo\";drop\n").is_none()
+        );
+    }
+
+    #[test]
+    fn emits_real_cgroup_v2_and_domain_ip_kernel_nftables_rules() {
+        let rules = vec![
+            ManagedFirewallRule {
+                id: "r-app".to_string(),
+                target_type: RuleTargetType::App,
+                target_value: "firefox".to_string(),
+                action: RuleAction::Block,
+                enabled: true,
+                note: None,
+                created_at_unix_ms: 1,
+            },
+            ManagedFirewallRule {
+                id: "r-dom".to_string(),
+                target_type: RuleTargetType::Domain,
+                target_value: "tracker.example.com".to_string(),
+                action: RuleAction::Block,
+                enabled: true,
+                note: None,
+                created_at_unix_ms: 2,
+            },
+        ];
+
+        let mut ctx = KernelRuleContext::default();
+        ctx.app_cgroups.insert(
+            "firefox".to_string(),
+            vec![(
+                5,
+                "user.slice/user-1000.slice/user@1000.service/app.slice/app-firefox-1234.scope"
+                    .to_string(),
+            )],
+        );
+        ctx.domain_ips.insert(
+            "tracker.example.com".to_string(),
+            vec!["198.51.100.44".parse().unwrap()],
+        );
+
+        let (script, details) = generate_nftables_script_with_context(&rules, false, &ctx);
+        assert!(script.contains(
+            "socket cgroupv2 level 5 \"user.slice/user-1000.slice/user@1000.service/app.slice/app-firefox-1234.scope\" drop"
+        ));
+        assert!(script.contains("ip daddr 198.51.100.44 drop"));
+        assert!(script.contains("ip saddr 198.51.100.44 drop"));
+        assert_eq!(details.len(), 2);
+        assert_eq!(details[0].mechanism, "nftables_cgroup_v2");
+        assert_eq!(details[1].mechanism, "dns_and_ip_kernel");
     }
 }

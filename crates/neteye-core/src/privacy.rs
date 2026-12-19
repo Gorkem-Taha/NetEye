@@ -290,6 +290,37 @@ pub struct LeakAuditReport {
     pub audited_at_unix_ms: u64,
 }
 
+/// Status of host OS DNS redirection to NetEye's local encrypted DNS proxy.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemDnsStatus {
+    pub backend: String,
+    pub active_interface: Option<String>,
+    pub redirected_to_neteye: bool,
+    pub current_dns_servers: Vec<String>,
+    pub backup_dns_servers: Vec<String>,
+    pub backup_present: bool,
+    pub enforcement_mode: FirewallEnforcementMode,
+    pub command_preview: String,
+    pub hint: String,
+}
+
+/// Metadata and local offline cache status for an opt-in curated community DNS blocklist feed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlocklistFeedInfo {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub license: String,
+    pub source_url: String,
+    pub description: String,
+    pub cached: bool,
+    pub domain_count: usize,
+    pub sha256_preview: Option<String>,
+    pub updated_at_unix_ms: Option<u64>,
+}
+
 /// Complete privacy shield state snapshot returned to the UI and daemon CLI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -305,6 +336,10 @@ pub struct PrivacyStateSnapshot {
     pub runtime: PrivacyRuntimeStatus,
     pub privacy_nftables_preview: String,
     pub last_leak_audit: Option<LeakAuditReport>,
+    #[serde(default)]
+    pub system_dns: Option<SystemDnsStatus>,
+    #[serde(default)]
+    pub blocklist_feeds: Vec<BlocklistFeedInfo>,
 }
 
 /// Result returned by Privacy Shield configuration and runtime mutation commands.
@@ -1991,6 +2026,8 @@ PersistentKeepalive = 25
             runtime: sample_runtime(true, false),
             privacy_nftables_preview: "add table inet neteye_privacy".to_string(),
             last_leak_audit: None,
+            system_dns: None,
+            blocklist_feeds: vec![],
         };
 
         let val = serde_json::to_value(&snapshot).expect("serialize PrivacyStateSnapshot");
