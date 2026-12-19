@@ -1235,5 +1235,10 @@
     "back": "Back",
     "next": "Next",
     "finish": "Start Using NetEye"
+  },
+  "labs": {
+    "betaBadge": "Labs / External Bridge",
+    "wgVaultBadge": "0600 Key Vault",
+    "torExternalNotice": "Requires a local Tor daemon (127.0.0.1:9050); embedded Tor transport is tracked in Labs."
   }
 }

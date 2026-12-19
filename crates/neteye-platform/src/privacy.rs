@@ -29,6 +29,7 @@ use crate::tls_dns::{
     describe_upstream_transport, forward_dns_over_https, forward_dns_over_tls,
     global_dns_snooping_cache, record_dns_response_in_snooping_cache,
 };
+use crate::wireguard::{WireGuardVault, check_wg_quick_available, render_wireguard_conf};
 use crate::{NetworkInspector, current_unix_ms};
 
 /// Secret WireGuard key material held exclusively in process memory (never serialized to disk).
@@ -523,6 +524,8 @@ pub struct PrivacyController {
     dns_proxy: Option<LocalDnsProxyHandle>,
     system_dns: SystemDnsManager,
     feed_store: BlocklistFeedStore,
+    wg_vault: WireGuardVault,
+    last_wg_command_preview: Option<String>,
     wireguard_profiles: Vec<WireGuardProfileSummary>,
     wireguard_secrets: HashMap<String, WireGuardProfileSecrets>,
     tor: TorConfig,
@@ -538,20 +541,23 @@ impl PrivacyController {
     ///
     /// Only non-secret settings and redacted profile summaries are stored on disk.
     pub fn with_default_storage() -> Self {
-        Self::from_storage(default_privacy_storage_path())
+        Self::from_storage(
+            default_privacy_storage_path(),
+            WireGuardVault::with_default_storage(),
+        )
     }
 
     /// Creates a controller persisted to an explicit file path.
     pub fn with_storage_path(path: PathBuf) -> Self {
-        Self::from_storage(Some(path))
+        Self::from_storage(Some(path), WireGuardVault::new_in_memory())
     }
 
     /// Creates an isolated in-memory controller that never reads or writes user disk state.
     pub fn new_in_memory() -> Self {
-        Self::from_storage(None)
+        Self::from_storage(None, WireGuardVault::new_in_memory())
     }
 
-    fn from_storage(storage_path: Option<PathBuf>) -> Self {
+    fn from_storage(storage_path: Option<PathBuf>, wg_vault: WireGuardVault) -> Self {
         let persisted = storage_path
             .as_ref()
             .and_then(|path| fs::read_to_string(path).ok())
@@ -583,6 +589,8 @@ impl PrivacyController {
             dns_proxy: None,
             system_dns,
             feed_store,
+            wg_vault,
+            last_wg_command_preview: None,
             wireguard_profiles: persisted.wireguard_profiles,
             wireguard_secrets: HashMap::new(),
             tor: persisted.tor,
@@ -1006,6 +1014,14 @@ impl PrivacyController {
         let profile_name = parsed.summary.name.clone();
         let endpoint = parsed.summary.endpoint.clone();
 
+        let rendered_conf = render_wireguard_conf(
+            &parsed.summary,
+            &parsed.private_key,
+            &parsed.peer_public_key,
+            parsed.preshared_key.as_deref(),
+        );
+        let _ = self.wg_vault.store_config(&profile_id, &rendered_conf);
+
         self.wireguard_secrets.insert(
             profile_id,
             WireGuardProfileSecrets {
@@ -1038,14 +1054,22 @@ impl PrivacyController {
         }
 
         let mut profile_name = String::new();
+        let mut previously_active: Vec<String> = Vec::new();
         for profile in &mut self.wireguard_profiles {
             if profile.id == profile_id {
                 profile.active = active;
                 profile_name = profile.name.clone();
-            } else if active {
+            } else if active && profile.active {
+                previously_active.push(profile.id.clone());
                 profile.active = false;
             }
         }
+
+        for old_id in previously_active {
+            let _ = self.wg_vault.set_tunnel_state(&old_id, false);
+        }
+        let (_wg_mode, wg_preview) = self.wg_vault.set_tunnel_state(profile_id, active)?;
+        self.last_wg_command_preview = Some(wg_preview);
 
         let enforcement_mode = self.sync_privacy_nftables()?;
         self.persist_best_effort();
@@ -1106,6 +1130,10 @@ impl PrivacyController {
         };
 
         let removed = self.wireguard_profiles.remove(index);
+        if removed.active {
+            let _ = self.wg_vault.set_tunnel_state(profile_id, false);
+        }
+        self.wg_vault.wipe_config(profile_id);
         self.wireguard_secrets.remove(profile_id);
 
         let enforcement_mode = if removed.active {
@@ -1289,6 +1317,8 @@ impl PrivacyController {
             active_wireguard_profile_id: self.active_wireguard_profile_id(),
             wireguard_backend: wireguard_backend_name().to_string(),
             wireguard_tool_available: wg_available,
+            wireguard_quick_available: check_wg_quick_available(),
+            wireguard_command_preview: self.last_wg_command_preview.clone(),
             tor_socks_reachable: check_tor_socks_reachable(self.tor.socks_port),
             tor_backend: "tor-socks5".to_string(),
             enforcement_mode,

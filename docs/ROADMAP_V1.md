@@ -49,7 +49,7 @@ All dependencies across every phase strictly remain **MIT / Apache-2.0 / BSD / I
 
 ---
 
-## Phase 4 — Real Tunnels (WireGuard/Tor) & Android `smoltcp` Forwarder
+## Phase 4 — Real Tunnels (WireGuard/Tor) & Android `smoltcp` Forwarder *(Completed)*
 **Goal:** Complete encrypted tunneling and make the Android APK production-usable on everyday devices.
 
 - **WireGuard & Keyring:** Real `boringtun` / OS WireGuard tunnel lifecycle with private keys stored securely in OS Keyring (Linux Secret Service / Windows Credential Manager) instead of volatile RAM.

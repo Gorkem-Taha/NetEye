@@ -15,7 +15,11 @@ import androidx.core.app.NotificationCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
 import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -244,16 +248,44 @@ class NetEyeVpnService : VpnService() {
             builder.setMetered(false)
         }
 
-        // Configure local IPv4 address and catch-all IPv4 route.
+        // Configure local IPv4 address.
+        // In direct DNS-filter mode (non-lockdown, non-pure-sinkhole), route only the configured
+        // DNS resolver /32 addresses into the TUN so non-DNS TCP/UDP traffic flows natively at
+        // full speed without being dropped while NetEye inspects & forwards all DNS queries.
         val (ipv4Addr, ipv4Prefix) = parseCidr(
             plan.tunnelIpv4,
             defaultAddress = "10.89.0.2",
             defaultPrefix = 32,
         )
         builder.addAddress(ipv4Addr, ipv4Prefix)
-        builder.addRoute("0.0.0.0", 0)
 
-        // Configure local IPv6 address and catch-all IPv6 route when present.
+        val dnsCandidates = plan.dnsServers.ifEmpty { AndroidVpnIntentPlan.DEFAULT_DNS_SERVERS }
+        val dnsOnlyRouteMode =
+            plan.normalizedExitMode() == AndroidVpnIntentPlan.EXIT_DIRECT_FILTERED &&
+                !plan.strictLockdown &&
+                plan.blockAdsTrackers
+
+        if (dnsOnlyRouteMode) {
+            var addedRoute = false
+            for (dns in dnsCandidates) {
+                val cleanIp = dns.trim()
+                if (cleanIp.contains('.')) {
+                    try {
+                        builder.addRoute(cleanIp, 32)
+                        addedRoute = true
+                    } catch (err: IllegalArgumentException) {
+                        Log.w(TAG, "Skipping DNS /32 route '$cleanIp': ${err.message}")
+                    }
+                }
+            }
+            if (!addedRoute) {
+                builder.addRoute("9.9.9.9", 32)
+            }
+        } else {
+            builder.addRoute("0.0.0.0", 0)
+        }
+
+        // Configure local IPv6 address (catch-all route only in lockdown/sinkhole modes).
         if (plan.tunnelIpv6.isNotBlank()) {
             val (ipv6Addr, ipv6Prefix) = parseCidr(
                 plan.tunnelIpv6,
@@ -262,14 +294,15 @@ class NetEyeVpnService : VpnService() {
             )
             try {
                 builder.addAddress(ipv6Addr, ipv6Prefix)
-                builder.addRoute("::", 0)
+                if (!dnsOnlyRouteMode) {
+                    builder.addRoute("::", 0)
+                }
             } catch (err: IllegalArgumentException) {
                 Log.w(TAG, "Skipping invalid IPv6 tunnel address '$ipv6Addr/$ipv6Prefix': ${err.message}")
             }
         }
 
         // Register encrypted/filtered upstream DNS resolvers.
-        val dnsCandidates = plan.dnsServers.ifEmpty { AndroidVpnIntentPlan.DEFAULT_DNS_SERVERS }
         var addedDnsCount = 0
         for (dns in dnsCandidates) {
             try {
@@ -391,25 +424,27 @@ class NetEyeVpnService : VpnService() {
 
     /**
      * Reads raw IP packets from the TUN [FileInputStream], inspects IPv4/UDP destination port 53
-     * packets for RFC 1035 DNS queries, and blocks domains matching NetEye's offline blocklist
-     * whenever `blockAdsTrackers` is enabled.
+     * packets for RFC 1035 DNS queries, immediately replies with RFC 1035 NXDOMAIN for blocked
+     * domains, and forwards allowed DNS queries upstream through a VPN-protected UDP socket.
      */
     private fun runPacketInspectionLoop(tunFd: ParcelFileDescriptor, bufferSize: Int) {
         val packetBuffer = ByteArray(bufferSize)
         try {
             FileInputStream(tunFd.fileDescriptor).use { inputStream ->
-                while (loopActive.get() && !Thread.currentThread().isInterrupted) {
-                    val bytesRead = inputStream.read(packetBuffer)
-                    if (bytesRead < 0) {
-                        break
-                    }
-                    if (bytesRead == 0) {
-                        continue
-                    }
+                FileOutputStream(tunFd.fileDescriptor).use { outputStream ->
+                    while (loopActive.get() && !Thread.currentThread().isInterrupted) {
+                        val bytesRead = inputStream.read(packetBuffer)
+                        if (bytesRead < 0) {
+                            break
+                        }
+                        if (bytesRead == 0) {
+                            continue
+                        }
 
-                    inspectedPacketCount.incrementAndGet()
-                    val policy = currentPlan
-                    inspectPacket(packetBuffer, bytesRead, policy)
+                        inspectedPacketCount.incrementAndGet()
+                        val policy = currentPlan
+                        inspectAndHandlePacket(packetBuffer, bytesRead, policy, outputStream)
+                    }
                 }
             }
         } catch (err: IOException) {
@@ -423,14 +458,49 @@ class NetEyeVpnService : VpnService() {
         }
     }
 
-    private fun inspectPacket(packet: ByteArray, length: Int, policy: AndroidVpnIntentPlan) {
+    private fun inspectAndHandlePacket(
+        packet: ByteArray,
+        length: Int,
+        policy: AndroidVpnIntentPlan,
+        tunOutput: FileOutputStream,
+    ) {
         val queriedDomain = extractIpv4UdpDnsQueryDomain(packet, length)
         if (queriedDomain != null) {
+            val ihlBytes = (packet[0].toInt() and 0x0F) * 4
+            val dnsOffset = ihlBytes + UDP_HEADER_BYTES
+            val dnsLen = length - dnsOffset
+
             if (policy.blockAdsTrackers && isDomainBlocked(queriedDomain)) {
                 blockedDnsQueryCount.incrementAndGet()
                 blockedPacketCount.incrementAndGet()
                 lastBlockedDomain.set(queriedDomain)
                 Log.d(TAG, "Blocked tracker/ad DNS query in TUN: $queriedDomain")
+                val nxPayload = buildDnsNxdomainPayload(packet, dnsOffset, dnsLen)
+                if (nxPayload != null) {
+                    val replyPacket = buildIpv4UdpReplyPacket(packet, ihlBytes, nxPayload)
+                    try {
+                        tunOutput.write(replyPacket)
+                    } catch (err: IOException) {
+                        Log.w(TAG, "Failed writing NXDOMAIN reply to TUN: ${err.message}")
+                    }
+                }
+                return
+            }
+
+            // Forward allowed DNS query via VpnService-protected UDP socket to upstream resolver.
+            if (!policy.strictLockdown) {
+                val upstreamIp = policy.dnsServers.firstOrNull { it.contains('.') } ?: "9.9.9.9"
+                val dnsQueryBytes = packet.copyOfRange(dnsOffset, length)
+                val upstreamReply = forwardDnsQueryProtected(dnsQueryBytes, upstreamIp)
+                if (upstreamReply != null) {
+                    forwardedDnsQueryCount.incrementAndGet()
+                    val replyPacket = buildIpv4UdpReplyPacket(packet, ihlBytes, upstreamReply)
+                    try {
+                        tunOutput.write(replyPacket)
+                    } catch (err: IOException) {
+                        Log.w(TAG, "Failed writing forwarded DNS reply to TUN: ${err.message}")
+                    }
+                }
                 return
             }
         }
@@ -444,6 +514,27 @@ class NetEyeVpnService : VpnService() {
                 policy.blockedPackages.isNotEmpty()
         if (policy.strictLockdown || isPureSinkhole) {
             blockedPacketCount.incrementAndGet()
+        }
+    }
+
+    private fun forwardDnsQueryProtected(queryPayload: ByteArray, upstreamIp: String): ByteArray? {
+        return try {
+            DatagramSocket().use { socket ->
+                if (!protect(socket)) {
+                    Log.w(TAG, "VpnService.protect() failed for DNS forwarder socket.")
+                    return null
+                }
+                socket.soTimeout = 2000
+                val destAddr = InetAddress.getByName(upstreamIp)
+                socket.send(DatagramPacket(queryPayload, queryPayload.size, destAddr, DNS_PORT))
+                val respBuf = ByteArray(4096)
+                val respPacket = DatagramPacket(respBuf, respBuf.size)
+                socket.receive(respPacket)
+                respBuf.copyOf(respPacket.length)
+            }
+        } catch (err: Exception) {
+            Log.d(TAG, "Protected DNS upstream forward failed ($upstreamIp): ${err.message}")
+            null
         }
     }
 
@@ -616,6 +707,7 @@ class NetEyeVpnService : VpnService() {
         val blockedPacketCount = AtomicLong(0L)
         val inspectedPacketCount = AtomicLong(0L)
         val blockedDnsQueryCount = AtomicLong(0L)
+        val forwardedDnsQueryCount = AtomicLong(0L)
         val lastBlockedDomain = AtomicReference<String?>(null)
 
         /**
@@ -656,6 +748,7 @@ class NetEyeVpnService : VpnService() {
                 put("blockedPacketCount", blockedPacketCount.get())
                 put("inspectedPacketCount", inspectedPacketCount.get())
                 put("blockedDnsQueryCount", blockedDnsQueryCount.get())
+                put("forwardedDnsQueryCount", forwardedDnsQueryCount.get())
                 put("lastBlockedDomain", lastBlockedDomain.get() ?: JSONObject.NULL)
                 put("activePlanJson", activePlanJson.get() ?: JSONObject.NULL)
             }
@@ -755,6 +848,92 @@ class NetEyeVpnService : VpnService() {
 
             val normalized = domainBuilder.toString().trimEnd('.')
             return normalized.ifEmpty { null }
+        }
+
+        /**
+         * Builds an RFC 1035 NXDOMAIN (RCODE=3) DNS payload from an incoming DNS query slice.
+         */
+        internal fun buildDnsNxdomainPayload(
+            packet: ByteArray,
+            dnsOffset: Int,
+            dnsLength: Int,
+        ): ByteArray? {
+            if (dnsLength < DNS_HEADER_BYTES || dnsOffset + dnsLength > packet.size) {
+                return null
+            }
+            val resp = packet.copyOfRange(dnsOffset, dnsOffset + dnsLength)
+            // QR=1 (0x80), preserve OPCODE & RD
+            resp[2] = ((resp[2].toInt() and 0x79) or 0x80).toByte()
+            // RA=1 (0x80), RCODE=3 (NXDOMAIN)
+            resp[3] = 0x83.toByte()
+            // ANCOUNT = NSCOUNT = ARCOUNT = 0
+            for (i in 6 until 12) {
+                resp[i] = 0
+            }
+            return resp
+        }
+
+        /**
+         * Wraps a DNS response payload inside a valid IPv4 + UDP reply packet swapping the
+         * source/destination IP addresses and UDP ports of the original request packet.
+         */
+        internal fun buildIpv4UdpReplyPacket(
+            requestPacket: ByteArray,
+            requestIhlBytes: Int,
+            udpPayload: ByteArray,
+        ): ByteArray {
+            val ipHeaderLen = 20
+            val udpLen = UDP_HEADER_BYTES + udpPayload.size
+            val totalLen = ipHeaderLen + udpLen
+            val reply = ByteArray(totalLen)
+
+            // IPv4 header
+            reply[0] = 0x45 // Version 4, IHL 5 (20 bytes)
+            reply[1] = 0x00
+            reply[2] = ((totalLen ushr 8) and 0xFF).toByte()
+            reply[3] = (totalLen and 0xFF).toByte()
+            reply[4] = requestPacket[4]
+            reply[5] = requestPacket[5]
+            reply[6] = 0x40 // Don't Fragment
+            reply[7] = 0x00
+            reply[8] = 64 // TTL
+            reply[9] = IP_PROTOCOL_UDP.toByte()
+            reply[10] = 0
+            reply[11] = 0
+            // Swap src IP (12..15) and dst IP (16..19)
+            System.arraycopy(requestPacket, 16, reply, 12, 4)
+            System.arraycopy(requestPacket, 12, reply, 16, 4)
+
+            val ipChecksum = computeIpv4Checksum(reply, ipHeaderLen)
+            reply[10] = ((ipChecksum ushr 8) and 0xFF).toByte()
+            reply[11] = (ipChecksum and 0xFF).toByte()
+
+            // UDP header (swap src/dst ports; checksum 0 is valid in IPv4 UDP)
+            reply[ipHeaderLen] = requestPacket[requestIhlBytes + 2]
+            reply[ipHeaderLen + 1] = requestPacket[requestIhlBytes + 3]
+            reply[ipHeaderLen + 2] = requestPacket[requestIhlBytes]
+            reply[ipHeaderLen + 3] = requestPacket[requestIhlBytes + 1]
+            reply[ipHeaderLen + 4] = ((udpLen ushr 8) and 0xFF).toByte()
+            reply[ipHeaderLen + 5] = (udpLen and 0xFF).toByte()
+            reply[ipHeaderLen + 6] = 0
+            reply[ipHeaderLen + 7] = 0
+
+            System.arraycopy(udpPayload, 0, reply, ipHeaderLen + UDP_HEADER_BYTES, udpPayload.size)
+            return reply
+        }
+
+        private fun computeIpv4Checksum(header: ByteArray, length: Int): Int {
+            var sum = 0
+            var i = 0
+            while (i < length) {
+                val word = ((header[i].toInt() and 0xFF) shl 8) or (header[i + 1].toInt() and 0xFF)
+                sum += word
+                while ((sum ushr 16) != 0) {
+                    sum = (sum and 0xFFFF) + (sum ushr 16)
+                }
+                i += 2
+            }
+            return sum.inv() and 0xFFFF
         }
 
         /**

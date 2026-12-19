@@ -13,6 +13,7 @@ pub mod telemetry;
 pub mod tls_dns;
 pub mod traffic;
 pub mod windows;
+pub mod wireguard;
 
 pub use android::{AndroidController, parse_adb_devices_output, probe_adb_devices};
 pub use blocklist_feeds::{BlocklistFeedStore, CURATED_BLOCKLIST_FEEDS, CuratedFeedSpec};

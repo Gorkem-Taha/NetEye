@@ -1720,6 +1720,8 @@ mod tests {
                 active_wireguard_profile_id: Some("wg-1".to_string()),
                 wireguard_backend: "wg-quick".to_string(),
                 wireguard_tool_available: true,
+                wireguard_quick_available: true,
+                wireguard_command_preview: None,
                 tor_socks_reachable: false,
                 tor_backend: "tor".to_string(),
                 enforcement_mode: FirewallEnforcementMode::DryRun,

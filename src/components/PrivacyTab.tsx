@@ -1908,6 +1908,12 @@ export const PrivacyTab = memo(function PrivacyTab({
 
               <div className="flex flex-wrap items-center gap-1.5">
                 <span
+                  data-testid="wg-vault-badge"
+                  className="inline-flex items-center gap-1 rounded border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-sky-200"
+                >
+                  {t("labs.wgVaultBadge")}
+                </span>
+                <span
                   className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[11px] font-semibold ${
                     runtime.wireguardToolAvailable
                       ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-200"
@@ -1915,9 +1921,11 @@ export const PrivacyTab = memo(function PrivacyTab({
                   }`}
                 >
                   {runtime.wireguardBackend} ·{" "}
-                  {runtime.wireguardToolAvailable
-                    ? t("privacy.wireguard.toolAvailable")
-                    : t("privacy.wireguard.toolMissing")}
+                  {runtime.wireguardQuickAvailable
+                    ? "wg-quick"
+                    : runtime.wireguardToolAvailable
+                      ? t("privacy.wireguard.toolAvailable")
+                      : t("privacy.wireguard.toolMissing")}
                 </span>
 
                 <button
@@ -2032,6 +2040,14 @@ export const PrivacyTab = memo(function PrivacyTab({
                 ))
               )}
             </div>
+            {runtime.wireguardCommandPreview && (
+              <pre
+                data-testid="wg-command-preview"
+                className="overflow-x-auto rounded border border-[#222938] bg-[#090c12] px-2.5 py-1.5 font-mono text-[11px] text-slate-300"
+              >
+                {runtime.wireguardCommandPreview}
+              </pre>
+            )}
           </section>
 
           {/* 4. Built-in Tor Mode Section */}
@@ -2045,11 +2061,22 @@ export const PrivacyTab = memo(function PrivacyTab({
                   <Shield className="h-4 w-4" aria-hidden="true" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-100">
-                    {t("privacy.tor.title")}
-                  </h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-slate-100">
+                      {t("privacy.tor.title")}
+                    </h3>
+                    <span
+                      data-testid="tor-labs-badge"
+                      className="rounded border border-violet-500/40 bg-violet-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-violet-200"
+                    >
+                      {t("labs.betaBadge")}
+                    </span>
+                  </div>
                   <p className="text-xs text-slate-400">
                     {t("privacy.tor.subtitle")}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-violet-300/80">
+                    {t("labs.torExternalNotice")}
                   </p>
                 </div>
               </div>
