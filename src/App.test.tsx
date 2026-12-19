@@ -14,6 +14,7 @@ import type {
   FirewallStateSnapshot,
   LiveTelemetrySnapshot,
   LiveTrafficSnapshot,
+  NativeHostBrowser,
   NetworkDiagnostics,
   NetworkOverview,
   PrivacyActionResult,
@@ -25,6 +26,7 @@ import type {
   RuleTargetType,
   ServiceAppAtlas,
   SplitTunnelMode,
+  TrafficHistorySnapshot,
 } from "./types/network";
 import type {
   SetAndroidAppPolicyArgs,
@@ -150,6 +152,17 @@ const mockApplySystemDnsRedirect = vi.fn<() => Promise<PrivacyActionResult>>();
 const mockRestoreSystemDns = vi.fn<() => Promise<PrivacyActionResult>>();
 const mockRefreshBlocklistFeed =
   vi.fn<(feedId: string) => Promise<PrivacyActionResult>>();
+const mockFetchTrafficHistory = vi.fn<() => Promise<TrafficHistorySnapshot>>();
+const mockClearTrafficHistory = vi.fn<() => Promise<TrafficHistorySnapshot>>();
+const mockInstallBrowserNativeHost =
+  vi.fn<
+    (
+      browser: NativeHostBrowser,
+      chromeExtensionId?: string | null,
+    ) => Promise<BrowserActionResult>
+  >();
+const mockUninstallBrowserNativeHost =
+  vi.fn<(browser: NativeHostBrowser) => Promise<BrowserActionResult>>();
 
 vi.mock("./services/network", () => ({
   fetchNetworkOverview: () => mockFetchNetworkOverview(),
@@ -238,6 +251,14 @@ vi.mock("./services/network", () => ({
   applySystemDnsRedirect: () => mockApplySystemDnsRedirect(),
   restoreSystemDns: () => mockRestoreSystemDns(),
   refreshBlocklistFeed: (feedId: string) => mockRefreshBlocklistFeed(feedId),
+  fetchTrafficHistory: () => mockFetchTrafficHistory(),
+  clearTrafficHistory: () => mockClearTrafficHistory(),
+  installBrowserNativeHost: (
+    browser: NativeHostBrowser,
+    chromeExtensionId?: string | null,
+  ) => mockInstallBrowserNativeHost(browser, chromeExtensionId),
+  uninstallBrowserNativeHost: (browser: NativeHostBrowser) =>
+    mockUninstallBrowserNativeHost(browser),
   isTauriRuntime: () => true,
 }));
 
@@ -1162,6 +1183,10 @@ describe("App", () => {
     mockApplySystemDnsRedirect.mockReset();
     mockRestoreSystemDns.mockReset();
     mockRefreshBlocklistFeed.mockReset();
+    mockFetchTrafficHistory.mockReset();
+    mockClearTrafficHistory.mockReset();
+    mockInstallBrowserNativeHost.mockReset();
+    mockUninstallBrowserNativeHost.mockReset();
 
     window.localStorage.clear();
 
@@ -1247,6 +1272,59 @@ describe("App", () => {
       message: "Updated 'HaGeZi Light (Ads & Trackers)' (45000 domains).",
       enforcementMode: "enforced",
       state: makePrivacyState({ totalBlocklistEntries: 45060 }),
+    });
+    const baseHour = 1_700_000_000_000;
+    const sampleHistory: TrafficHistorySnapshot = {
+      totalRxBytes24h: 120_000_000,
+      totalTxBytes24h: 24_000_000,
+      totalRxBytes7d: 500_000_000,
+      totalTxBytes7d: 80_000_000,
+      totalRxBytes30d: 1_500_000_000,
+      totalTxBytes30d: 250_000_000,
+      hourlyBuckets: Array.from({ length: 24 }, (_, idx) => ({
+        hourStartUnixMs: baseHour - (23 - idx) * 3_600_000,
+        rxBytes: idx === 23 ? 120_000_000 : 0,
+        txBytes: idx === 23 ? 24_000_000 : 0,
+        peakConnections: 5,
+        dangerEvents: 0,
+      })),
+      topApps: [
+        {
+          processName: "firefox",
+          estimatedRxBytes: 90_000_000,
+          estimatedTxBytes: 18_000_000,
+          connectionSamples: 120,
+          uniqueEndpoints: 9,
+          firstSeenUnixMs: baseHour - 3_600_000,
+          lastSeenUnixMs: baseHour,
+          highestRisk: "safe",
+        },
+      ],
+      recordedBucketsCount: 1,
+      storageEnabled: true,
+      updatedAtUnixMs: baseHour,
+    };
+    mockFetchTrafficHistory.mockResolvedValue(sampleHistory);
+    mockClearTrafficHistory.mockResolvedValue({
+      ...sampleHistory,
+      totalRxBytes24h: 0,
+      totalTxBytes24h: 0,
+      totalRxBytes7d: 0,
+      totalTxBytes7d: 0,
+      totalRxBytes30d: 0,
+      totalTxBytes30d: 0,
+      topApps: [],
+      recordedBucketsCount: 0,
+    });
+    mockInstallBrowserNativeHost.mockResolvedValue({
+      success: true,
+      message: "Installed Native Messaging host manifest for firefox.",
+      state: makeBrowserCompanionState(),
+    });
+    mockUninstallBrowserNativeHost.mockResolvedValue({
+      success: true,
+      message: "Removed Native Messaging host manifest for chrome.",
+      state: makeBrowserCompanionState(),
     });
 
     mockFetchDeepNetworkInventory.mockResolvedValue(makeInventory());
@@ -3213,6 +3291,52 @@ describe("App", () => {
     fireEvent.click(screen.getByTestId("refresh-feed-hagezi-light"));
     await waitFor(() => {
       expect(mockRefreshBlocklistFeed).toHaveBeenCalledWith("hagezi-light");
+    });
+  });
+
+  it("supports Simple Mode, 3-step Onboarding wizard, 30-day Traffic History, and one-click Browser Native Host install", async () => {
+    mockFetchNetworkOverview.mockResolvedValue(makeOverview());
+    render(<App />);
+
+    // Overview renders Traffic History card with firefox usage and clear button
+    expect(await screen.findByTestId("traffic-history-card")).toBeInTheDocument();
+    expect(screen.getByTestId("history-app-row-firefox")).toBeInTheDocument();
+
+    // Switch to Simple Mode via header button
+    fireEvent.click(screen.getByTestId("ui-mode-toggle"));
+    expect(screen.getByTestId("simple-mode-view")).toBeInTheDocument();
+
+    // Open 3-step Onboarding Wizard from Simple Mode and walk through steps
+    fireEvent.click(screen.getByTestId("simple-open-onboarding"));
+    expect(screen.getByTestId("onboarding-modal")).toBeInTheDocument();
+    expect(screen.getByTestId("onboarding-step-1")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("onboarding-next-button"));
+    expect(screen.getByTestId("onboarding-step-2")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("onboarding-next-button"));
+    expect(screen.getByTestId("onboarding-step-3")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("onboarding-finish-button"));
+    expect(screen.queryByTestId("onboarding-modal")).not.toBeInTheDocument();
+
+    // Switch back to Expert Mode
+    fireEvent.click(screen.getByTestId("simple-switch-expert"));
+    expect(screen.queryByTestId("simple-mode-view")).not.toBeInTheDocument();
+
+    // Clear Traffic History
+    fireEvent.click(screen.getByTestId("clear-traffic-history-button"));
+    await waitFor(() => {
+      expect(mockClearTrafficHistory).toHaveBeenCalledTimes(1);
+    });
+
+    // Navigate to System -> Browser tab and trigger one-click Native Messaging host install
+    fireEvent.click(screen.getByTestId("tab-system"));
+    fireEvent.click(await screen.findByTestId("system-subtab-browser"));
+    const installBtn = await screen.findByTestId("install-host-chromium");
+    fireEvent.click(installBtn);
+    await waitFor(() => {
+      expect(mockInstallBrowserNativeHost).toHaveBeenCalledWith(
+        "chromium",
+        null,
+      );
     });
   });
 });

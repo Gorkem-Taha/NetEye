@@ -38,7 +38,7 @@ All dependencies across every phase strictly remain **MIT / Apache-2.0 / BSD / I
 
 ---
 
-## Phase 3 — Everyday UX, Per-App Bandwidth History & Onboarding
+## Phase 3 — Everyday UX, Per-App Bandwidth History & Onboarding *(Completed)*
 **Goal:** Make NetEye approachable for non-technical users while preserving full power-user depth.
 
 - **Per-App Bandwidth & SQLite History:** Track live per-process KB/s and store 24h / 7d / 30d usage totals in a local offline SQLite database.

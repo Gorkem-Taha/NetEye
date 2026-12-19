@@ -789,3 +789,36 @@ export interface DesktopPreferences {
   minimizeToTray: boolean;
   traySupported: boolean;
 }
+
+export interface HourlyTrafficBucket {
+  hourStartUnixMs: number;
+  rxBytes: number;
+  txBytes: number;
+  peakConnections: number;
+  dangerEvents: number;
+}
+
+export interface AppTrafficHistoryRecord {
+  processName: string;
+  estimatedRxBytes: number;
+  estimatedTxBytes: number;
+  connectionSamples: number;
+  uniqueEndpoints: number;
+  firstSeenUnixMs: number;
+  lastSeenUnixMs: number;
+  highestRisk: RiskLevel;
+}
+
+export interface TrafficHistorySnapshot {
+  totalRxBytes24h: number;
+  totalTxBytes24h: number;
+  totalRxBytes7d: number;
+  totalTxBytes7d: number;
+  totalRxBytes30d: number;
+  totalTxBytes30d: number;
+  hourlyBuckets: HourlyTrafficBucket[];
+  topApps: AppTrafficHistoryRecord[];
+  recordedBucketsCount: number;
+  storageEnabled: boolean;
+  updatedAtUnixMs: number;
+}

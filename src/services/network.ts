@@ -27,6 +27,7 @@ import type {
   LiveTelemetrySnapshot,
   LiveTrafficSnapshot,
   ManagedFirewallRule,
+  NativeHostBrowser,
   NetworkDiagnostics,
   NetworkOverview,
   PendingPrompt,
@@ -43,6 +44,7 @@ import type {
   SplitTunnelMode,
   ThroughputPoint,
   TorRoutingMode,
+  TrafficHistorySnapshot,
   WireGuardProfileSummary,
 } from "../types/network";
 
@@ -3938,5 +3940,142 @@ export async function refreshBlocklistFeed(
     message: `Updated '${feed.name}' (45000 domains cached offline).`,
     enforcementMode: previewPrivacyState.runtime.enforcementMode,
     state: clonePreviewPrivacyState(),
+  };
+}
+
+let previewHistoryCleared = false;
+
+export async function fetchTrafficHistory(): Promise<TrafficHistorySnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<TrafficHistorySnapshot>("get_traffic_history");
+  }
+  const now = Date.now();
+  const hourMs = 3_600_000;
+  const currentHour = now - (now % hourMs);
+  if (previewHistoryCleared) {
+    return {
+      totalRxBytes24h: 0,
+      totalTxBytes24h: 0,
+      totalRxBytes7d: 0,
+      totalTxBytes7d: 0,
+      totalRxBytes30d: 0,
+      totalTxBytes30d: 0,
+      hourlyBuckets: Array.from({ length: 24 }, (_, idx) => ({
+        hourStartUnixMs: currentHour - (23 - idx) * hourMs,
+        rxBytes: 0,
+        txBytes: 0,
+        peakConnections: 0,
+        dangerEvents: 0,
+      })),
+      topApps: [],
+      recordedBucketsCount: 0,
+      storageEnabled: true,
+      updatedAtUnixMs: now,
+    };
+  }
+  const hourlyBuckets = Array.from({ length: 24 }, (_, idx) => ({
+    hourStartUnixMs: currentHour - (23 - idx) * hourMs,
+    rxBytes: idx >= 18 ? (idx - 16) * 48_000_000 : 12_000_000,
+    txBytes: idx >= 18 ? (idx - 16) * 8_000_000 : 2_000_000,
+    peakConnections: 8 + (idx % 6),
+    dangerEvents: idx === 22 ? 1 : 0,
+  }));
+  const rx24 = hourlyBuckets.reduce((s, b) => s + b.rxBytes, 0);
+  const tx24 = hourlyBuckets.reduce((s, b) => s + b.txBytes, 0);
+  return {
+    totalRxBytes24h: rx24,
+    totalTxBytes24h: tx24,
+    totalRxBytes7d: rx24 * 4,
+    totalTxBytes7d: tx24 * 4,
+    totalRxBytes30d: rx24 * 14,
+    totalTxBytes30d: tx24 * 14,
+    hourlyBuckets,
+    topApps: [
+      {
+        processName: "firefox",
+        estimatedRxBytes: Math.round(rx24 * 0.62),
+        estimatedTxBytes: Math.round(tx24 * 0.48),
+        connectionSamples: 420,
+        uniqueEndpoints: 18,
+        firstSeenUnixMs: now - 20 * hourMs,
+        lastSeenUnixMs: now,
+        highestRisk: "safe",
+      },
+      {
+        processName: "code",
+        estimatedRxBytes: Math.round(rx24 * 0.24),
+        estimatedTxBytes: Math.round(tx24 * 0.31),
+        connectionSamples: 190,
+        uniqueEndpoints: 7,
+        firstSeenUnixMs: now - 16 * hourMs,
+        lastSeenUnixMs: now,
+        highestRisk: "safe",
+      },
+      {
+        processName: "curl",
+        estimatedRxBytes: Math.round(rx24 * 0.14),
+        estimatedTxBytes: Math.round(tx24 * 0.21),
+        connectionSamples: 35,
+        uniqueEndpoints: 4,
+        firstSeenUnixMs: now - 3 * hourMs,
+        lastSeenUnixMs: now,
+        highestRisk: "suspicious",
+      },
+    ],
+    recordedBucketsCount: 24,
+    storageEnabled: true,
+    updatedAtUnixMs: now,
+  };
+}
+
+export async function clearTrafficHistory(): Promise<TrafficHistorySnapshot> {
+  if (isTauriRuntime()) {
+    return invoke<TrafficHistorySnapshot>("clear_traffic_history");
+  }
+  previewHistoryCleared = true;
+  return fetchTrafficHistory();
+}
+
+export async function installBrowserNativeHost(
+  browser: NativeHostBrowser,
+  chromeExtensionId?: string | null,
+): Promise<BrowserActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<BrowserActionResult>("install_browser_native_host", {
+      browser,
+      chromeExtensionId: chromeExtensionId ?? null,
+    });
+  }
+  const target = previewBrowserCompanionState.nativeHostTargets.find(
+    (item) => item.browser === browser,
+  );
+  if (target) {
+    target.installed = true;
+  }
+  return {
+    success: true,
+    message: `Installed Native Messaging host manifest for ${browser}.`,
+    state: clonePreviewBrowserCompanionState(),
+  };
+}
+
+export async function uninstallBrowserNativeHost(
+  browser: NativeHostBrowser,
+): Promise<BrowserActionResult> {
+  if (isTauriRuntime()) {
+    return invoke<BrowserActionResult>("uninstall_browser_native_host", {
+      browser,
+    });
+  }
+  const target = previewBrowserCompanionState.nativeHostTargets.find(
+    (item) => item.browser === browser,
+  );
+  if (target) {
+    target.installed = false;
+  }
+  return {
+    success: true,
+    message: `Removed Native Messaging host manifest for ${browser}.`,
+    state: clonePreviewBrowserCompanionState(),
   };
 }

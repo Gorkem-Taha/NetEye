@@ -308,6 +308,105 @@ impl BrowserCompanionController {
         Ok(processed)
     }
 
+    /// Writes the Native Messaging host manifest JSON for `browser` into the user-scoped
+    /// browser manifest directory (no root required) and returns the refreshed snapshot.
+    pub fn install_native_host_manifest(
+        &self,
+        browser: NativeHostBrowser,
+        chrome_extension_id: Option<&str>,
+    ) -> Result<BrowserActionResult, String> {
+        let targets = detect_native_host_targets();
+        let target = targets
+            .into_iter()
+            .find(|t| t.browser == browser)
+            .ok_or_else(|| "Unsupported target browser for Native Messaging host.".to_string())?;
+
+        let manifest_path = PathBuf::from(&target.manifest_path);
+        self.install_native_host_manifest_at(browser, &manifest_path, chrome_extension_id)
+    }
+
+    /// Writes a Native Messaging host manifest to an explicit path (also used by unit tests).
+    pub fn install_native_host_manifest_at(
+        &self,
+        browser: NativeHostBrowser,
+        manifest_path: &Path,
+        chrome_extension_id: Option<&str>,
+    ) -> Result<BrowserActionResult, String> {
+        let json = match browser {
+            NativeHostBrowser::Firefox => {
+                generate_firefox_host_manifest(&self.native_host_binary_path)
+            }
+            NativeHostBrowser::Chrome | NativeHostBrowser::Chromium => {
+                let cleaned_id = chrome_extension_id
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty());
+                if let Some(id) = cleaned_id
+                    && !id.chars().all(|c| c.is_ascii_alphanumeric())
+                {
+                    return Err(
+                        "Chrome/Chromium extension ID must contain only alphanumeric characters."
+                            .to_string(),
+                    );
+                }
+                generate_chrome_host_manifest(&self.native_host_binary_path, cleaned_id)
+            }
+        };
+
+        if let Some(parent) = manifest_path.parent() {
+            fs::create_dir_all(parent).map_err(|err| {
+                format!(
+                    "Failed creating Native Messaging directory '{}': {err}",
+                    parent.display()
+                )
+            })?;
+        }
+        fs::write(manifest_path, json).map_err(|err| {
+            format!(
+                "Failed writing Native Messaging manifest '{}': {err}",
+                manifest_path.display()
+            )
+        })?;
+
+        Ok(BrowserActionResult {
+            success: true,
+            message: format!(
+                "Installed Native Messaging host manifest at {}.",
+                manifest_path.display()
+            ),
+            state: self.snapshot(),
+        })
+    }
+
+    /// Removes the installed Native Messaging host manifest for `browser`.
+    pub fn uninstall_native_host_manifest(
+        &self,
+        browser: NativeHostBrowser,
+    ) -> Result<BrowserActionResult, String> {
+        let targets = detect_native_host_targets();
+        let target = targets
+            .into_iter()
+            .find(|t| t.browser == browser)
+            .ok_or_else(|| "Unsupported target browser for Native Messaging host.".to_string())?;
+        let manifest_path = PathBuf::from(&target.manifest_path);
+        if manifest_path.exists() {
+            fs::remove_file(&manifest_path).map_err(|err| {
+                format!(
+                    "Failed removing Native Messaging manifest '{}': {err}",
+                    manifest_path.display()
+                )
+            })?;
+        }
+
+        Ok(BrowserActionResult {
+            success: true,
+            message: format!(
+                "Removed Native Messaging host manifest at {}.",
+                manifest_path.display()
+            ),
+            state: self.snapshot(),
+        })
+    }
+
     fn persist_best_effort(&self) {
         let Some(path) = &self.storage_path else {
             return;
@@ -697,5 +796,46 @@ mod tests {
         assert_eq!(snap.telemetry.blocked_trackers_count, 22);
         assert_eq!(snap.settings.exempt_domains, vec!["trusted.site.test"]);
         assert!(!snap.settings.canvas_noise);
+    }
+
+    #[test]
+    fn installs_chrome_and_firefox_native_host_manifests_safely() {
+        let controller = BrowserCompanionController::new_in_memory();
+        let temp_dir = std::env::temp_dir().join(format!(
+            "neteye-native-host-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&temp_dir);
+
+        let ff_path = temp_dir.join("firefox.json");
+        let ff_res = controller
+            .install_native_host_manifest_at(NativeHostBrowser::Firefox, &ff_path, None)
+            .expect("install firefox manifest");
+        assert!(ff_res.success);
+        let ff_text = fs::read_to_string(&ff_path).expect("read firefox manifest");
+        assert!(ff_text.contains(FIREFOX_EXTENSION_ID));
+
+        let chrome_path = temp_dir.join("chrome.json");
+        assert!(
+            controller
+                .install_native_host_manifest_at(
+                    NativeHostBrowser::Chrome,
+                    &chrome_path,
+                    Some("bad/id;rm"),
+                )
+                .is_err()
+        );
+        let chrome_res = controller
+            .install_native_host_manifest_at(
+                NativeHostBrowser::Chrome,
+                &chrome_path,
+                Some("abcdefghijklmnopabcdefghijklmnop"),
+            )
+            .expect("install chrome manifest");
+        assert!(chrome_res.success);
+        let chrome_text = fs::read_to_string(&chrome_path).expect("read chrome manifest");
+        assert!(chrome_text.contains("chrome-extension://abcdefghijklmnopabcdefghijklmnop/"));
+
+        let _ = fs::remove_dir_all(&temp_dir);
     }
 }

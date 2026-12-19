@@ -34,6 +34,8 @@ import {
   Server,
   Shield,
   ShieldAlert,
+  Sliders,
+  Sparkles,
   Wifi,
   WifiOff,
   X,
@@ -47,6 +49,7 @@ import { GlossaryDrawer } from "./components/GlossaryDrawer";
 import { InfoTip } from "./components/InfoTip";
 import { ListeningPortsTab } from "./components/ListeningPortsTab";
 import { LiveTrafficTab } from "./components/LiveTrafficTab";
+import { OnboardingModal, type UiMode } from "./components/OnboardingModal";
 import { OverviewTab } from "./components/OverviewTab";
 import { RiskIcon } from "./components/RiskIcons";
 import { SecurityPromptModal } from "./components/SecurityPromptModal";
@@ -54,6 +57,7 @@ import {
   ServicesAppsTab,
   type PollIntervalSec,
 } from "./components/ServicesAppsTab";
+import { SimpleModeView } from "./components/SimpleModeView";
 import type { SystemSubTab } from "./components/SystemEndpointsTab";
 import { setAppLanguage, type SupportedLanguage } from "./i18n";
 import {
@@ -62,6 +66,7 @@ import {
   addDnsCustomDomain,
   addFirewallRule,
   applySystemDnsRedirect,
+  clearTrafficHistory,
   exportSecurityReport,
   fetchAndroidState,
   fetchBrowserCompanionState,
@@ -73,8 +78,10 @@ import {
   fetchNetworkOverview,
   fetchPrivacyState,
   fetchServiceAppAtlas,
+  fetchTrafficHistory,
   importDnsBlocklist,
   importWireguardProfile,
+  installBrowserNativeHost,
   isTauriRuntime,
   refreshBlocklistFeed,
   removeBrowserExemptDomain,
@@ -101,6 +108,7 @@ import {
   terminateFlaggedProcess,
   testDnsDomain,
   toggleFirewallRule,
+  uninstallBrowserNativeHost,
   updateAndroidVpnConfig,
   updateBrowserShieldSettings,
   updateDnsSettings,
@@ -129,6 +137,7 @@ import type {
   FirewallStateSnapshot,
   LiveTelemetrySnapshot,
   LiveTrafficSnapshot,
+  NativeHostBrowser,
   NetworkDiagnostics,
   NetworkOverview,
   PrivacyActionResult,
@@ -139,6 +148,7 @@ import type {
   RuleTargetType,
   ServiceAppAtlas,
   SplitTunnelMode,
+  TrafficHistorySnapshot,
 } from "./types/network";
 import { downloadTextFile } from "./utils/export";
 import { formatTimestamp } from "./utils/format";
@@ -185,6 +195,18 @@ type UiDensity = "comfortable" | "compact";
 
 const SIDEBAR_COLLAPSED_KEY = "neteye.sidebarCollapsed";
 const DENSITY_KEY = "neteye.density";
+const UI_MODE_KEY = "neteye.uiMode";
+
+function readStoredUiMode(): UiMode {
+  try {
+    if (typeof window === "undefined") return "expert";
+    return window.localStorage.getItem(UI_MODE_KEY) === "simple"
+      ? "simple"
+      : "expert";
+  } catch {
+    return "expert";
+  }
+}
 
 function readStoredBool(key: string, fallback: boolean): boolean {
   try {
@@ -250,6 +272,8 @@ export function App() {
     readStoredBool(SIDEBAR_COLLAPSED_KEY, false),
   );
   const [density, setDensity] = useState<UiDensity>(() => readStoredDensity());
+  const [uiMode, setUiMode] = useState<UiMode>(() => readStoredUiMode());
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(false);
   const [trafficInitialSearch, setTrafficInitialSearch] = useState<string>("");
   const [trafficSearchNonce, setTrafficSearchNonce] = useState<number>(0);
 
@@ -261,6 +285,8 @@ export function App() {
   const [desktopPrefs, setDesktopPrefs] = useState<DesktopPreferences | null>(
     null,
   );
+  const [trafficHistory, setTrafficHistory] =
+    useState<TrafficHistorySnapshot | null>(null);
   const [telemetry, setTelemetry] = useState<LiveTelemetrySnapshot | null>(
     null,
   );
@@ -372,8 +398,23 @@ export function App() {
     setTrafficInitialSearch(filterQuery ?? "");
     setTrafficSearchNonce((n) => n + 1);
     setLazyError(null);
+    setUiMode("expert");
+    try {
+      window.localStorage.setItem(UI_MODE_KEY, "expert");
+    } catch {
+      // Ignore storage errors
+    }
     setActiveTab("traffic");
     setMobileNavOpen(false);
+  }, []);
+
+  const handleSetUiMode = useCallback((next: UiMode) => {
+    setUiMode(next);
+    try {
+      window.localStorage.setItem(UI_MODE_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
   }, []);
 
   const applyQuickActionResult = useCallback((result: QuickActionResult) => {
@@ -466,6 +507,7 @@ export function App() {
           inventoryResult,
           daemonResult,
           prefsResult,
+          historyResult,
         ] = await Promise.allSettled([
           fetchNetworkOverview(),
           fetchLiveTrafficSnapshot(),
@@ -474,6 +516,7 @@ export function App() {
           fetchDeepNetworkInventory(),
           fetchDaemonStatus(),
           fetchDesktopPreferences(),
+          fetchTrafficHistory(),
         ]);
 
         if (!active) return;
@@ -511,6 +554,10 @@ export function App() {
 
         if (prefsResult.status === "fulfilled") {
           setDesktopPrefs(prefsResult.value);
+        }
+
+        if (historyResult.status === "fulfilled") {
+          setTrafficHistory(historyResult.value);
         }
       } finally {
         if (active) {
@@ -1054,6 +1101,37 @@ export function App() {
       // Ignore preference update failure
     }
   }, [desktopPrefs]);
+
+  const handleClearTrafficHistory = useCallback(async () => {
+    const cleared = await clearTrafficHistory();
+    setTrafficHistory(cleared);
+  }, []);
+
+  const handleInstallBrowserNativeHost = useCallback(
+    async (browserTarget: NativeHostBrowser) => {
+      setBrowserBusy(true);
+      try {
+        const result = await installBrowserNativeHost(browserTarget, null);
+        applyBrowserActionResult(result);
+      } finally {
+        setBrowserBusy(false);
+      }
+    },
+    [applyBrowserActionResult],
+  );
+
+  const handleUninstallBrowserNativeHost = useCallback(
+    async (browserTarget: NativeHostBrowser) => {
+      setBrowserBusy(true);
+      try {
+        const result = await uninstallBrowserNativeHost(browserTarget);
+        applyBrowserActionResult(result);
+      } finally {
+        setBrowserBusy(false);
+      }
+    },
+    [applyBrowserActionResult],
+  );
 
   const handleImportWireguardProfile = useCallback(
     async (name: string, configText: string) => {
@@ -2335,6 +2413,34 @@ export function App() {
               </>
             )}
 
+            {/* Simple / Expert Mode Toggle + Onboarding Wizard */}
+            <button
+              type="button"
+              data-testid="ui-mode-toggle"
+              onClick={() =>
+                handleSetUiMode(uiMode === "simple" ? "expert" : "simple")
+              }
+              className="hidden cursor-pointer items-center gap-1.5 rounded-md border border-[#222938] bg-[#12161f] px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:bg-[#1c2230] sm:inline-flex"
+            >
+              <Sliders className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+              {uiMode === "simple"
+                ? t("simpleMode.modeBadgeSimple")
+                : t("simpleMode.modeBadgeExpert")}
+            </button>
+            <button
+              type="button"
+              data-testid="open-onboarding-button"
+              onClick={() => setOnboardingOpen(true)}
+              title={t("onboarding.openButton")}
+              className="hidden cursor-pointer items-center gap-1 rounded-md border border-[#222938] bg-[#12161f] px-2 py-1 text-xs font-medium text-slate-300 transition hover:bg-[#1c2230] hover:text-white md:inline-flex"
+            >
+              <Sparkles
+                className="h-3.5 w-3.5 text-sky-400"
+                aria-hidden="true"
+              />
+              {t("onboarding.shortButton")}
+            </button>
+
             {/* Refresh Button */}
             <button
               type="button"
@@ -2437,29 +2543,60 @@ export function App() {
           {/* Active Section Content */}
           {overview && (
             <main className="flex-1">
-              {activeTab === "overview" && (
-                <OverviewTab
+              {uiMode === "simple" ? (
+                <SimpleModeView
                   overview={overview}
-                  inventory={inventory}
-                  traffic={traffic}
-                  telemetry={telemetry}
-                  telemetryIntervalMs={telemetryIntervalMs}
-                  telemetryResetting={telemetryResetting}
-                  exportingReport={exportingReport}
-                  diagnostics={diagnostics}
-                  diagnosticsRunning={diagnosticsRunning}
-                  diagnosticsError={diagnosticsError}
-                  includeExternalIp={includeExternalIp}
-                  locale={locale}
-                  onChangeTelemetryInterval={setTelemetryIntervalMs}
-                  onResetTelemetryStats={() => void handleResetTelemetryStats()}
-                  onExportReport={(fmt) => void handleExportReport(fmt)}
-                  onToggleIncludeExternalIp={setIncludeExternalIp}
-                  onRunDiagnostics={() => void handleRunDiagnostics()}
+                  firewall={firewall}
+                  privacy={privacy}
+                  daemonStatus={daemonStatus}
+                  desktopPrefs={desktopPrefs}
+                  trafficHistory={trafficHistory}
+                  busy={firewallBusy || privacyBusy}
+                  onToggleKillSwitch={() => void handleToggleKillSwitch()}
+                  onToggleDnsProxy={handleSetDnsProxyRunning}
+                  onToggleMinimizeToTray={() => void handleToggleMinimizeToTray()}
+                  onOpenPrompts={() => {
+                    setActivePromptIndex(0);
+                    setPromptModalOpen(true);
+                  }}
+                  onOpenOnboarding={() => setOnboardingOpen(true)}
+                  onSwitchToExpert={() => handleSetUiMode("expert")}
+                  onClearHistory={handleClearTrafficHistory}
+                  onQuickRule={handleQuickRule}
                   onJumpToTraffic={handleJumpToTraffic}
-                  onJumpToServices={() => setActiveTab("services")}
                 />
-              )}
+              ) : (
+                <>
+                  {activeTab === "overview" && (
+                    <OverviewTab
+                      overview={overview}
+                      inventory={inventory}
+                      traffic={traffic}
+                      telemetry={telemetry}
+                      trafficHistory={trafficHistory}
+                      firewallRules={firewall?.rules ?? []}
+                      firewallBusy={firewallBusy}
+                      telemetryIntervalMs={telemetryIntervalMs}
+                      telemetryResetting={telemetryResetting}
+                      exportingReport={exportingReport}
+                      diagnostics={diagnostics}
+                      diagnosticsRunning={diagnosticsRunning}
+                      diagnosticsError={diagnosticsError}
+                      includeExternalIp={includeExternalIp}
+                      locale={locale}
+                      onChangeTelemetryInterval={setTelemetryIntervalMs}
+                      onResetTelemetryStats={() =>
+                        void handleResetTelemetryStats()
+                      }
+                      onClearTrafficHistory={handleClearTrafficHistory}
+                      onQuickRule={handleQuickRule}
+                      onExportReport={(fmt) => void handleExportReport(fmt)}
+                      onToggleIncludeExternalIp={setIncludeExternalIp}
+                      onRunDiagnostics={() => void handleRunDiagnostics()}
+                      onJumpToTraffic={handleJumpToTraffic}
+                      onJumpToServices={() => setActiveTab("services")}
+                    />
+                  )}
 
               {activeTab === "services" && (
                 <ServicesAppsTab
@@ -2573,8 +2710,14 @@ export function App() {
                       handleRemoveBrowserExemptDomain
                     }
                     onSyncBrowserTelemetry={handleSyncBrowserTelemetry}
+                    onInstallBrowserNativeHost={handleInstallBrowserNativeHost}
+                    onUninstallBrowserNativeHost={
+                      handleUninstallBrowserNativeHost
+                    }
                   />
                 </Suspense>
+              )}
+                </>
               )}
             </main>
           )}
@@ -2654,6 +2797,19 @@ export function App() {
       <GlossaryDrawer
         open={glossaryOpen}
         onClose={() => setGlossaryOpen(false)}
+      />
+
+      {/* 3-Step Setup & Protection Onboarding Wizard */}
+      <OnboardingModal
+        open={onboardingOpen}
+        currentMode={uiMode}
+        daemonStatus={daemonStatus}
+        desktopPrefs={desktopPrefs}
+        dnsProxyRunning={privacy?.runtime.dnsProxyRunning ?? false}
+        onSelectMode={handleSetUiMode}
+        onToggleMinimizeToTray={() => void handleToggleMinimizeToTray()}
+        onStartDnsProxy={() => handleSetDnsProxyRunning(true)}
+        onClose={() => setOnboardingOpen(false)}
       />
 
       {/* Interactive "Was That You?" Security Prompt Modal */}
